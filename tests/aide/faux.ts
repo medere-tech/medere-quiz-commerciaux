@@ -2,7 +2,15 @@ import { vi } from 'vitest';
 import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import type { FirebaseApp } from 'firebase/app';
 import type { Auth, User } from 'firebase/auth';
+import type { Auth as AuthAdmin } from 'firebase-admin/auth';
 import type { ReadonlyURLSearchParams } from 'next/navigation';
+import type {
+  ErrorCode,
+  NodemailerError,
+  SendMailOptions,
+  SMTPSentMessageInfo,
+  SMTPTransportOptions,
+} from 'nodemailer';
 
 /**
  * Les faux des surfaces qu'on ne possède pas.
@@ -19,8 +27,8 @@ import type { ReadonlyURLSearchParams } from 'next/navigation';
  * ferait plus de bruit que de garantie.
  *
  * **La règle qu'on se donne : les conversions de type vivent ici, nommées et
- * justifiées, et on les compte.** Il y en a trois. Pas une par fichier. Le jour où Firebase ajoute un membre que
- * notre code appelle, c'est ce fichier qu'on corrige, et tous les tests en
+ * justifiées, et on les compte.** Il y en a cinq. Pas une par fichier. Le
+ * jour où Firebase ajoute un membre que notre code appelle, c'est ce fichier qu'on corrige, et tous les tests en
  * profitent. Une conversion dispersée, au contraire, se multiplie sans que
  * personne ne la recompte.
  */
@@ -48,7 +56,7 @@ export function fauxRouteur(gestes: Partial<AppRouterInstance> = {}): AppRouterI
 /**
  * `authentification()` de Firebase.
  *
- * **La seule conversion de type de la suite de tests, et elle est ici.** `Auth`
+ * **Première des cinq conversions de type de la suite de tests, et elle est ici.** `Auth`
  * porte une vingtaine de membres — `app`, `name`, `config`, `setPersistence`,
  * `tenantId`, `languageCode`… — dont notre code n'appelle jamais que deux :
  * `currentUser` et `onAuthStateChanged`. Les écrire tous serait recopier le
@@ -89,7 +97,7 @@ export function fausseAuth(utilisateur: Partial<User> | null): Auth {
  * ci-dessous le dirait tout de suite plutôt que de laisser un test réussir sur
  * une base fantôme.
  *
- * Troisième et dernière conversion de ce fichier.
+ * Seconde conversion de ce fichier.
  */
 export function fausseApplication(): FirebaseApp {
   return new Proxy(
@@ -132,11 +140,123 @@ export function fausseIntention(): typeof import('@/lib/navigation/intention') {
  * puisque cela signale qu'un test qui écrirait dans la requête ne
  * reproduirait pas le vrai.
  *
- * Seconde et dernière conversion de la suite. Elle est sûre au sens où le
+ * Troisième conversion de ce fichier. Elle est sûre au sens où le
  * constructeur rend exactement l'objet que Next enveloppe.
  */
 export function fausseRequete(chaine = ''): ReadonlyURLSearchParams {
   return new URLSearchParams(chaine) as unknown as ReadonlyURLSearchParams;
+}
+
+/**
+ * `authAdmin()` du SDK Admin, **réduit aux gestes que le test fournit**.
+ *
+ * `Auth` du SDK Admin porte une trentaine de méthodes — gestion des
+ * utilisateurs, des locataires, des fournisseurs, des liens d'action — dont la
+ * connexion n'appelle que quatre : `verifyIdToken`, `setCustomUserClaims`,
+ * `createSessionCookie`, `revokeRefreshTokens`, et la lecture de session une
+ * cinquième, `verifySessionCookie`. Les gestes fournis sont typés contre le
+ * vrai `Auth` : un faux qui rendrait autre chose que le vrai ne compile pas.
+ *
+ * **Un geste non fourni lève**, comme `fausseApplication` : si la route se
+ * mettait à appeler `getUser`, le test le dirait au lieu de passer sur un
+ * `undefined`.
+ *
+ * Quatrième conversion de ce fichier.
+ */
+export function fausseAuthAdmin(gestes: Partial<AuthAdmin>): AuthAdmin {
+  return new Proxy(gestes, {
+    get(cible, nom) {
+      if (nom in cible) return cible[nom as keyof AuthAdmin];
+      // `then` est sondé par `await` : y répondre `undefined` est le vrai comportement.
+      if (nom === 'then') return undefined;
+      throw new Error(`Le faux Auth Admin n'imite pas « ${String(nom)} » : le test ne l'a pas fourni.`);
+    },
+  }) as AuthAdmin;
+}
+
+/**
+ * `createTransport` de Nodemailer, **rendu par Nodemailer lui-même**.
+ *
+ * Le module d'envoi demande un transport SMTP ; le faux note les options
+ * reçues et rend à la place un vrai transport `streamTransport`, qui compose
+ * le vrai message MIME — en-têtes, objet encodé, corps — sans ouvrir de
+ * connexion. Chaque message composé passe ensuite par `surEnvoi`, avec les
+ * options SMTP demandées : le test le lit, et décide du sort de l'envoi — il
+ * rend, et l'envoi réussit ; il lève (`erreurSmtp`), et l'envoi échoue comme
+ * il échouerait sur le réseau.
+ *
+ * Le résultat d'un envoi réussi a les champs que rend le vrai transport SMTP
+ * (`SMTPSentMessageInfo`) : `accepted`, `rejected`, `rejectedErrors`,
+ * `response`. Par défaut, le serveur accepte toute l'enveloppe. `surEnvoi`
+ * peut rendre les refusés et leurs erreurs (un refus partiel, `RCPT TO` en
+ * `550` sur une adresse) : les acceptés sont alors le reste de l'enveloppe,
+ * comme les calcule `SMTPConnection` (`_actionRCPT`).
+ *
+ * **Cinquième conversion de type de la suite, et elle est ici.**
+ * `createTransport` porte dix surcharges, une par transport ; une fonction
+ * qui n'en accepte qu'une — les options SMTP — ne s'y assigne pas sans
+ * conversion. Ce qu'on perd : si le module d'envoi demandait un autre
+ * transport (un pool, sendmail), le faux le prendrait pour du SMTP. Le test
+ * vérifie donc les options reçues, hôte et port compris.
+ */
+export function fauxCreerTransport(
+  vrai: typeof import('nodemailer'),
+  surEnvoi: (
+    options: SMTPTransportOptions,
+    mime: string,
+  ) => void | RefusPartiel | Promise<void | RefusPartiel>,
+): typeof import('nodemailer').createTransport {
+  const fabrique = (options: SMTPTransportOptions) => {
+    const transport = vrai.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
+    const composer = transport.sendMail.bind(transport);
+    return Object.assign(transport, {
+      sendMail: async (message: SendMailOptions) => {
+        const info = await composer(message);
+        if (!Buffer.isBuffer(info.message)) throw new Error('Le transport de test devait rendre le message entier.');
+        const refus = (await surEnvoi(options, info.message.toString('utf8'))) ?? { rejected: [] };
+        const resultat: Pick<SMTPSentMessageInfo, 'accepted' | 'rejected' | 'rejectedErrors' | 'response'> = {
+          accepted: info.envelope.to.filter((adresse) => !refus.rejected.includes(adresse)),
+          rejected: [...refus.rejected],
+          ...(refus.rejectedErrors ? { rejectedErrors: [...refus.rejectedErrors] } : {}),
+          response: '250 2.0.0 OK  1764500000 a1b2c3d4e5f6-12345678.9 - gsmtp',
+        };
+        return { ...info, ...resultat };
+      },
+    });
+  };
+  return fabrique as unknown as typeof import('nodemailer').createTransport;
+}
+
+/** Ce qu'un test peut faire refuser par le faux serveur, destinataire par destinataire. */
+export type RefusPartiel = { rejected: string[]; rejectedErrors?: NodemailerError[] };
+
+/**
+ * Une erreur SMTP **de la forme exacte de celles de Nodemailer** :
+ * `SMTPConnection._formatError` (`node_modules/nodemailer/dist/cjs/smtp-connection/index.js`)
+ * part d'un `Error`, pose `code`, ajoute `': ' + response` au message, pose
+ * `response`, puis `responseCode` — le nombre en tête de la réponse — et
+ * `permanent` quand il y en a un, enfin `command`. Aucune conversion : c'est un
+ * `NodemailerError` au sens du type livré avec Nodemailer.
+ */
+export function erreurSmtp(
+  message: string,
+  code: ErrorCode,
+  response: string | false,
+  command: string,
+): NodemailerError {
+  const erreur: NodemailerError = new Error(response ? `${message}: ${response}` : message);
+  erreur.code = code;
+  if (response) {
+    erreur.response = response;
+    const responseCode = Number(/^\d+/.exec(response)?.[0] ?? 0);
+    if (responseCode) {
+      erreur.responseCode = responseCode;
+      // 5yz sauf 503 : un refus définitif (`isPermanentResponseCode`).
+      erreur.permanent = responseCode >= 500 && responseCode !== 503;
+    }
+  }
+  erreur.command = command;
+  return erreur;
 }
 
 /** Un espion vide, pour un geste dont on ne vérifie que l'appel. */

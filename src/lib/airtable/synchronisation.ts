@@ -39,7 +39,7 @@ import type { Formation, Sujet } from '@/lib/airtable/contrat';
 const COLLECTION = 'formations';
 /*
  * Le miroir de la table Sujets. Écrit ici, et seulement ici, par un `set`
- * complet chaque nuit : rien de ce que l'équipe saisit ne doit y vivre. La
+ * complet chaque jour : rien de ce que l'équipe saisit ne doit y vivre. La
  * présentation d'un sujet est donc rangée à part, sous `presentations/`, que
  * la synchronisation ne touche jamais.
  */
@@ -164,12 +164,12 @@ export async function synchroniserFormations(
   if (desactiveraitToutLeCatalogue(formations.length, duMiroir)) {
     throw new ErreurSynchronisation(
       `Airtable n'a renvoyé aucune formation exploitable alors que ` +
-        `${duMiroir} sont enregistrées. La synchronisation est ` +
+        `${duMiroir} ${duMiroir > 1 ? 'sont enregistrées' : 'est enregistrée'}. La synchronisation est ` +
         `interrompue sans rien modifier : désactiver tout le catalogue sur ` +
         `une réponse vide serait pire que de ne pas se synchroniser. ` +
         `Vérifiez la table Formations, puis relancez.` +
         (rejets.length > 0
-          ? ` ${rejets.length} enregistrement(s) ont par ailleurs été rejetés.`
+          ? ` ${rejets.length > 1 ? `${rejets.length} enregistrements ont` : '1 enregistrement a'} par ailleurs été ${rejets.length > 1 ? 'rejetés' : 'rejeté'}.`
           : ''),
     );
   }
@@ -188,7 +188,8 @@ export async function synchroniserFormations(
   if (desactiveraitToutLeCatalogue(sujets.length, sujetsEnregistres.length)) {
     throw new ErreurSynchronisation(
       `Airtable n'a renvoyé aucun sujet exploitable alors que ` +
-        `${sujetsEnregistres.length} sont enregistrés. La synchronisation est ` +
+        `${sujetsEnregistres.length} ${sujetsEnregistres.length > 1 ? 'sont enregistrés' : 'est enregistré'}. ` +
+        `La synchronisation est ` +
         `interrompue sans rien modifier : toutes les fiches perdraient leur sujet. ` +
         `Vérifiez la table Sujets, puis relancez.`,
     );

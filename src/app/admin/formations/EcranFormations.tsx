@@ -1,7 +1,8 @@
 'use client';
 
-import { Suspense, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
 import {
@@ -40,6 +41,12 @@ import {
   type Presentation,
 } from '@/lib/sujets/depot';
 import { Collage } from '@/composants/session/Collage';
+import {
+  AnnuaireCommerciauxEcran,
+  type AnnuaireLu,
+  type SortieAnnuaire,
+} from '@/composants/admin/AnnuaireCommerciaux';
+import { Groupe, Ligne } from '@/composants/admin/ListeEcartes';
 import { Picto } from '@/composants/ds/Picto';
 import {
   ID_FORMATION_TRANSVERSE,
@@ -73,6 +80,13 @@ type Rapport = {
   statutsAbsents?: string[];
   ignoree?: boolean;
   motif?: string;
+};
+
+/** Réponse de la route : le rapport des formations, celui de l'annuaire, ou l'erreur des formations. */
+type ReponseSynchronisation = {
+  formations?: Rapport;
+  commerciaux?: SortieAnnuaire;
+  erreur?: string;
 };
 
 /**
@@ -252,105 +266,6 @@ function Ecartes({ ecarts, formations }: { ecarts: Ecarts; formations: Formation
   );
 }
 
-function Groupe({
-  titre,
-  aide,
-  montres,
-  total,
-  children,
-}: {
-  titre: string;
-  aide: string;
-  montres: number;
-  total: number;
-  children: ReactNode;
-}) {
-  return (
-    <section style={{ marginTop: 'var(--space-5)' }}>
-      <span
-        style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-3)', flexWrap: 'wrap' }}
-      >
-        <h3
-          style={{
-            margin: 0,
-            fontSize: 'var(--body-md-size)',
-            fontWeight: 'var(--weight-semibold)',
-            color: 'var(--text-heading)',
-          }}
-        >
-          {titre}
-        </h3>
-        <Meta style={{ fontSize: 12 }}>{aide}</Meta>
-      </span>
-
-      <ul
-        style={{
-          listStyle: 'none',
-          margin: '10px 0 0',
-          padding: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-        }}
-      >
-        {children}
-      </ul>
-
-      {montres < total && (
-        <Meta style={{ display: 'block', marginTop: 8, fontSize: 12 }}>
-          {montres} sur {total} affichés. Le compte rendu ne conserve que les premiers : relancez
-          la synchronisation après correction pour voir les suivants.
-        </Meta>
-      )}
-    </section>
-  );
-}
-
-/**
- * Une ligne se distingue par son fond, jamais par un filet sous la précédente.
- *
- * Tout coule de gauche à droite. Pousser le motif à l'extrémité droite le
- * renvoyait seul à la ligne dès qu'un nom de formation était long, aligné à
- * droite sous un grand vide.
- */
-function Ligne({
-  titre,
-  identifiant,
-  detail,
-}: {
-  titre: string;
-  identifiant?: string;
-  detail?: string;
-}) {
-  return (
-    <li
-      style={{
-        background: 'var(--surface-page)',
-        borderRadius: 'var(--radius-md)',
-        padding: '10px 13px',
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 'var(--space-3)',
-        flexWrap: 'wrap',
-      }}
-    >
-      <span
-        style={{
-          fontSize: 'var(--body-sm-size)',
-          fontWeight: 'var(--weight-semibold)',
-          color: 'var(--text-heading)',
-        }}
-      >
-        {titre}
-      </span>
-      {identifiant && (
-        <Meta style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{identifiant}</Meta>
-      )}
-      {detail && <Meta style={{ fontSize: 12 }}>{detail}</Meta>}
-    </li>
-  );
-}
-
 /** Le chiffre « maîtrise équipe » d'une carte, quand la lecture serveur arrive. */
 function MaitriseEquipe({
   promesse,
@@ -387,10 +302,14 @@ function SondeMaitriseEquipe({ promesse }: { promesse: Promise<Record<string, nu
 
 export function EcranFormations({
   maitriseEquipe,
+  annuaire,
 }: {
+  /** Le miroir des commerciaux, lu côté serveur ; `null` tant qu'aucune synchronisation n'a eu lieu. */
+  annuaire: Promise<AnnuaireLu | null>;
   /** Maîtrise d'équipe par formation, en pourcentage. Absente : aucun commercial, ou aucune question. */
   maitriseEquipe: Promise<Record<string, number>>;
 }) {
+  const routeur = useRouter();
   const [formations, setFormations] = useState<Formation[]>([]);
   /** Totaux exacts, obtenus par agrégat sans lire les documents. */
   const [total, setTotal] = useState(0);
@@ -412,6 +331,7 @@ export function EcranFormations({
 
   const [synchronisation, setSynchronisation] = useState(false);
   const [rapport, setRapport] = useState<Rapport>();
+  const [sortieAnnuaire, setSortieAnnuaire] = useState<SortieAnnuaire>();
   const [ecarts, setEcarts] = useState<Ecarts>();
   const [erreurSync, setErreurSync] = useState<string>();
 
@@ -548,6 +468,7 @@ export function EcranFormations({
   async function synchroniser() {
     setSynchronisation(true);
     setRapport(undefined);
+    setSortieAnnuaire(undefined);
     setErreurSync(undefined);
 
     try {
@@ -556,17 +477,25 @@ export function EcranFormations({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ forcer: false }),
       });
-      const corps = (await reponse.json()) as Rapport & { erreur?: string };
+      const corps = (await reponse.json()) as ReponseSynchronisation;
 
-      if (!reponse.ok) {
+      // L'annuaire a son propre sort : il se dit même quand les formations échouent.
+      setSortieAnnuaire(corps.commerciaux);
+
+      // La page relit le miroir de l'annuaire : la liste affichée est celle
+      // que la synchronisation vient d'écrire, pas celle d'avant. Y compris
+      // quand les formations échouent : l'annuaire, lui, a été écrit.
+      if (corps.commerciaux && 'membres' in corps.commerciaux) routeur.refresh();
+
+      if (!reponse.ok || !corps.formations) {
         setErreurSync(corps.erreur ?? "La synchronisation n'a pas abouti.");
         return;
       }
 
-      setRapport(corps);
+      setRapport(corps.formations);
       // La réponse de la route n'est pas bornée : elle remplace un relevé
       // relu en base, qui l'est.
-      if (!corps.ignoree) setEcarts(ecartsDe(corps));
+      if (!corps.formations.ignoree) setEcarts(ecartsDe(corps.formations));
       await charger();
     } catch {
       setErreurSync(
@@ -760,6 +689,8 @@ export function EcranFormations({
           texte={rapport.motif ?? 'Une synchronisation a eu lieu il y a moins de cinq minutes.'}
         />
       )}
+
+      <AnnuaireCommerciauxEcran annuaire={annuaire} sortie={sortieAnnuaire} />
 
       {ecarts && <Ecartes ecarts={ecarts} formations={formations} />}
 

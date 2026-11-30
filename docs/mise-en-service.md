@@ -22,6 +22,94 @@ une vérification ne donne pas le résultat attendu, on s'arrête là.
   Deployments, Logs) sur le bon projet.
 - **Un navigateur de bureau** pour l'étape 5, avec les outils de développement
   (F12).
+- **`QUALITE_EMAILS` posée partout avant de fusionner** — dans `.env.local` et
+  dans Vercel (Settings → Environment Variables, environnement
+  **Production**, et Preview si les aperçus doivent démarrer). C'est la liste
+  de l'équipe qualité, qui reçoit le claim `qualite` : adresses du domaine,
+  séparées par des virgules, par exemple
+  `justine@medere.fr,harry@medere.fr,dethie@medere.fr`. Une adresse peut
+  figurer aussi dans `ADMIN_EMAILS`. Elle donne aussi leur liste initiale aux
+  destinataires du rapport d'état d'un questionnaire créé, qui se règlent
+  ensuite dans l'espace qualité. **Elle est obligatoire** : absente, vide
+  ou avec une adresse hors domaine, le serveur refuse de démarrer et **toutes
+  les pages répondent 500** — la validation a lieu au chargement de la
+  configuration (`src/lib/env/serveur.ts`).
+- **Le mail de fin de questionnaire, par le SMTP de Gmail : deux variables
+  posées partout avant de fusionner**, mêmes endroits que `QUALITE_EMAILS`,
+  en **Production et en Preview**. **Sans elles, le build échoue et toutes les
+  pages répondent 500** — même validation au chargement, et elles ne servent
+  pas qu'aux questionnaires : c'est le démarrage du serveur qui les exige.
+
+  | Variable | Contenu |
+  |---|---|
+  | `MAIL_EXPEDITEUR` | La boîte qui envoie, et l'utilisateur SMTP : une vraie boîte du domaine, adresse seule, sans nom affiché. Par exemple `qualite@medere.fr` |
+  | `MAIL_MOT_DE_PASSE_APPLICATION` | Le mot de passe d'application **de cette boîte** : seize lettres minuscules, **sans espaces** |
+
+  L'hôte, le port et le chiffrement ne sont pas des variables : `smtp.gmail.com`,
+  port 587, STARTTLS exigé (`src/lib/mail/smtp.ts`). Changer de fournisseur
+  serait un lot, pas un réglage.
+
+  La procédure, faite une fois, **connecté à la boîte expéditrice** :
+
+  1. **Activer la validation en deux étapes sur le compte de la boîte
+     expéditrice** — pas sur le sien : Google ne propose de mot de passe
+     d'application qu'à un compte qui l'a activée.
+  2. **Créer le mot de passe sur
+     [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords),
+     connecté à cette boîte et non à un compte personnel.** Un mot de passe
+     créé depuis un compte personnel appartient à ce compte : il meurt avec
+     lui — départ, changement de mot de passe, désactivation —, et les mails
+     cessent de partir sans que rien ne change dans l'application. Le nommer
+     d'après son usage (« Questionnaires Médéré »).
+  3. **Le coller sans espaces.** Google l'affiche en quatre groupes de quatre
+     lettres séparés par des espaces ; la variable attend les seize lettres
+     d'un seul tenant. Une valeur avec espaces fait refuser le démarrage, avec
+     un message qui le dit — il n'y a pas de nettoyage silencieux.
+  4. **Poser `MAIL_EXPEDITEUR` et `MAIL_MOT_DE_PASSE_APPLICATION` dans
+     Vercel, en Production et en Preview**, et dans `.env.local`. Le mot de
+     passe ne vit que là : il ne se colle nulle part ailleurs, conversation
+     comprise.
+
+  **Si la page des mots de passe d'application est indisponible**,
+  l'administrateur Workspace les a désactivés pour le domaine ou pour cette
+  boîte, et **seul lui peut les rouvrir**. Rien ne se contourne de ce côté-ci.
+
+  Ce mot de passe donne accès au compte de la boîte, pas seulement à l'envoi :
+  il se traite comme la clé du SDK Admin. Pour le révoquer, le supprimer sur la même
+  page ; en créer un autre, puis remplacer la variable et redéployer.
+
+  *Le 30 novembre 2026, l'envoi est passé de l'API Gmail, par un compte de
+  service à délégation au domaine, au SMTP avec un mot de passe d'application :
+  la délégation exigeait un super-administrateur Workspace.*
+
+  Le mail part après la réponse de « Terminer » (`after()`) ; les échecs sont
+  repris par l'appel planifié de 8 h UTC, soit 9 h à Paris l'hiver et 10 h
+  l'été (`/api/airtable/sync`, aucun cron ajouté), trois tentatives au plus,
+  puis « Relancer » dans l'espace qualité.
+  Le même appel planifie d'abord les rappels à l'échéance du rattrapage (dix
+  jours après un échec, voir la conception, §13.5), puis les rapports d'état à la
+  qualité (chaque lundi, sans aucun nom, §13.8), puis reprend la file :
+  toujours un seul cron. `vercel.json` ne peut pas porter de commentaire : JSON
+  n'en a pas, et Vercel refuse toute clé inconnue au déploiement. L'explication
+  de l'horaire vit dans la route et dans `tests/configuration/vercel.test.ts`
+  (README, section 6). L'ouverture d'une édition exige le texte du rappel
+  (`mailRappel`), celui du rapport d'état (`mailRapport`) et l'effectif concerné ;
+  un rappel qui n'est plus dû au moment de partir passe en `caduc`, sans mail. Le
+  rapport d'état part aux destinataires que porte le questionnaire, relus au
+  moment de chaque envoi : **un réglage de l'espace qualité, pas une variable
+  d'environnement**. Il n'y a rien à poser dans Vercel pour eux. La liste ne
+  donne aucun accès : on peut retirer quelqu'un des destinataires sans lui
+  retirer l'espace qualité. Une liste vide ou une adresse hors domaine relue en
+  base fait échouer l'envoi avec un message qui le dit, sans connexion SMTP.
+  **Le lien du rapport vient de `VERCEL_PROJECT_PRODUCTION_URL`**, que Vercel pose
+  lui-même : **vérifier que le projet Vercel expose les variables système**
+  (« Automatically expose System Environment Variables », réglage par défaut),
+  sinon chaque rapport échoue. Elle est obligatoire en production : il n'y a
+  jamais de lien local dans un mail (README, « Les questionnaires :
+  clôture, rapport d'état à la qualité »).
+  **Le premier envoi réel se fait à la main**, sur une édition de recette,
+  vers sa propre adresse : c'est lui qui vérifie la boîte et son mot de passe
+  d'application, aucun test ne le peut.
 
 ---
 
@@ -70,12 +158,12 @@ une clé** → **Créer une clé** → JSON. Un fichier `.json` se télécharge.
 **Vérifier** que la nouvelle clé fonctionne en local, en lecture seule :
 
 ```
-npm run recette:nettoyer -- --table-rase
+npm run formations:transverse
 ```
 
-Attendu : la liste des collections et des comptes, puis
-`ESSAI À BLANC — rien n'a été touché.` Une erreur d'authentification veut dire
-que la clé est mal copiée : s'arrêter.
+Attendu : `formations/transverse-dpc existe déjà (actif : true).`, puis
+`Essai à blanc : rien n'a été écrit. Relancez avec --faire.` Une erreur
+d'authentification veut dire que la clé est mal copiée : s'arrêter.
 
 ---
 
@@ -102,13 +190,18 @@ production, avec la nouvelle clé de l'étape 1.
 - Vercel → Deployments : le déploiement de production est **Ready**, et son
   commit est celui de la fusion.
 - Le site répond, la connexion fonctionne, `/admin/statistiques` s'ouvre.
+- Vercel → Settings → Environment Variables : `QUALITE_EMAILS` existe en
+  Production (voir les prérequis). Les sessions ouvertes avant ce déploiement
+  n'ont pas le claim `commercial` : elles se refont en silence au premier
+  chargement, sans reconnexion. Tant que l'annuaire des commerciaux n'a jamais
+  été synchronisé, ce claim n'est pas posé et rien ne change pour personne —
+  lancer « Synchroniser » au back-office pour le poser dès la première visite.
 
 > **Entre la fin de cette étape et la fin de l'étape 3, la production tourne
 > avec une application que les règles publiées refusent** : séries et votes
-> échouent. C'est sans conséquence aujourd'hui, parce que personne n'utilise
-> l'outil — ça ne le serait plus une fois les commerciaux en ligne : un
-> déploiement de ce genre se ferait alors hors des heures d'usage, les deux
-> étapes enchaînées sans pause.
+> échouent. Les commerciaux sont en ligne depuis le 5 octobre 2026 : un
+> déploiement de ce genre se fait hors des heures d'usage, jamais la veille ou
+> le jour d'une séance du jeudi, les deux étapes enchaînées sans pause.
 
 Enchaîner directement sur l'étape 3.
 
@@ -151,11 +244,12 @@ Exactement trois fonctions : `compterReponseSession`, `classerSessionTerminee`,
 
 ---
 
-## 5. Essai en production, avant la table rase
+## 5. Essai en production
 
 C'est le vrai chemin d'écriture sous les vraies règles : la seule preuve que
 l'application et les règles publiées s'accordent. Les données qu'il écrit
-partent à l'étape 7.
+restent en base : un compte administrateur absent de l'annuaire des
+commerciaux n'entre ni dans les taux ni dans la maîtrise d'équipe.
 
 **Avant de commencer :**
 
@@ -199,54 +293,19 @@ Supprimer celle dont l'identifiant **n'est pas** celui noté à l'étape 1.
 
 ---
 
-## 7. Table rase
+## 7. Table rase — faite le 5 octobre 2026, retirée depuis
 
-Essai à blanc d'abord :
-
-```
-npm run recette:nettoyer -- --table-rase
-```
-
-**Lire avant de confirmer :**
-
-- Partent : `classements`, `questionStats`, **`questions`**, `sessions`,
-  `synchronisations`, `users` — toutes les collections sauf une.
-- Reste : `formations`, marquée **GARDÉE** (miroir d'Airtable, formation
-  transverse comprise).
-- Comptes Authentication gardés : exactement ceux de `ADMIN_EMAILS`. Leur
-  document `users/` est recréé neuf — la série de l'étape 5 part avec.
-
-**La banque de questions est vidée**, et c'est voulu : Noémie importe la sienne
-sur une base propre, au lieu de la mêler aux questions de recette. La table
-rase ne demande pas `--questions=toutes` : cette option ne concerne que le
-nettoyage partiel.
-
-Puis :
-
-```
-npm run recette:nettoyer -- --table-rase --confirmer=TABLE-RASE
-```
-
-Le script demande alors de **taper le nom du projet** :
-`medere-quiz-commerciaux`, puis Entrée. Toute autre saisie annule sans rien
-toucher.
-
-**Vérifier :**
-
-- Le script finit sur « Terminé. La base ne contient plus que les comptes
-  administrateur et `formations`. »
-- Relancer l'essai à blanc : il ne liste plus que `formations` (gardée) et les
-  documents administrateur.
-- La session reste valable : pas besoin de se reconnecter, et le rôle
-  administrateur est intact (il vit dans Authentication, que la table rase
-  garde).
+La table rase des données de recette a été exécutée le 5 octobre 2026, avant
+l'ouverture aux commerciaux. **Le mode `--table-rase` a été retiré de
+`scripts/nettoyer-recette.ts` le 25 novembre 2026** : la base porte depuis des
+données réelles, et cette étape ne se rejoue pas.
 
 ---
 
 ## 8. Formation transverse
 
-La table rase garde `formations` : « DPC et réglementation » n'a pas bougé.
-Contrôle à blanc :
+« DPC et réglementation » ne vient pas d'Airtable et ne se reconstruit pas par
+synchronisation. Contrôle à blanc :
 
 ```
 npm run formations:transverse
@@ -260,17 +319,12 @@ npm run formations:transverse -- --faire
 
 ---
 
-## 9. Avant d'ouvrir aux commerciaux
+## 9. Ouverture aux commerciaux — faite le 5 octobre 2026
 
-**Vérifier sur `/admin/statistiques` :** « Aucune question publiée », aucun
-commercial dans le bloc « Maîtrise par commercial ».
-
-Puis :
-
-1. Noémie importe sa banque (`/admin/import`) et publie les questions.
-2. Ouvrir l'accès aux commerciaux — **jamais avant que la banque soit
-   publiée** : l'écran de connexion promet « Votre série du jour vous
-   attend : 10 questions », et ne le vérifie pas.
+La banque de Noémie a été importée et publiée sur la base vidée, puis l'accès
+ouvert aux commerciaux. Le piège reste vrai pour toute base neuve :
+l'écran de connexion promet « Votre série du jour vous attend : 10 questions »,
+et ne le vérifie pas.
 
 **Pas de stratégie TTL à poser.** Elle ne servait qu'aux marqueurs de
 dédoublonnage de `questionStats`, qui n'existent plus, et elle n'avait jamais

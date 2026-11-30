@@ -9,12 +9,14 @@ Documentation de référence : `@README.md`
 ## Interlocuteurs
 
 - **Déthié** — chef de projet, seul interlocuteur technique. Tutoiement, ton direct, pas de langue de bois.
-- **Noémie** — responsable pédagogique, écrit les questions, anime la session du jeudi. Utilisatrice du back-office.
-- **Les commerciaux** — une dizaine. Utilisateurs de l'entraînement.
+- **Noémie** — responsable pédagogique, écrit les questions, anime la session du jeudi. Une des utilisatrices du back-office.
+- **Harry** — dirigeant. Administrateur et membre de la qualité : il a le back-office et les questionnaires.
+- **Justine** — qualité. Rédige les questionnaires et en rend compte, seule ; n'a pas le back-office pédagogique.
+- **Les commerciaux** — ceux de l'annuaire Airtable des commerciaux actifs, dix au 25 novembre 2026. Utilisateurs de l'entraînement.
 
 ## Pile
 
-Next.js (App Router, TypeScript) sur Vercel · Firestore · Firebase Authentication (Google, domaine restreint) · Cloud Functions pour l'agrégation · Airtable en lecture seule pour le référentiel formations.
+Next.js (App Router, TypeScript) sur Vercel · Firestore · Firebase Authentication (Google, domaine restreint) · Cloud Functions pour le compteur et le classement des séances et le podium de régularité · Airtable en lecture seule pour le référentiel des formations et des sujets, et l'annuaire des commerciaux.
 
 ## Commandes
 
@@ -25,7 +27,7 @@ npm run typecheck      # types de l'application ET de functions/
 npm run lint
 npm test
 firebase emulators:start   # tester les règles de sécurité
-firebase deploy --only firestore:rules
+npm run regles:deploy      # publie firestore.rules, puis relit le jeu publié et le compare au fichier
 ```
 
 ## Règles absolues
@@ -34,9 +36,17 @@ firebase deploy --only firestore:rules
 
 **Aucun secret côté navigateur.** Le jeton Airtable et les clés de service ne sortent pas du serveur. Tout passe par une route serveur.
 
-**Les données d'un commercial sont lisibles par lui-même et par l'équipe pédagogique, jamais par un autre commercial.** L'équipe pédagogique, ce sont les administrateurs — la liste tenue par `ADMIN_EMAILS`, et aucun autre mécanisme. Leur lecture passe **par le serveur** (`src/lib/serveur/maitrise-equipe.ts`, SDK Admin, derrière `exigerAdmin`), jamais par une ouverture des règles : les règles Firestore continuent de fermer `users/{uid}` à tout autre client que son propriétaire, administrateurs compris, et c'est la base qui garantit qu'aucun commercial ne lit un autre commercial. Les taux par question se calculent à partir des états des commerciaux, agrégés sans identifiant (`agregerEtats`) : l'affichage reste anonyme, c'est ce que la règle protège — pas le nom d'une collection. Et le podium de régularité ne publie toujours que les trois plus réguliers.
+**Les données d'un commercial sont lisibles par lui-même et par les administrateurs, jamais par un autre commercial.** Un rôle se nomme par ce qu'il ouvre, et chacun n'a qu'une source :
 
-**Le rôle administrateur est un custom claim**, jamais un champ Firestore. Un champ `isAdmin` dans un document utilisateur est une faille, pas une autorisation.
+- **`ADMIN_EMAILS`** (claim `admin`) ouvre le back-office, la banque, les séances et le suivi individuel des commerciaux. C'est la seule liste qui lit les données nominatives, et aucun autre mécanisme ne s'y ajoute.
+- **`QUALITE_EMAILS`** (claim `qualite`) ouvre les questionnaires et leurs résultats, et rien d'autre : aucune donnée d'entraînement. Au 25 novembre 2026, le claim est posé mais l'espace `/qualite` n'existe pas encore.
+- **L'annuaire Airtable des commerciaux actifs**, recopié dans `annuaire/commerciaux` (claim `commercial`), ouvre le parcours d'entraînement et décide qui est suivi dans les statistiques. Au 25 novembre 2026, le claim est posé à la connexion mais le parcours ne le lit pas encore : un compte du domaine hors annuaire y entre toujours.
+
+Au 25 novembre 2026 : `ADMIN_EMAILS` = Noémie, Harry, Déthié ; `QUALITE_EMAILS` = Justine, Harry, Déthié ; l'annuaire = les commerciaux actifs d'Airtable, dix ce jour-là.
+
+La lecture des administrateurs passe **par le serveur** (`src/lib/serveur/maitrise-equipe.ts`, SDK Admin, derrière `exigerAdmin`), jamais par une ouverture des règles : les règles Firestore continuent de fermer `users/{uid}` à tout autre client que son propriétaire, administrateurs compris, et c'est la base qui garantit qu'aucun commercial ne lit un autre commercial. Les taux par question se calculent à partir des états des commerciaux suivis, agrégés sans identifiant (`agregerEtats`) : l'affichage reste anonyme, c'est ce que la règle protège — pas le nom d'une collection. Et le podium de régularité ne publie que les trois meilleures séries : six noms au plus, et aucun tant que moins de trois séries sont vivantes.
+
+**Les rôles sont des custom claims** — `admin`, `qualite`, `commercial` —, jamais un champ Firestore. Un champ `isAdmin` dans un document utilisateur est une faille, pas une autorisation ; le champ `role` de `users/{uid}` n'est qu'un affichage.
 
 **Ne jamais demander de secret dans la conversation.** Ni jeton de session, ni
 cookie d'authentification, ni clé privée, ni jeton d'API. Un cookie de session
@@ -47,12 +57,17 @@ fabriqué par un script, écrit dans un fichier hors du dépôt, jamais affiché
 supprimé après. Et si aucune voie de ce genre n'existe, **on le dit et on se
 passe de la mesure** : une mesure manquante se rattrape, un secret partagé non.
 
-**Jusqu'à la mise en service, la base ne contient que de la recette.** Tout ce
-qui s'y trouve sera effacé — `npm run recette:nettoyer` est écrit pour ça. **Aucune
-décision de modèle ne doit être prise pour préserver ces données.** Si une bonne
-pratique impose une migration, un champ obligatoire ou une rupture de
-compatibilité, on l'applique : on repart propre. Ne pas proposer de rendre un
-champ facultatif « pour ne pas casser l'existant » — l'existant est jetable.
+**La base est en production depuis le 5 octobre 2026, et ses données sont
+réelles.** Réponses, états, progression, séances, prix : rien ne s'efface pour
+repartir propre. Il n'y a plus de table rase — le mode `--table-rase` de
+`scripts/nettoyer-recette.ts` a été retiré le 25 novembre 2026 —, et les
+périmètres qui restent à ce script effacent des données réelles : aucun ne se
+lance en production sans décision de Déthié. **Un changement de modèle se fait
+par migration, jamais par rupture** : un script à blanc par défaut, exécuté sur
+la base *avant* la publication des règles qui l'exigent, sur le modèle de
+`scripts/completer-sessions.ts` (README, section 4, « Un champ ajouté à
+`hasAll` fige en silence… »). Aucun script n'écrit en production sans un
+drapeau de confirmation explicite.
 
 **Ni `localStorage` ni `sessionStorage`.**
 
@@ -63,6 +78,12 @@ champ facultatif « pour ne pas casser l'existant » — l'existant est jetable.
 - Une branche par lot, une PR par lot. Jamais de commit direct sur `main`.
 - Avant tout commit : `npm run build && npm run typecheck && npm run lint && npm test`. Les quatre, pas seulement le premier — le build de Next ne compile plus `functions/`, qui est un paquet npm à part, avec ses propres dépendances, et que seul `npm run typecheck` vérifie.
 - Les règles de sécurité Firestore sont versionnées et testées avec l'émulateur. Jamais de mode test.
+- **Chaque réglage a sa place, et une seule** (décision du 30 novembre 2026) :
+  - une **décision métier** se règle dans l'interface : qui reçoit, qui est exclu, un effectif, un seuil, un délai, un texte de mail ;
+  - un **contrôle d'accès ou un secret** reste une variable d'environnement : `ADMIN_EMAILS`, `QUALITE_EMAILS`, les clés, `CRON_SECRET` ;
+  - un **attribut qui suit une personne** est un champ de sa ligne Airtable, lu par le miroir en lecture seule : le statut, l'identifiant Slack, l'exclusion de la relance.
+
+  Le test : si Justine veut changer ce réglage dans six mois sans appeler personne, où le fait-elle ? Si la réponse est « dans Vercel » ou « dans le code », le réglage est mal placé. Une variable d'environnement ne sert jamais à la fois l'accès et autre chose : `QUALITE_EMAILS` donne l'accès à la qualité, pas la liste d'envoi d'un mail ; elle peut seulement servir de valeur initiale à un réglage que l'interface modifie ensuite.
 
 ## Interface
 
@@ -332,10 +353,12 @@ l'audit à l'œil avait laissés — dont `crediterSerie` rendant `undefined` l�
 le vrai rend la liste des récompenses gagnées, sur laquelle l'écran appelle
 `.includes`.
 
-Deux surfaces tierces ne s'y plient pas raisonnablement — `Auth` de Firebase,
-le SDK `firebase/firestore`. **Les conversions de type vivent donc toutes dans
-`tests/aide/faux.ts`, nommées, justifiées, et comptées** : il y en a deux, plus
-un faux de module non typé. Une conversion dispersée dans chaque fichier se
+Quelques surfaces tierces ne s'y plient pas raisonnablement — les SDK Firebase,
+client et Admin, deux types de Next et Nodemailer. **Les conversions de type vivent donc
+toutes dans `tests/aide/faux.ts`, nommées, justifiées, et comptées** : il y en a
+cinq — `Auth` de Firebase, `FirebaseApp`, `ReadonlyURLSearchParams`, `Auth`
+du SDK Admin et `fauxCreerTransport` (le `createTransport` de Nodemailer) —, plus un faux de module non typé (`firebase/firestore`, dans
+`tests/questions/comptages.test.ts`). Une conversion dispersée dans chaque fichier se
 multiplie sans que personne ne la recompte ; rassemblée, elle se corrige en un
 endroit et se relit d'un coup d'œil.
 
@@ -356,7 +379,7 @@ journée à rattraper. C'est exactement ce qui vient d'arriver.
 
 **QCM à réponses multiples.** Une réponse n'est juste que si l'ensemble sélectionné correspond exactement à l'ensemble attendu. Une réponse partielle est fausse, et l'interface doit montrer ce qui manquait.
 
-**Changer la source d'un chiffre change ce que ses écrivains peuvent fausser.** Le 1er octobre 2026, les taux d'équipe sont passés de `questionStats` (tiré des réponses) aux états par question, que le client écrit. Un état mensonger, qui ne faussait que l'affichage de son auteur, faussait dès lors ce que lit Noémie — et les règles ne liaient pas l'état à sa réponse. La relecture qui a suivi a trouvé le même défaut ailleurs : votes de séance sur n'importe quelle question, crédits de série sans jouer, assiduité sans borne, horodatages au choix (README, « Ce qu'un client écrit, et ce qui le garantit »). Règle : **un document qu'un client écrit avec un autre se vérifie avec lui** (`getAfter`/`existsAfter` sur le compagnon du lot), et **toute valeur client que lit quelqu'un d'autre que son auteur** — équipe pédagogique, podium, classement — se lie, dans les règles, à ce dont elle découle. Avant de changer la source d'un chiffre, se demander qui écrit la nouvelle, et ce que les règles en garantissent.
+**Changer la source d'un chiffre change ce que ses écrivains peuvent fausser.** Le 1er octobre 2026, les taux d'équipe sont passés de `questionStats` (tiré des réponses) aux états par question, que le client écrit. Un état mensonger, qui ne faussait que l'affichage de son auteur, faussait dès lors ce que lit Noémie — et les règles ne liaient pas l'état à sa réponse. La relecture qui a suivi a trouvé le même défaut ailleurs : votes de séance sur n'importe quelle question, crédits de série sans jouer, assiduité sans borne, horodatages au choix (README, « Ce qu'un client écrit, et ce qui le garantit »). Règle : **un document qu'un client écrit avec un autre se vérifie avec lui** (`getAfter`/`existsAfter` sur le compagnon du lot), et **toute valeur client que lit quelqu'un d'autre que son auteur** — administrateurs, podium, classement — se lie, dans les règles, à ce dont elle découle. Avant de changer la source d'un chiffre, se demander qui écrit la nouvelle, et ce que les règles en garantissent.
 
 **Un `catch` qui rend une valeur normale efface la panne.** `lireSession` attrapait toute erreur de vérification du cookie et rendait `null` — « personne n'est connecté ». Un module introuvable prenait donc l'apparence exacte d'une session expirée : écran de connexion, aucun journal, deux déploiements perdus à chercher ailleurs. Même défaut au lot 6 sur la banque, où une liste périmée restait affichée sous un filtre en échec. Règle : un `catch` ne doit absorber que les causes qu'il sait nommer. Tout le reste remonte.
 
@@ -380,7 +403,7 @@ le pose déjà.
 
 ## Méthode de travail
 
-Livrer **un lot à la fois**, dans l'ordre défini au README, et s'arrêter à chaque palier pour validation par Déthié. Ne pas anticiper sur le lot suivant.
+Livrer **un lot à la fois**, sur sa propre branche, et s'arrêter à chaque palier pour validation par Déthié. Ne pas anticiper sur le lot suivant.
 
 Avant de coder une intégration externe, vérifier la documentation officielle plutôt que se fier à une habitude. Les API changent.
 

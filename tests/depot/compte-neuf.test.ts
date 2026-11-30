@@ -62,7 +62,7 @@ beforeEach(async () => {
     await setDoc(
       doc(base, `users/${JORDAN.uid}`),
       documentUtilisateurNeuf(
-        { email: JORDAN.email, nom: 'Jordan Martin', photoURL: '', admin: false },
+        { email: JORDAN.email, nom: 'Jordan Martin', photoURL: '', admin: false, commercial: true },
         HIER,
       ),
     );

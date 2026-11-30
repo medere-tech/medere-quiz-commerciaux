@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { exigerAdmin } from '@/lib/auth/session-serveur';
-import { envServeur } from '@/lib/env/serveur';
 import { firestoreAdmin } from '@/lib/firebase/admin';
 import type { Formation } from '@/lib/formations/lecture';
 import { identiteVisuelle } from '@/lib/formations/identite';
@@ -11,6 +10,7 @@ import { clefDuJour, enAssiduite, semaineDe } from '@/lib/serie/assiduite';
 import { avatarOuDefaut, type CleAvatar } from '@/lib/session/avatar';
 import { enEtatComplet, etatsDesQuestions, type EtatComplet } from '@/lib/serie/etats';
 import { avancementParFormation, maitrise, type Maitrise } from '@/lib/serie/maitrise';
+import { ErreurAnnuaireAbsent, lireAnnuaire } from '@/lib/serveur/annuaire';
 import { chargerReferentiel } from '@/lib/serveur/referentiel';
 import { agregerEtats, type StatsQuestion } from '@/lib/statistiques/modele';
 
@@ -21,6 +21,16 @@ import { agregerEtats, type StatsQuestion } from '@/lib/statistiques/modele';
  * maîtrise de chaque commercial, jusqu'au détail question par question, pour
  * l'accompagner. L'équipe pédagogique, ce sont les administrateurs : la liste
  * tenue par `ADMIN_EMAILS`, et aucun autre mécanisme.
+ *
+ * **Décision du 25 novembre 2026 — la population.** Les commerciaux suivis ne
+ * sont plus « tout compte qui n'est pas administrateur » : ce sont les comptes
+ * `users/` dont l'adresse figure dans l'annuaire Airtable des commerciaux
+ * actifs, tel que la synchronisation l'a recopié dans `annuaire/commerciaux`.
+ * Un salarié non commercial, un commercial passé inactif ou un compte de test
+ * ne pèse donc plus sur les chiffres de l'équipe. Un administrateur présent
+ * dans l'annuaire, lui, est suivi : la définition ne regarde plus `ADMIN_EMAILS`.
+ * Sans annuaire synchronisé, il n'y a pas de population : `ErreurAnnuaireAbsent`,
+ * plutôt qu'une équipe vide qui ferait passer le silence pour un chiffre.
  *
  * **Par le serveur, pas par les règles.** Ce module lit avec le SDK Admin, qui
  * contourne les règles Firestore. Les règles, elles, ne bougent pas : elles
@@ -128,7 +138,7 @@ export type ResultatsQuestion = {
   /**
    * Combien de réponses ont coché chaque proposition, dans l'ordre d'affichage.
    * Un total, jamais une liste : on sait que trois réponses ont choisi « Huit
-   * heures », pas qui. Les réponses de l'équipe pédagogique n'y comptent pas.
+   * heures », pas qui. Les réponses de qui n'est pas dans l'annuaire n'y comptent pas.
    */
   repartition: { optionId: string; libelle: string; juste: boolean; nombre: number }[];
   /** Nombre de réponses comptées dans la répartition. */
@@ -137,10 +147,15 @@ export type ResultatsQuestion = {
 
 type Commercial = { uid: string; nom: string; email: string };
 
-/** Les comptes suivis : tout `users/{uid}` qui n'appartient pas à l'équipe pédagogique. */
+/**
+ * Les comptes suivis : les `users/{uid}` dont l'adresse figure dans l'annuaire
+ * Airtable des commerciaux (décision du 25 novembre 2026). Lève
+ * `ErreurAnnuaireAbsent` tant que l'annuaire n'a jamais été synchronisé.
+ */
 async function lesCommerciaux(): Promise<Commercial[]> {
-  const equipe = new Set(envServeur.adressesAdministrateurs);
-  const instantane = await firestoreAdmin().collection('users').get();
+  const [annuaire, instantane] = await Promise.all([lireAnnuaire(), firestoreAdmin().collection('users').get()]);
+  if (annuaire === null) throw new ErreurAnnuaireAbsent();
+  const membres = new Set(annuaire.membres.map((membre) => membre.email.toLowerCase()));
 
   return instantane.docs
     .map((document) => {
@@ -149,7 +164,7 @@ async function lesCommerciaux(): Promise<Commercial[]> {
       const nom = typeof donnees.nom === 'string' && donnees.nom.trim() ? donnees.nom : email;
       return { uid: document.id, nom, email };
     })
-    .filter((commercial) => commercial.email !== '' && !equipe.has(commercial.email))
+    .filter((commercial) => commercial.email !== '' && membres.has(commercial.email))
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 }
 
@@ -157,8 +172,8 @@ async function lesCommerciaux(): Promise<Commercial[]> {
  * Les états des seuls commerciaux suivis, une lecture par compte, en parallèle.
  *
  * Pas de requête de groupe sur `etats` : elle ramasserait aussi les comptes de
- * l'équipe pédagogique, qui ne sont pas suivis — et qui, en recette, portent à
- * eux seuls l'essentiel des états de la base. On ne lit que ce qui s'affiche.
+ * comptes absents de l'annuaire, qui ne sont pas suivis — et qui, en recette,
+ * portent à eux seuls l'essentiel des états de la base. On ne lit que ce qui s'affiche.
  */
 async function lesEtatsDe(commerciaux: Commercial[]): Promise<Map<string, Map<string, EtatComplet>>> {
   const base = firestoreAdmin();

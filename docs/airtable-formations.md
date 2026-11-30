@@ -77,7 +77,7 @@ presentations/{sujetId}          // saisi au back-office, jamais touché par la 
   majLe : timestamp
 ```
 
-**Pourquoi `presentations/` est à part de `sujets/`.** La synchronisation écrit `formations/` et `sujets/` par un `set` complet, sans fusion, chaque nuit à 4 h. Tout champ saisi dans le back-office sur l'un de ces documents serait effacé au passage suivant. Une collection à part, indexée par l'identifiant `rec…` du sujet, n'est jamais touchée par la synchronisation et survit au renommage du sujet. `tests/serveur/sujets.test.ts` le vérifie.
+**Pourquoi `presentations/` est à part de `sujets/`.** La synchronisation écrit `formations/` et `sujets/` par un `set` complet, sans fusion, à chaque passage du cron, une fois par jour, vers 8 h UTC. Tout champ saisi dans le back-office sur l'un de ces documents serait effacé au passage suivant. Une collection à part, indexée par l'identifiant `rec…` du sujet, n'est jamais touchée par la synchronisation et survit au renommage du sujet. `tests/serveur/sujets.test.ts` le vérifie.
 
 Ceci remplace la définition de `formations` donnée en section 3 du README, qui prévoyait un champ `cible` au singulier.
 
@@ -184,3 +184,25 @@ Six sujets, sept paires : Troubles du sommeil en porte deux. Pour les deux paire
 | `92622325085` | Nutrition infantile et diversification alimentaire | Médecin généraliste |
 
 Ce sont les deux seuls sujets où le format vaut « Hybride », et dans les deux, seul le public distingue les fiches. La maquette doit dire laquelle des deux informations elle affiche ; si elle affiche les deux, le commercial voit une contradiction. Corriger la source relève d'Airtable, pas de l'application, qui ne réécrit ni le titre ni le format.
+
+
+## Table Commerciaux
+
+La table qui dit qui est commercial. Elle alimente l'annuaire des commerciaux (miroir Firestore) ; l'application ne l'écrit jamais, comme le reste d'Airtable.
+
+- Base `app3GnMOzJn7VHMji`, table `tblaDpXcgiNZfcJiO`.
+- Lecture par identifiants de champs, avec `returnFieldsByFieldId=true` et la liste `fields[]` :
+
+| Champ | Identifiant | Rôle |
+|---|---|---|
+| Adresse | `fldLeVuw8xOKAXXAa` | Adresse de messagerie, clé de l'annuaire |
+| Nom | `fldqL6GltlCdw16ur` | Nom affiché |
+| Statut | `fldxi89ZfmHRj2CF4` | Liste à choix ; l'option « Actif » est `selL6zT24wBf7KSiK` |
+
+**L'option « Actif » se résout par le schéma.** L'API REST rend le **nom** de l'option dans l'enregistrement, pas son identifiant. Le libellé à comparer se lit donc dans le schéma de la table (`GET /v0/meta/bases/{base}/tables`), en cherchant l'option dont l'identifiant vaut `selL6zT24wBf7KSiK`, puis se passe à `convertirCommerciaux`. Si l'option a disparu du schéma, la synchronisation s'arrête sans toucher au miroir : un libellé introuvable ne se devine pas.
+
+Règles de conversion (`src/lib/airtable/commerciaux.ts`, fonction pure) :
+
+- un statut autre qu'« Actif » (inactif, case vide) n'est ni retenu ni signalé ;
+- un actif est écarté, avec son motif, s'il n'a pas d'adresse (`sansAdresse`), si elle est mal formée (`adresseInvalide`), hors du domaine autorisé (`horsDomaine`) ou déjà portée par une ligne précédente (`doublon`) ;
+- l'adresse est normalisée (espaces retirés, minuscules) et les membres sont triés par adresse.

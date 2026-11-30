@@ -12,9 +12,9 @@ const config: NextConfig = {
      * 500 ms de médiane sur la production pour 1,4 ko de charge utile. Trente
      * secondes couvrent le va-et-vient réel d'une session d'entraînement —
      * accueil, série, accueil, à revoir — sans jamais garder assez longtemps
-     * pour montrer un avancement périmé : les données de progression sont
-     * relues côté navigateur par `useDonneesParcours`, pas figées dans ce
-     * cache, qui ne porte que la coquille et la structure de la page.
+     * pour montrer longtemps un avancement périmé. Depuis le 21 septembre 2026,
+     * la progression est rendue au serveur et voyage avec la page : ce cache
+     * la porte donc aussi, pour trente secondes au plus.
      */
     staleTimes: {
       dynamic: 30,

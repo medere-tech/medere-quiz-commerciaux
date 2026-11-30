@@ -1,0 +1,539 @@
+/**
+ * Modèle d'un questionnaire, côté application : types, validation avant
+ * ouverture, correction.
+ *
+ * **Ce module est pur** : aucun accès à Firestore, aucun import de Node, aucun
+ * `server-only`. L'éditeur s'en sert dans le navigateur pour afficher les
+ * problèmes d'un brouillon ; le serveur s'en sert pour refuser l'ouverture et
+ * pour corriger. Les deux lisent donc la même règle.
+ */
+
+import { NATURES_PLAN, problemesDuPlan, type PlansAction } from '@/lib/questionnaires/plan';
+
+export const TYPES_QUESTIONNAIRE = ['vf', 'choixUnique', 'choixMultiple'] as const;
+export type TypeQuestionnaire = (typeof TYPES_QUESTIONNAIRE)[number];
+
+export type QuestionQuestionnaire = {
+  /** Stable dans l'édition. */
+  id: string;
+  type: TypeQuestionnaire;
+  enonce: string;
+  /** Dans l'ordre d'affichage. */
+  options: { id: string; libelle: string }[];
+  bonnesReponses: string[];
+  /** Obligatoire : affichée à la correction, y compris quand la réponse est juste. */
+  explication: string;
+};
+
+/** Ce qui est figé à l'ouverture, et dont l'empreinte rend compte. */
+export type ContenuEdition = {
+  titre: string;
+  description: string;
+  questions: QuestionQuestionnaire[];
+  /** 0 à 100. */
+  seuil: number;
+  /**
+   * Les deux plans d'action (§13.11), en texte structuré (`blocsDuPlan`) :
+   * celui de la réussite, remis au seuil ou au-dessus, et celui de la
+   * consolidation, remis sous le seuil. Exigés tous deux à l'ouverture, figés
+   * avec le contenu.
+   */
+  plansAction: PlansAction;
+  /** Le mail de fin, envoyé à la fin de chaque tentative. */
+  mail: { objet: string; corps: string };
+  /**
+   * Le rappel à l'échéance (§13.5) : un seul, `rappelAvantEcheanceJours`
+   * jours avant l'échéance d'une tentative échouée, si le salarié n'a toujours
+   * pas refait le questionnaire.
+   */
+  mailRappel: { objet: string; corps: string };
+  /**
+   * Le délai de rattrapage, en jours du calendrier de Paris, compté depuis la
+   * fin de la tentative échouée la plus récente (§13.3, §13.10). Un entier
+   * strictement positif, exigé à l'ouverture, **figé avec le contenu** : il
+   * entre dans l'empreinte. `null` dans un brouillon qui ne l'a pas encore.
+   */
+  delaiRattrapageJours: number | null;
+  /**
+   * Le rappel, en **jours avant l'échéance** (§13.5, §13.10) : un entier
+   * d'au moins 1, strictement inférieur au délai, exigé à l'ouverture et
+   * figé avec le contenu. Pas de 0 : l'échéance tombe à l'heure de l'échec, et
+   * un rappel le jour même arriverait souvent après elle. `null` dans un
+   * brouillon qui ne l'a pas encore.
+   */
+  rappelAvantEcheanceJours: number | null;
+  /**
+   * Le rapport d'état à la qualité (§13.8) : chaque lundi tant que l'édition
+   * est ouverte, puis à sa clôture, adressé à `QUALITE_EMAILS`. **Il ne nomme
+   * personne** : des chiffres et des dates, jamais un nom, une adresse ou un
+   * identifiant de salarié.
+   */
+  mailRapport: { objet: string; corps: string };
+  /**
+   * Le nombre de salariés à qui l'édition s'adresse, déclaré par la qualité :
+   * aucune liste du personnel n'existe dans l'outil. Un entier d'au moins 1,
+   * exigé à l'ouverture ; le rapport en déduit ceux qui n'ont pas commencé.
+   * `null` dans un brouillon qui ne l'a pas encore.
+   */
+  effectifConcerne: number | null;
+  /** La clôture prévue, `AAAA-MM-JJ`, facultative : « non fixée » dans le rapport. */
+  cloturePrevueLe: string | null;
+};
+
+export const SEUIL_PAR_DEFAUT = 90;
+
+/**
+ * Le délai de rattrapage que le brouillon neuf **propose** (§13.10) : la
+ * qualité le change avant l'ouverture. Aucun calcul ne le lit : l'échéance
+ * se calcule sur la valeur que porte l'édition.
+ */
+export const DELAI_RATTRAPAGE_PROPOSE = 15;
+
+/**
+ * Le rappel que le brouillon neuf **propose**, en jours avant l'échéance
+ * (§13.10) : avec le délai proposé, il tombe à J+10. Aucun calcul ne le lit.
+ */
+export const RAPPEL_AVANT_ECHEANCE_PROPOSE = 5;
+
+/**
+ * Une borne de garde, pas une règle métier : un an. Au-delà, c'est une faute
+ * de frappe (150 pour 15), qui se figerait pour toute l'édition sans retour
+ * possible. Elle est refusée à l'ouverture, avec son message.
+ */
+export const DELAI_RATTRAPAGE_MAXIMUM = 365;
+
+function pluriel(jours: number): string {
+  return `${jours} jour${Math.abs(jours) >= 2 ? 's' : ''}`;
+}
+
+/**
+ * Ce qui ne va pas dans le délai de rattrapage et le rappel (§13.10), sur des
+ * valeurs **inconnues** : celles d'un contenu, ou celles relues sur une
+ * édition ouverte. Une liste vide veut dire « valables » : le délai est un
+ * entier strictement positif, d'au plus `DELAI_RATTRAPAGE_MAXIMUM` jours, le
+ * rappel un entier d'au moins 1, strictement inférieur au délai. **Aucun ajustement** : une valeur fausse
+ * est refusée, jamais ramenée à une valeur admise.
+ *
+ * Partagé par la validation avant ouverture et la lecture d'une édition
+ * ouverte (`reglagesDe`, lecture-edition.ts) : les deux lisent la même règle.
+ */
+export function problemesReglages(delai: unknown, rappel: unknown): ProblemeEdition[] {
+  const problemes: ProblemeEdition[] = [];
+  const delaiEntier = typeof delai === 'number' && Number.isInteger(delai) && delai >= 1;
+  const delaiValable = delaiEntier && delai <= DELAI_RATTRAPAGE_MAXIMUM;
+  if (delai === null || delai === undefined) {
+    problemes.push({
+      champ: 'delaiRattrapageJours',
+      message:
+        "Le délai de rattrapage est obligatoire : c'est le nombre de jours laissés à un salarié pour refaire " +
+        'le questionnaire après un échec.',
+    });
+  } else if (!delaiEntier) {
+    problemes.push({
+      champ: 'delaiRattrapageJours',
+      message: `Le délai de rattrapage doit être un nombre entier de jours, d'au moins 1 : ${String(delai)} ne l'est pas.`,
+    });
+  } else if (!delaiValable) {
+    problemes.push({
+      champ: 'delaiRattrapageJours',
+      message:
+        `Le délai de rattrapage ne peut pas dépasser ${DELAI_RATTRAPAGE_MAXIMUM} jours : ${String(delai)} jours, ` +
+        "c'est sans doute une faute de frappe. Il ne changera plus une fois l'édition ouverte.",
+    });
+  }
+
+  if (rappel === null || rappel === undefined) {
+    problemes.push({
+      champ: 'rappelAvantEcheanceJours',
+      message:
+        "Le rappel est obligatoire : c'est le nombre de jours avant l'échéance où il part, au moins 1.",
+    });
+  } else if (typeof rappel !== 'number' || !Number.isInteger(rappel) || rappel < 0) {
+    problemes.push({
+      champ: 'rappelAvantEcheanceJours',
+      message:
+        `Le rappel doit être un nombre entier de jours avant l'échéance, d'au moins 1 : ${String(rappel)} ne l'est pas.`,
+    });
+  } else if (rappel === 0) {
+    // Décision de Déthié (§13.10) : l'échéance tombe à l'heure de l'échec, le
+    // passage du matin à 9 h ou 10 h. Le jour même, un échec plus matinal
+    // n'aurait jamais de rappel : un champ qui accepte 0 promettrait ce qui ne part pas.
+    problemes.push({
+      champ: 'rappelAvantEcheanceJours',
+      message: "Le rappel doit partir au moins un jour avant l'échéance : à 0, il arriverait après elle.",
+    });
+  } else if (delaiValable && rappel >= delai) {
+    problemes.push({
+      champ: 'rappelAvantEcheanceJours',
+      message:
+        rappel === delai
+          ? `Le rappel doit partir avant l'échéance : ${pluriel(rappel)} avant un délai de ${pluriel(delai)}, ` +
+            "ce serait le jour même de l'échec."
+          : `Le rappel doit partir avant l'échéance : ${pluriel(rappel)} avant un délai de ${pluriel(delai)}, ` +
+            "ce serait avant même l'échec. Choisissez moins de jours que le délai.",
+    });
+  }
+  return problemes;
+}
+
+/** Variables fermées du mail de fin : une autre est refusée à l'ouverture. */
+export const VARIABLES_MAIL = ['prenom', 'nom', 'questionnaire', 'score', 'seuil', 'date'] as const;
+export type VariableMail = (typeof VARIABLES_MAIL)[number];
+
+/**
+ * Variables fermées du rappel : celles du mail de fin, plus `{echeance}`, la
+ * date limite du rattrapage. Le mail de fin part avant qu'il y ait une
+ * échéance : elle y est refusée.
+ */
+export const VARIABLES_RAPPEL = [...VARIABLES_MAIL, 'echeance'] as const;
+export type VariableRappel = (typeof VARIABLES_RAPPEL)[number];
+
+/**
+ * Variables fermées du rapport d'état à la qualité (§13.8) : des chiffres et
+ * des dates, rien qui désigne un salarié. Les chiffres se rendent en nombres
+ * nus, `{pourcentageTermines}` au format de `{score}`.
+ */
+export const VARIABLES_RAPPORT = [
+  'questionnaire',
+  'ouverteLe',
+  'cloturePrevue',
+  'concernes',
+  'termines',
+  'pourcentageTermines',
+  'reussisPremierPassage',
+  'enRattrapage',
+  'delaiDepasse',
+  'pasCommence',
+  'lien',
+] as const;
+export type VariableRapport = (typeof VARIABLES_RAPPORT)[number];
+
+/**
+ * Le rapport d'état d'une édition neuve : un exemple, que la qualité remplace.
+ * Il présente les chiffres en lignes « libellé : n », ce qui évite tout pluriel
+ * faux, et dit que l'effectif est déclaré (§13.8). Il passe la validation.
+ */
+export const MODELE_RAPPORT_PAR_DEFAUT: Readonly<{ objet: string; corps: string }> = {
+  objet: 'Rapport d’état : {questionnaire}',
+  corps: [
+    'Bonjour,',
+    '',
+    'Où en est le questionnaire « {questionnaire} » :',
+    '',
+    'Ouvert le : {ouverteLe}',
+    'Clôture prévue : {cloturePrevue}',
+    'Salariés concernés (effectif déclaré par la qualité) : {concernes}',
+    'Ont terminé : {termines} ({pourcentageTermines})',
+    'Au-dessus du seuil au premier passage : {reussisPremierPassage}',
+    'En rattrapage : {enRattrapage}',
+    'Dont délai dépassé : {delaiDepasse}',
+    'N’ont pas commencé : {pasCommence}',
+    '',
+    'Ce mail ne nomme aucun salarié. Le détail est dans l’espace qualité : {lien}',
+  ].join('\n'),
+};
+
+/**
+ * Les variables propres à un salarié : le rapport n'est adressé à aucun d'eux,
+ * et n'en nomme aucun. Elles y sont refusées avec un message qui le dit.
+ */
+const VARIABLES_D_UN_SALARIE: readonly string[] = ['prenom', 'nom', 'score', 'seuil', 'echeance'];
+
+/**
+ * `true` pour une date du calendrier écrite `AAAA-MM-JJ` qui existe :
+ * `2026-02-30` est refusée. Partagé par la forme et la validation.
+ */
+export function estDateIso(valeur: unknown): valeur is string {
+  if (typeof valeur !== 'string') return false;
+  const trouvaille = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valeur);
+  if (!trouvaille) return false;
+  const [annee, mois, jour] = [Number(trouvaille[1]), Number(trouvaille[2]), Number(trouvaille[3])];
+  const date = new Date(Date.UTC(annee, mois - 1, jour));
+  return date.getUTCFullYear() === annee && date.getUTCMonth() === mois - 1 && date.getUTCDate() === jour;
+}
+
+/**
+ * Tout ce qui est entre accolades. Le motif est volontairement large : `{prénom}`,
+ * `{ prenom }` ou `{}` doivent être vus pour être refusés, pas ignorés puis
+ * envoyés tels quels au salarié. Partagé par la validation et le rendu.
+ */
+export const MOTIF_VARIABLE = /\{([^{}]*)\}/g;
+
+/**
+ * Les variables d'un texte qui ne figurent pas dans `connues` — par défaut,
+ * celles du mail de fin —, sans doublon, dans l'ordre où elles apparaissent.
+ */
+export function variablesInconnues(texte: string, connues: readonly string[] = VARIABLES_MAIL): string[] {
+  const inconnues: string[] = [];
+  for (const trouvaille of texte.matchAll(MOTIF_VARIABLE)) {
+    const nom = trouvaille[1] ?? '';
+    if (!connues.includes(nom) && !inconnues.includes(nom)) inconnues.push(nom);
+  }
+  return inconnues;
+}
+
+/**
+ * `true` si une accolade reste une fois retirées les variables bien formées
+ * (connues ou non : les inconnues sont signalées à part). `Bonjour {prenom,`
+ * ou `{{prenom}}` partiraient sinon tels quels au salarié : le motif ne voit
+ * pas la première, et ne voit que l'intérieur de la seconde.
+ */
+export function accoladeIsolee(texte: string): boolean {
+  return /[{}]/.test(texte.replace(MOTIF_VARIABLE, ''));
+}
+
+/** Le message d'une accolade isolée, partagé par la validation et le rendu. */
+export function messageAccoladeIsolee(ou: string): string {
+  return `Accolade isolée dans ${ou} : vérifiez l'écriture des variables, par exemple {prenom}.`;
+}
+
+export type ProblemeEdition = {
+  /** Chemin stable (`questions.2.explication`, `mail.corps`, `mailRappel.objet`, `mailRapport.corps`, `effectifConcerne`, `seuil`…) que l'écran rattache à un champ. */
+  champ: string;
+  message: string;
+};
+
+function liste(variables: readonly string[]): string {
+  return variables.map((nom) => `{${nom}}`).join(', ');
+}
+
+function vide(valeur: unknown): boolean {
+  return typeof valeur !== 'string' || valeur.trim().length === 0;
+}
+
+/**
+ * Ce qui empêche d'ouvrir l'édition. Une liste vide veut dire « ouvrable ».
+ *
+ * Les messages disent quoi corriger : ils s'affichent tels quels à l'auteur.
+ * Les numéros de question commencent à 1 dans le message, à 0 dans le chemin.
+ */
+export function problemesAvantOuverture(contenu: ContenuEdition): ProblemeEdition[] {
+  const problemes: ProblemeEdition[] = [];
+  const ajouter = (champ: string, message: string) => problemes.push({ champ, message });
+
+  if (vide(contenu.titre)) ajouter('titre', "Le titre est obligatoire : c'est lui que le salarié voit.");
+
+  if (contenu.questions.length === 0) {
+    ajouter('questions', 'Le questionnaire ne contient aucune question. Ajoutez-en au moins une.');
+  }
+
+  const identifiantsVus = new Set<string>();
+
+  contenu.questions.forEach((question, index) => {
+    const prefixe = `questions.${index}`;
+    const numero = index + 1;
+    const nom = `La question ${numero}`;
+
+    if (vide(question.id) || identifiantsVus.has(question.id)) {
+      ajouter(`${prefixe}.id`, `${nom} a un identifiant vide ou déjà utilisé par une autre question.`);
+    }
+    identifiantsVus.add(question.id);
+
+    if (!TYPES_QUESTIONNAIRE.includes(question.type)) {
+      ajouter(`${prefixe}.type`, `${nom} n'a pas de type valide.`);
+    }
+
+    if (vide(question.enonce)) ajouter(`${prefixe}.enonce`, `${nom} n'a pas d'énoncé.`);
+
+    const optionIds = question.options.map((option) => option.id);
+
+    if (question.type === 'vf') {
+      if (question.options.length !== 2) {
+        ajouter(
+          `${prefixe}.options`,
+          `${nom} est un vrai ou faux : elle doit avoir exactement deux options, elle en a ${question.options.length}.`,
+        );
+      }
+    } else if (question.options.length < 2) {
+      ajouter(`${prefixe}.options`, `${nom} a besoin d'au moins deux options de réponse.`);
+    }
+
+    if (question.options.some((option) => vide(option.libelle))) {
+      ajouter(`${prefixe}.options`, `${nom} a une option sans libellé.`);
+    }
+
+    // Défauts de l'éditeur, que l'auteur ne peut pas corriger lui-même.
+    if (question.options.some((option) => vide(option.id))) {
+      ajouter(
+        `${prefixe}.options`,
+        `${nom} est mal formée (identifiant d'option vide). Rechargez l'éditeur ; si cela persiste, signalez-le.`,
+      );
+    }
+    if (new Set(optionIds).size !== optionIds.length) {
+      ajouter(
+        `${prefixe}.options`,
+        `${nom} est mal formée (identifiant d'option en double). Rechargez l'éditeur ; si cela persiste, signalez-le.`,
+      );
+    }
+
+    const bonnes = [...new Set(question.bonnesReponses)];
+    if (bonnes.length !== question.bonnesReponses.length) {
+      ajouter(`${prefixe}.bonnesReponses`, `${nom} cite deux fois la même bonne réponse.`);
+    }
+    if (bonnes.length === 0) {
+      ajouter(`${prefixe}.bonnesReponses`, `${nom} n'a pas de bonne réponse. Désignez-en au moins une.`);
+    } else if (bonnes.some((id) => !optionIds.includes(id))) {
+      ajouter(
+        `${prefixe}.bonnesReponses`,
+        `${nom} désigne une bonne réponse qui n'est pas parmi ses options. Vérifiez les options.`,
+      );
+    } else if (question.type !== 'choixMultiple' && bonnes.length !== 1) {
+      ajouter(
+        `${prefixe}.bonnesReponses`,
+        `${nom} n'accepte qu'une seule bonne réponse, elle en désigne ${bonnes.length}.`,
+      );
+    }
+
+    if (vide(question.explication)) {
+      ajouter(`${prefixe}.explication`, `${nom} n'a pas d'explication.`);
+    }
+  });
+
+  // De 1 à 100 : à 0, tout le monde réussirait, même sans une seule bonne réponse.
+  if (!Number.isInteger(contenu.seuil) || contenu.seuil < 1 || contenu.seuil > 100) {
+    ajouter('seuil', 'Le seuil doit être un nombre entier entre 1 et 100.');
+  }
+
+  for (const nature of NATURES_PLAN) problemes.push(...problemesDuPlan(nature, contenu.plansAction[nature]));
+
+  for (const [champ, libelle, ou] of [
+    ['objet', "L'objet", "l'objet du mail"],
+    ['corps', 'Le corps', 'le corps du mail'],
+  ] as const) {
+    const texte = contenu.mail[champ];
+    if (vide(texte)) {
+      ajouter(`mail.${champ}`, `${libelle} du mail est vide.`);
+      continue;
+    }
+    for (const nom of variablesInconnues(texte, VARIABLES_MAIL)) {
+      ajouter(
+        `mail.${champ}`,
+        nom === 'echeance'
+          ? "La variable {echeance} n'existe que dans le rappel : le mail de fin part avant qu'il y ait une " +
+              'échéance. Retirez-la de ce mail.'
+          : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_MAIL)}.`,
+      );
+    }
+    if (accoladeIsolee(texte)) ajouter(`mail.${champ}`, messageAccoladeIsolee(ou));
+  }
+
+  for (const [champ, libelle, ou] of [
+    ['objet', "L'objet", "l'objet du rappel"],
+    ['corps', 'Le corps', 'le corps du rappel'],
+  ] as const) {
+    const texte = contenu.mailRappel[champ];
+    if (vide(texte)) {
+      ajouter(
+        `mailRappel.${champ}`,
+        `${libelle} du rappel est vide : il part avant l'échéance aux salariés qui n'ont pas refait le questionnaire après un échec.`,
+      );
+      continue;
+    }
+    for (const nom of variablesInconnues(texte, VARIABLES_RAPPEL)) {
+      ajouter(
+        `mailRappel.${champ}`,
+        `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPEL)}.`,
+      );
+    }
+    if (accoladeIsolee(texte)) ajouter(`mailRappel.${champ}`, messageAccoladeIsolee(ou));
+  }
+
+  for (const [champ, libelle, ou] of [
+    ['objet', "L'objet", "l'objet du rapport d'état"],
+    ['corps', 'Le corps', "le corps du rapport d'état"],
+  ] as const) {
+    const texte = contenu.mailRapport[champ];
+    if (vide(texte)) {
+      ajouter(
+        `mailRapport.${champ}`,
+        `${libelle} du rapport d'état est vide : il part à la qualité chaque lundi, puis à la clôture.`,
+      );
+      continue;
+    }
+    for (const nom of variablesInconnues(texte, VARIABLES_RAPPORT)) {
+      ajouter(
+        `mailRapport.${champ}`,
+        VARIABLES_D_UN_SALARIE.includes(nom)
+          ? `La variable {${nom}} est propre à un salarié : le rapport d'état part à la qualité et ne nomme ` +
+              'personne. Retirez-la : il ne donne que des chiffres et des dates.'
+          : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPORT)}.`,
+      );
+    }
+    if (accoladeIsolee(texte)) ajouter(`mailRapport.${champ}`, messageAccoladeIsolee(ou));
+  }
+
+  const effectif = contenu.effectifConcerne;
+  if (effectif === null || !Number.isInteger(effectif) || effectif < 1) {
+    ajouter(
+      'effectifConcerne',
+      "L'effectif concerné est obligatoire : un nombre entier d'au moins 1, celui des salariés à qui " +
+        "s'adresse le questionnaire. Le rapport d'état en déduit ceux qui n'ont pas commencé.",
+    );
+  }
+
+  problemes.push(...problemesReglages(contenu.delaiRattrapageJours, contenu.rappelAvantEcheanceJours));
+
+  if (contenu.cloturePrevueLe !== null && !estDateIso(contenu.cloturePrevueLe)) {
+    ajouter('cloturePrevueLe', 'La clôture prévue doit être une date au format AAAA-MM-JJ, ou rester vide.');
+  }
+
+  return problemes;
+}
+
+export type CorrectionQuestion = {
+  questionId: string;
+  optionsChoisies: string[];
+  correcte: boolean;
+};
+
+export type ResultatCorrection = {
+  correction: CorrectionQuestion[];
+  bonnes: number;
+  total: number;
+  /**
+   * **Tronqué** à l'entier inférieur (§13.11) : `floor(bonnes × 100 / total)`.
+   * Le seuil étant entier, pour `total > 0`, `pourcentage >= seuil` équivaut
+   * alors exactement à `reussi` : l'affichage ne contredit jamais la décision.
+   * 26 sur 29 font 89 %, pas un 90 % suivi d'un échec. Avec `total = 0`, que
+   * l'ouverture interdit, `pourcentage` vaut 0 et `reussi` `false`.
+   */
+  pourcentage: number;
+  /**
+   * `bonnes × 100 >= seuil × total`, **sans arrondi** (§13.11) : 9 sur 10
+   * réussissent au seuil 90, 26 sur 29 (89,66 %, affiché 89 %) échouent.
+   */
+  reussi: boolean;
+};
+
+/**
+ * Corrige une passation. **Une réponse n'est juste que si l'ensemble choisi est
+ * exactement l'ensemble attendu** : une réponse partielle est fausse, comme dans
+ * le quiz. Les doublons sont ignorés, l'ordre aussi. Une question sans réponse
+ * est fausse.
+ */
+export function corriger(
+  questions: QuestionQuestionnaire[],
+  reponses: Record<string, string[]>,
+  seuil: number,
+): ResultatCorrection {
+  const correction = questions.map((question) => {
+    const optionsChoisies = [...new Set(reponses[question.id] ?? [])];
+    const attendues = new Set(question.bonnesReponses);
+    const correcte =
+      optionsChoisies.length > 0 &&
+      optionsChoisies.length === attendues.size &&
+      optionsChoisies.every((id) => attendues.has(id));
+    return { questionId: question.id, optionsChoisies, correcte };
+  });
+
+  const total = questions.length;
+  const bonnes = correction.filter((ligne) => ligne.correcte).length;
+  // Tronqué, la multiplication d'abord : `Math.floor(bonnes / total * 100)`
+  // donnerait 57 pour 29 sur 50, 0,58 × 100 valant 57,99999999999999 en flottant.
+  const pourcentage = total === 0 ? 0 : Math.floor((bonnes * 100) / total);
+  // En entiers, exactement : c'est elle qui décide, pas le pourcentage affiché.
+  // Un pourcentage arrondi faisait passer 26 sur 29 (89,66 %) au seuil 90.
+  const reussi = total > 0 && bonnes * 100 >= seuil * total;
+
+  return { correction, bonnes, total, pourcentage, reussi };
+}

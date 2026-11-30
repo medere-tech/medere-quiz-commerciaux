@@ -24,7 +24,7 @@ export type { Presentation };
  *
  * **La présentation d'un sujet se saisit ici, et nulle part ailleurs.** Elle
  * vit sous `presentations/{sujetId}`, à part du miroir `sujets/` que la
- * synchronisation réécrit chaque nuit. Les règles n'en ouvrent la lecture et
+ * synchronisation réécrit chaque jour. Les règles n'en ouvrent la lecture et
  * l'écriture qu'à l'équipe pédagogique ; les commerciaux la reçoivent par le
  * serveur, avec la page du sujet.
  */

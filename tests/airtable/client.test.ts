@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAMPS, CHAMPS_SUJET, TABLE_SUJETS } from '@/lib/airtable/contrat';
+import {
+  CHAMPS_COMMERCIAL,
+  OPTION_ACTIF,
+  TABLE_COMMERCIAUX,
+} from '@/lib/airtable/commerciaux';
 
 /**
  * Ce que la synchronisation demande à Airtable — l'adresse elle-même, pas le
@@ -22,12 +27,14 @@ vi.mock(import('@/lib/env/serveur'), () => ({
     clePrivee: '',
     domaineAutorise: 'medere.fr' as const,
     adressesAdministrateurs: [],
+    adressesQualite: [],
     airtable: { jeton: 'jeton-de-test', baseId: 'appBaseDeTest0000', tableFormations: 'tblFormations0000' },
     secretCron: '',
+    mail: { expediteur: '', motDePasseApplication: '' },
   },
 }));
 
-const { lireFormations, lireSujets } = await import('@/lib/airtable/client');
+const { lireCommerciaux, lireSujets, lireFormations, libelleOption } = await import('@/lib/airtable/client');
 
 function demandes(): URL[] {
   const adresses: URL[] = [];
@@ -39,6 +46,19 @@ function demandes(): URL[] {
     }),
   );
   return adresses;
+}
+
+/** Un faux `fetch` qui rend `corps` et enregistre adresse et méthode. */
+function reponds(corps: unknown) {
+  const appels: { adresse: URL; methode: string | undefined }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (adresse: URL, init?: RequestInit) => {
+      appels.push({ adresse: new URL(adresse), methode: init?.method });
+      return new Response(JSON.stringify(corps), { status: 200 });
+    }),
+  );
+  return appels;
 }
 
 afterEach(() => {
@@ -77,5 +97,73 @@ describe('Airtable — seuls les champs du contrat sont demandés', () => {
 
     expect(adresses[0]?.pathname).toBe(`/v0/appBaseDeTest0000/${TABLE_SUJETS}`);
     expect(adresses[0]?.searchParams.getAll('fields[]')).toEqual(Object.values(CHAMPS_SUJET));
+  });
+});
+
+describe('Airtable — la table Commerciaux', () => {
+  it('ses trois champs, par identifiant, et eux seuls', async () => {
+    const adresses = demandes();
+    await lireCommerciaux();
+
+    expect(adresses).toHaveLength(1);
+    expect(adresses[0]?.pathname).toBe(`/v0/appBaseDeTest0000/${TABLE_COMMERCIAUX}`);
+    expect(adresses[0]?.searchParams.getAll('fields[]').sort()).toEqual(
+      Object.values(CHAMPS_COMMERCIAL).sort(),
+    );
+    expect(adresses[0]?.searchParams.get('returnFieldsByFieldId')).toBe('true');
+  });
+});
+
+describe("Airtable — le libellé d'une option, lu au schéma", () => {
+  const schema = {
+    tables: [
+      { id: 'tblAutre0000000', name: 'Autre', fields: [] },
+      {
+        id: TABLE_COMMERCIAUX,
+        name: 'Commerciaux',
+        fields: [
+          { id: 'fldAutre0000000', name: 'Autre', type: 'singleLineText' },
+          {
+            id: CHAMPS_COMMERCIAL.statut,
+            name: 'Statut',
+            type: 'singleSelect',
+            options: {
+              choices: [
+                { id: OPTION_ACTIF, name: 'En poste', color: 'greenBright' },
+                { id: 'selInactif000000', name: 'Parti' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  it("interroge l'API des métadonnées, en GET, et rend le nom de l'option", async () => {
+    const appels = reponds(schema);
+    const libelle = await libelleOption(TABLE_COMMERCIAUX, CHAMPS_COMMERCIAL.statut, OPTION_ACTIF);
+
+    expect(libelle).toBe('En poste');
+    expect(appels).toHaveLength(1);
+    expect(appels[0]?.adresse.pathname).toBe('/v0/meta/bases/appBaseDeTest0000/tables');
+    expect(appels[0]?.methode).toBe('GET');
+  });
+
+  it("rend undefined quand l'option, le champ ou la table n'existent plus", async () => {
+    reponds(schema);
+    expect(await libelleOption(TABLE_COMMERCIAUX, CHAMPS_COMMERCIAL.statut, 'selDisparue0000')).toBe(
+      undefined,
+    );
+    expect(await libelleOption(TABLE_COMMERCIAUX, 'fldDisparu000000', OPTION_ACTIF)).toBe(undefined);
+    expect(await libelleOption('tblDisparue00000', CHAMPS_COMMERCIAL.statut, OPTION_ACTIF)).toBe(
+      undefined,
+    );
+  });
+
+  it("refuse une réponse qui n'a pas la forme d'un schéma", async () => {
+    reponds({ erreur: 'autre chose' });
+    await expect(
+      libelleOption(TABLE_COMMERCIAUX, CHAMPS_COMMERCIAL.statut, OPTION_ACTIF),
+    ).rejects.toThrow(/inattendue/);
   });
 });

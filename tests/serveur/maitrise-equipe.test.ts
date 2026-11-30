@@ -95,6 +95,8 @@ const etat = vi.hoisted(() => ({
   admin: true,
   base: undefined as Firestore | undefined,
   lectures: 0,
+  /** Les adresses de l'annuaire Airtable ; `null` : jamais synchronisé. */
+  annuaire: null as string[] | null,
 }));
 
 vi.mock(import('@/lib/env/serveur'), () => ({
@@ -104,9 +106,29 @@ vi.mock(import('@/lib/env/serveur'), () => ({
     clePrivee: '',
     domaineAutorise: 'medere.fr' as const,
     adressesAdministrateurs: ['noemie@medere.fr'],
+    adressesQualite: [],
     airtable: { jeton: '', baseId: '', tableFormations: '' },
     secretCron: '',
+    mail: { expediteur: '', motDePasseApplication: '' },
   },
+}));
+
+// Le faux rend ce que rend le vrai `lireAnnuaire` : `null` sans synchronisation,
+// sinon des membres aux adresses en minuscules. Les classes d'erreur sont les vraies.
+vi.mock(import('@/lib/serveur/annuaire'), async (original) => ({
+  ...(await original()),
+  lireAnnuaire: async () =>
+    etat.annuaire === null
+      ? null
+      : {
+          membres: etat.annuaire.map((email, rang) => ({
+            airtableId: `rec${rang}`,
+            email: email.toLowerCase(),
+            nom: email,
+          })),
+          ecartees: [],
+          syncLeMs: 1,
+        },
 }));
 
 vi.mock(import('@/lib/firebase/admin'), () => ({
@@ -124,6 +146,8 @@ vi.mock(import('@/lib/auth/session-serveur'), async (original) => {
     email: 'noemie@medere.fr',
     nom: 'Noémie',
     admin: etat.admin,
+    qualite: false,
+    commercial: false,
     renouvellementConseille: false,
   });
   return {
@@ -141,6 +165,7 @@ vi.mock(import('@/lib/auth/session-serveur'), async (original) => {
 const { chargerMaitriseEquipe, chargerResultatsQuestion, chargerSuiviCommercial, chargerTauxQuestions } = await import(
   '@/lib/serveur/maitrise-equipe'
 );
+const { ErreurAnnuaireAbsent } = await import('@/lib/serveur/annuaire');
 
 let app: App;
 
@@ -173,7 +198,10 @@ async function vider(base: Firestore): Promise<void> {
  *
  * - Léa a vu q1 (juste) et q2 (ratée) : paro 50 %, DPC 0 %.
  * - Marc n'a jamais joué.
- * - Noémie a tout juste : elle ne doit apparaître nulle part.
+ * - Noémie a tout juste : elle n'est pas dans l'annuaire, elle ne doit
+ *   apparaître nulle part.
+ * - Elodie a un compte, des états et des échecs, mais n'est pas dans
+ *   l'annuaire Airtable : elle ne doit apparaître nulle part non plus.
  */
 async function semer(base: Firestore): Promise<void> {
   await base.doc('formations/recPARO').set({ nom: 'Parodontie', actif: true, cibles: ['Chirurgien dentiste'] });
@@ -195,7 +223,7 @@ async function semer(base: Firestore): Promise<void> {
   // fabrique jamais.
   //
   // Léa a répondu une fois à q1 (juste), deux fois à q2 (fausse, puis juste).
-  // Noémie a tout juste, mais elle appartient à l'équipe pédagogique : rien
+  // Noémie a tout juste, mais elle n'est pas dans l'annuaire : rien
   // d'elle ne compte. Marc n'a jamais joué.
   const reponse = (questionId: string, optionsChoisies: string[]) => ({ questionId, optionsChoisies, correcte: optionsChoisies[0] === 'o1', origine: 'entrainement', repondueLe: HIER });
   await base.doc('users/uid-lea/reponses/r0').set(reponse('q1', ['o1']));
@@ -208,6 +236,7 @@ async function semer(base: Firestore): Promise<void> {
   await compte('uid-lea', 'lea@medere.fr', 'Léa');
   await compte('uid-marc', 'marc@medere.fr', 'Marc');
   await compte('uid-noemie', 'noemie@medere.fr', 'Noémie');
+  await compte('uid-elodie', 'elodie@medere.fr', 'Elodie');
 
   const etatQuestion = (tentatives: number, reussies: number, derniereRatee: boolean) => ({
     tentatives, reussies, derniereRatee, majLe: HIER,
@@ -215,10 +244,16 @@ async function semer(base: Firestore): Promise<void> {
   await base.doc('users/uid-lea/etats/q1').set(etatQuestion(1, 1, false));
   await base.doc('users/uid-lea/etats/q2').set(etatQuestion(2, 1, true));
   for (const id of ['q1', 'q2', 'q3']) await base.doc(`users/uid-noemie/etats/${id}`).set(etatQuestion(1, 1, false));
+  // Elodie : cinq tentatives ratées sur q1 et une sur q2. Si elle comptait, le
+  // taux de q1 ne serait plus 0 sur 1.
+  await base.doc('users/uid-elodie/etats/q1').set(etatQuestion(5, 0, true));
+  await base.doc('users/uid-elodie/etats/q2').set(etatQuestion(1, 0, true));
+  await base.doc('users/uid-elodie/reponses/r-q1').set(reponse('q1', ['o2']));
 }
 
 beforeEach(async () => {
   etat.admin = true;
+  etat.annuaire = ['lea@medere.fr', 'marc@medere.fr'];
   etat.lectures = 0;
   await vider(etat.base!);
   await semer(etat.base!);
@@ -242,10 +277,43 @@ describe('Sans le rôle', () => {
 });
 
 describe('La liste de l’équipe', () => {
-  it('écarte l’équipe pédagogique et garde qui n’a jamais joué', async () => {
-    const { commerciaux } = await chargerMaitriseEquipe();
+  it('écarte qui n’est pas dans l’annuaire et garde qui n’a jamais joué', async () => {
+    const { commerciaux, parQuestion } = await chargerMaitriseEquipe();
 
+    // Noémie (équipe pédagogique) et Elodie (compte connecté, hors annuaire)
+    // sortent. Marc, qui n'a jamais joué, reste.
     expect(commerciaux.map((c) => c.nom)).toEqual(['Léa', 'Marc']);
+    // Les états d'Elodie ne comptent dans aucun taux.
+    expect(parQuestion.find((ligne) => ligne.questionId === 'q1')).toEqual({
+      questionId: 'q1',
+      tentatives: 1,
+      echecs: 0,
+    });
+  });
+
+  it('suit un administrateur présent dans l’annuaire : la définition a changé le 25 novembre 2026', async () => {
+    // Avant, `ADMIN_EMAILS` suffisait à écarter. Désormais seul l'annuaire
+    // décide : Noémie, si elle y figure, est suivie comme n'importe qui.
+    etat.annuaire = ['lea@medere.fr', 'marc@medere.fr', 'NOEMIE@medere.fr'];
+
+    const { commerciaux, parQuestion } = await chargerMaitriseEquipe();
+
+    expect(commerciaux.map((c) => c.nom)).toEqual(['Léa', 'Marc', 'Noémie']);
+    expect(parQuestion.find((ligne) => ligne.questionId === 'q3')).toEqual({
+      questionId: 'q3',
+      tentatives: 1,
+      echecs: 0,
+    });
+  });
+
+  it('lève ErreurAnnuaireAbsent tant que l’annuaire n’a jamais été synchronisé', async () => {
+    etat.annuaire = null;
+
+    await expect(chargerMaitriseEquipe()).rejects.toThrow(ErreurAnnuaireAbsent);
+    await expect(chargerMaitriseEquipe()).rejects.toThrow('Lancez la synchronisation');
+    await expect(chargerTauxQuestions()).rejects.toThrow(ErreurAnnuaireAbsent);
+    await expect(chargerSuiviCommercial('uid-lea')).rejects.toThrow(ErreurAnnuaireAbsent);
+    await expect(chargerResultatsQuestion('q1')).rejects.toThrow(ErreurAnnuaireAbsent);
   });
 
   it('donne la maîtrise que le commercial voit lui-même', async () => {
@@ -284,7 +352,7 @@ describe('Un commercial, question par question', () => {
   it('place sa maîtrise à côté de celle de l’équipe, qui n’a pas joué compris', async () => {
     const suivi = (await chargerSuiviCommercial('uid-lea'))!;
 
-    // Léa 33 %, Marc 0 % : 17 %. Noémie, qui a tout juste, n'y compte pas.
+    // Léa 33 %, Marc 0 % : 17 %. Noémie et Elodie, hors annuaire, n'y comptent pas.
     expect(suivi.maitrise.pourcentage).toBe(33);
     expect(suivi.maitriseEquipe).toBe(17);
   });
@@ -331,8 +399,9 @@ describe('Un commercial, question par question', () => {
     expect(suivi.questions.find((q) => q.questionId === 'q1')?.formationFichier).toBe('forme-2-FECA45.svg');
   });
 
-  it('ne suit pas un membre de l’équipe pédagogique, ni un inconnu', async () => {
+  it('ne suit pas qui n’est pas dans l’annuaire, ni un inconnu', async () => {
     expect(await chargerSuiviCommercial('uid-noemie')).toBeNull();
+    expect(await chargerSuiviCommercial('uid-elodie')).toBeNull();
     expect(await chargerSuiviCommercial('uid-inconnu')).toBeNull();
   });
 });
@@ -390,7 +459,7 @@ describe('Les taux par question', () => {
     [...stats].sort((a, b) => a.questionId.localeCompare(b.questionId));
 
   it('additionnent les états des seuls commerciaux, sans nom', async () => {
-    // Noémie a répondu juste aux trois questions : rien d'elle n'entre.
+    // Noémie et Elodie ne sont pas dans l'annuaire : rien d'elles n'entre.
     expect(trier(await chargerTauxQuestions())).toEqual([
       { questionId: 'q1', tentatives: 1, echecs: 0 },
       { questionId: 'q2', tentatives: 2, echecs: 1 },
