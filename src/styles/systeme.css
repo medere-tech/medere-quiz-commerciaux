@@ -4372,3 +4372,219 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ------------------------------------------------- questionnaires (maquette 9)
+ *
+ * L'espace des questionnaires : un en-tête horizontal, sans barre latérale.
+ * Trois largeurs dessinées — 375, 1024, 1280. Sous 960 px, les sections, les
+ * passages et la pastille passent dans un tiroir ; sous 720 px, les cartes
+ * passent en colonne.
+ */
+
+.coquille-q {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.coquille-q-entete {
+  flex: none;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 40px;
+  background: var(--surface-card);
+}
+
+.coquille-q-nav {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coquille-q-droite {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Le bouton du tiroir n'existe qu'à l'étroit. */
+.coquille-q-menu {
+  display: none;
+}
+
+.coquille-q-contenu {
+  flex: 1;
+  padding: 56px 24px 40px;
+}
+
+.page-questionnaires {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.accueil-q-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.1;
+  color: var(--text-heading);
+}
+
+.accueil-q-sous-titre {
+  margin: 12px 0 0;
+  max-width: 560px;
+  font-size: var(--body-md-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.accueil-q-liste {
+  margin-top: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Une carte : le texte à gauche, l'action à droite, sur une ligne. */
+.carte-edition {
+  --carte-edition-rembourrage: 24px 28px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.carte-edition-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.carte-edition-titre {
+  margin: 0;
+  font-size: var(--heading-sm-size);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.carte-edition-etat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.carte-edition-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+/*
+ * L'en-tête passe au tiroir sous 960 px, et non avec le contenu. Mesuré : pour
+ * un commercial administrateur — deux passages, « Entraînement » et
+ * « Back-office pédagogique » —, la ligne demande 920 px avec ses marges ; à
+ * 768 px elle débordait de la fenêtre et rognait les libellés. La maquette ne
+ * dessine rien entre 375 et 1024 : au-dessous de 960, le tiroir, qui tient tout.
+ */
+@media (max-width: 959px) {
+  .coquille-q-entete {
+    height: 60px;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+  }
+
+  .coquille-q-nav,
+  .coquille-q-droite {
+    display: none;
+  }
+
+  .coquille-q-menu {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--neutral-60);
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 719px) {
+  .coquille-q-contenu {
+    padding: 28px 20px 32px;
+  }
+
+  .accueil-q-titre {
+    font-size: 28px;
+  }
+
+  .accueil-q-sous-titre {
+    font-size: var(--body-sm-size);
+  }
+
+  .accueil-q-liste {
+    margin-top: 28px;
+    gap: 10px;
+  }
+
+  /* À l'étroit, l'action passe sous le texte, en pleine largeur, au pouce. */
+  .carte-edition {
+    --carte-edition-rembourrage: 18px 18px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .carte-edition-titre {
+    font-size: var(--body-md-size);
+    line-height: 1.4;
+  }
+
+  .carte-edition-etat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .carte-edition-action {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+/* Le tiroir : posé par-dessus la page, depuis la gauche, comme celui de `Coquille`. */
+.coquille-q-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: none;
+  padding: 0;
+  background: rgba(48, 45, 45, 0.38);
+}
+
+.coquille-q-tiroir {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 41;
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 16px 20px;
+  overflow-y: auto;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
+}

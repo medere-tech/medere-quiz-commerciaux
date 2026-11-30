@@ -4,6 +4,7 @@ import { signInWithPopup, signOut, type User } from 'firebase/auth';
 
 import { authentification, fournisseurGoogle } from '@/lib/firebase/client';
 import { messageDeFenetre } from '@/lib/auth/messages-connexion';
+import type { Droits } from '@/lib/navigation/espaces';
 
 export class ErreurConnexion extends Error {
   constructor(message: string) {
@@ -18,7 +19,7 @@ export class ErreurConnexion extends Error {
  * Rien n'est conservé dans le navigateur en dehors du cookie de session posé
  * par le serveur : ni localStorage, ni sessionStorage.
  */
-export async function seConnecter(): Promise<User> {
+export async function seConnecter(): Promise<Droits> {
   const auth = authentification();
 
   const resultat = await signInWithPopup(auth, fournisseurGoogle()).catch((erreur: unknown) => {
@@ -26,15 +27,27 @@ export async function seConnecter(): Promise<User> {
   });
 
   try {
-    await ouvrirSessionServeur(resultat.user);
+    return await ouvrirSessionServeur(resultat.user);
   } catch (erreur) {
     // Session serveur refusée : on ne laisse pas un utilisateur connecté
     // côté navigateur mais rejeté côté serveur.
     await signOut(auth);
     throw erreur;
   }
+}
 
-  return resultat.user;
+/**
+ * Les droits de la session qu'on vient d'ouvrir, tels que la route les rend.
+ * Ils servent à choisir où atterrir (`atterrissage`), jamais à ouvrir un
+ * accès : chaque espace garde sa propre vérification serveur.
+ */
+function droitsDe(corps: unknown): Droits {
+  const lu = (typeof corps === 'object' && corps !== null ? corps : {}) as Record<string, unknown>;
+  return {
+    admin: lu.admin === true,
+    qualite: lu.qualite === true,
+    commercial: typeof lu.commercial === 'boolean' ? lu.commercial : null,
+  };
 }
 
 /**
@@ -44,7 +57,7 @@ export async function seConnecter(): Promise<User> {
  * retirer le custom claim administrateur, le jeton courant est périmé et doit
  * être renouvelé de force.
  */
-export async function ouvrirSessionServeur(utilisateur: User): Promise<void> {
+export async function ouvrirSessionServeur(utilisateur: User): Promise<Droits> {
   for (const forcerRenouvellement of [false, true]) {
     const idToken = await utilisateur.getIdToken(forcerRenouvellement);
 
@@ -54,7 +67,7 @@ export async function ouvrirSessionServeur(utilisateur: User): Promise<void> {
       body: JSON.stringify({ idToken }),
     });
 
-    if (reponse.ok) return;
+    if (reponse.ok) return droitsDe(await reponse.json().catch(() => ({})));
 
     const corps = (await reponse.json().catch(() => ({}))) as {
       erreur?: string;

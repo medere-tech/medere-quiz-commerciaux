@@ -6,6 +6,7 @@ import {
   heureParis,
   instantParis,
   jourParis,
+  ligneAccueil,
   optionsManquees,
   phraseMail,
   pluriel,
@@ -160,5 +161,105 @@ describe('phraseMail', () => {
   it('caduc ou aucun envoi : rien', () => {
     expect(phraseMail(mail({ statut: 'caduc' }))).toBeNull();
     expect(phraseMail(null)).toBeNull();
+  });
+});
+
+describe('ligneAccueil (A1)', () => {
+  // Le 10 décembre 2026, 10 h à Paris.
+  const MAINTENANT = Date.UTC(2026, 11, 10, 9, 0);
+  const base = {
+    editionId: 'e1',
+    titre: 'Comportements inappropriés',
+    total: 12,
+    reussiLeMs: null,
+    echeanceMs: null,
+    numero: null,
+    repondues: null,
+    dernierPourcentage: null,
+  };
+
+  it('à faire : la seule action principale de l’écran', () => {
+    expect(ligneAccueil({ ...base, etat: 'aFaire' }, MAINTENANT)).toEqual({
+      etiquette: 'À faire',
+      ton: 'neutre',
+      precision: null,
+      action: 'Commencer',
+      variante: 'primaire',
+    });
+  });
+
+  it('en cours : les réponses déjà données, au singulier comme au pluriel', () => {
+    expect(ligneAccueil({ ...base, etat: 'enCours', numero: 1, repondues: 4 }, MAINTENANT)).toMatchObject({
+      etiquette: 'En cours, 4 questions répondues sur 12',
+      ton: 'accent',
+      precision: null,
+      action: 'Reprendre',
+    });
+    expect(ligneAccueil({ ...base, etat: 'enCours', numero: 1, repondues: 1 }, MAINTENANT).etiquette).toBe(
+      'En cours, 1 question répondue sur 12',
+    );
+  });
+
+  it('en cours après un échec : l’échéance reste rappelée', () => {
+    const ligne = ligneAccueil(
+      { ...base, etat: 'enCours', numero: 2, repondues: 0, echeanceMs: Date.UTC(2026, 11, 18, 13, 30) },
+      MAINTENANT,
+    );
+    expect(ligne.precision).toBe('Tentative 2, à terminer avant le 18 décembre');
+  });
+
+  it('réussi : la date de la réussite et le score, sur la ligne', () => {
+    expect(
+      ligneAccueil(
+        { ...base, etat: 'reussi', reussiLeMs: Date.UTC(2026, 11, 3, 13, 0), dernierPourcentage: 92 },
+        MAINTENANT,
+      ),
+    ).toEqual({
+      etiquette: 'Réussi le 3 décembre, 92 %',
+      ton: 'accent',
+      precision: null,
+      action: 'Voir le résultat',
+      variante: 'fantome',
+    });
+  });
+
+  it('réussi l’an passé : l’année est dite', () => {
+    const ligne = ligneAccueil(
+      { ...base, etat: 'reussi', reussiLeMs: Date.UTC(2026, 11, 3, 13, 0), dernierPourcentage: 92 },
+      Date.UTC(2027, 5, 1, 9, 0),
+    );
+    expect(ligne.etiquette).toBe('Réussi le 3 décembre 2026, 92 %');
+  });
+
+  it('rattrapage attendu et délai dépassé : le même ton, aucune alerte', () => {
+    const attendu = ligneAccueil(
+      {
+        ...base,
+        etat: 'rattrapageAttendu',
+        numero: 1,
+        echeanceMs: Date.UTC(2026, 11, 18, 13, 30),
+        dernierPourcentage: 75,
+      },
+      MAINTENANT,
+    );
+    expect(attendu).toEqual({
+      etiquette: 'À refaire avant le 18 décembre, dernière tentative 75 %',
+      ton: 'sable',
+      precision: null,
+      action: 'Refaire le quiz',
+      variante: 'secondaire',
+    });
+
+    const depasse = ligneAccueil(
+      { ...base, etat: 'delaiDepasse', numero: 2, echeanceMs: Date.UTC(2026, 11, 9, 17, 10), dernierPourcentage: 63 },
+      MAINTENANT,
+    );
+    expect(depasse).toEqual({
+      etiquette: 'À refaire, échéance du 9 décembre dépassée',
+      ton: 'sable',
+      precision: 'Dernière tentative 63 %',
+      action: 'Refaire le quiz',
+      variante: 'secondaire',
+    });
   });
 });

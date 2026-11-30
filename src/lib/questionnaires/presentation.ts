@@ -1,6 +1,7 @@
 import type { EtatMail } from '@/lib/questionnaires/envoi';
 import { dateDuMail, dateSansAnneeDuMail } from '@/lib/questionnaires/mail';
 import type { QuestionQuestionnaire } from '@/lib/questionnaires/modele';
+import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
 
 /**
  * Ce que les écrans du salarié disent de ce que le serveur leur rend : les
@@ -119,6 +120,122 @@ export function heureParis(ms: number): string {
 /** « 18 décembre à 14 h 30 » : une échéance, une fin de tentative, une interruption. */
 export function instantParis(ms: number, maintenantMs: number): string {
   return `${jourParis(ms, maintenantMs)} à ${heureParis(ms)}`;
+}
+
+/* ------------------------------------------------------------- accueil (A1) */
+
+/**
+ * Une édition ouverte vue par le salarié, telle que `editionsOuvertesPourMoi`
+ * la rend. Redite ici, champ à champ, pour que ce module reste lisible dans le
+ * navigateur sans importer le module serveur qui la produit.
+ */
+export type EditionALAccueil = {
+  editionId: string;
+  titre: string;
+  total: number;
+  etat: EtatSalarie;
+  reussiLeMs: number | null;
+  echeanceMs: number | null;
+  numero: number | null;
+  repondues: number | null;
+  dernierPourcentage: number | null;
+};
+
+/** Le ton de chaque état sur l'accueil du salarié : la correspondance de cet espace. */
+export const TON_A_L_ACCUEIL: Readonly<Record<EtatSalarie, 'neutre' | 'accent' | 'sable'>> = {
+  aFaire: 'neutre',
+  enCours: 'accent',
+  reussi: 'accent',
+  // Le même ton pour les deux : un délai dépassé n'est pas une alerte, le questionnaire se refait.
+  rattrapageAttendu: 'sable',
+  delaiDepasse: 'sable',
+  rattrapageClos: 'neutre',
+  interrompu: 'neutre',
+};
+
+export type LigneAccueil = {
+  /** Le libellé de l'étiquette : « Réussi le 3 décembre, 92 % ». */
+  etiquette: string;
+  ton: 'neutre' | 'accent' | 'sable';
+  /** Une précision à côté du nombre de questions, ou `null`. */
+  precision: string | null;
+  action: string;
+  /** Une seule action principale sur l'écran : celle de ce qui reste à commencer. */
+  variante: 'primaire' | 'secondaire' | 'fantome';
+};
+
+/**
+ * Ce que dit la carte d'une édition sur l'accueil des questionnaires (A1).
+ *
+ * Les dates sont des jours, sans heure : la carte dit « avant le 18 décembre »,
+ * l'heure exacte vient sur l'écran de l'édition. **« Délai dépassé » garde le
+ * ton du rattrapage attendu** : pas de rouge, le questionnaire se refait.
+ *
+ * La date de réussite est sur la ligne (décision du 30 novembre 2026) : six
+ * mois plus tard, la question est « est-ce que je l'ai fait », et la réponse
+ * doit se lire sans ouvrir la carte.
+ */
+export function ligneAccueil(edition: EditionALAccueil, maintenantMs: number): LigneAccueil {
+  const jour = (ms: number | null) => (ms === null ? null : jourParis(ms, maintenantMs));
+  const dernier = edition.dernierPourcentage === null ? null : `${edition.dernierPourcentage} %`;
+  const ton = TON_A_L_ACCUEIL[edition.etat];
+
+  switch (edition.etat) {
+    case 'aFaire':
+      return { etiquette: 'À faire', ton, precision: null, action: 'Commencer', variante: 'primaire' };
+    case 'enCours': {
+      const repondues = edition.repondues ?? 0;
+      const echeance = jour(edition.echeanceMs);
+      return {
+        etiquette: `En cours, ${pluriel(repondues, 'question répondue', 'questions répondues')} sur ${edition.total}`,
+        ton,
+        // Une tentative de rattrapage en cours garde son échéance en vue.
+        precision:
+          echeance && edition.numero !== null ? `Tentative ${edition.numero}, à terminer avant le ${echeance}` : null,
+        action: 'Reprendre',
+        variante: 'secondaire',
+      };
+    }
+    case 'reussi': {
+      const le = jour(edition.reussiLeMs);
+      return {
+        etiquette: ['Réussi', le ? ` le ${le}` : '', dernier ? `, ${dernier}` : ''].join(''),
+        ton,
+        precision: null,
+        action: 'Voir le résultat',
+        variante: 'fantome',
+      };
+    }
+    case 'rattrapageAttendu': {
+      const echeance = jour(edition.echeanceMs);
+      return {
+        etiquette: [
+          'À refaire',
+          echeance ? ` avant le ${echeance}` : '',
+          dernier ? `, dernière tentative ${dernier}` : '',
+        ].join(''),
+        ton,
+        precision: null,
+        action: 'Refaire le quiz',
+        variante: 'secondaire',
+      };
+    }
+    case 'delaiDepasse': {
+      const echeance = jour(edition.echeanceMs);
+      return {
+        etiquette: echeance ? `À refaire, échéance du ${echeance} dépassée` : 'À refaire, échéance dépassée',
+        ton,
+        precision: dernier ? `Dernière tentative ${dernier}` : null,
+        action: 'Refaire le quiz',
+        variante: 'secondaire',
+      };
+    }
+    case 'rattrapageClos':
+    case 'interrompu':
+      // N'arrive pas ici : l'accueil ne liste que les éditions ouvertes, où ces
+      // états n'existent pas. S'ils arrivaient, la carte les nommerait sans rien proposer de faux.
+      return { etiquette: LIBELLES_ETAT[edition.etat], ton, precision: null, action: 'Voir', variante: 'fantome' };
+  }
 }
 
 /* ------------------------------------------------------------- mail de fin */

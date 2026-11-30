@@ -5,10 +5,11 @@ import { useState } from 'react';
 import { Bouton, Carte } from '@/composants/ds/primitives';
 import { EtatErreur } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
-import { Marque } from '@/composants/ds/Coquille';
+import { Marque } from '@/composants/ds/Marque';
 import { Collage } from '@/composants/session/Collage';
 import { ErreurConnexion, seConnecter } from '@/lib/auth/connexion-client';
 import { DOMAINE_DES_REGLES } from '@/lib/auth/domaine';
+import { atterrissage } from '@/lib/navigation/espaces';
 import { TAILLE_SERIE } from '@/lib/serie/tirage';
 
 /**
@@ -30,8 +31,18 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
     setEnCours(true);
     setErreur(undefined);
     try {
-      await seConnecter();
-      window.location.reload();
+      const droits = await seConnecter();
+      /*
+       * **L'atterrissage ne vaut que pour l'entrée générique.** Connecté depuis
+       * `/`, chacun arrive dans son espace : le commercial sur son
+       * entraînement, l'administrateur au back-office, les autres salariés sur
+       * leurs questionnaires (`atterrissage`). Connecté depuis une autre page —
+       * le lien d'une édition reçu par mail, une page de l'entraînement mise
+       * en favori —, on reste où l'on voulait aller.
+       */
+      const destination = window.location.pathname === '/' ? atterrissage(droits) : null;
+      if (destination && destination !== '/') window.location.assign(destination);
+      else window.location.reload();
     } catch (probleme) {
       setErreur(
         probleme instanceof ErreurConnexion
