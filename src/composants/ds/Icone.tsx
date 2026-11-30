@@ -48,6 +48,22 @@ export const TRACES = {
    * source avant de tracer coûte moins qu'une icône en trop dans le jeu.
    */
   deplacer: 'M8 9.5h8M8 14.5h8',
+  /*
+   * Les questionnaires. Tracés de `ui.jsx`, comme les autres : ils étaient
+   * dans le jeu livré, ils n'entraient pas encore dans un écran.
+   */
+  // Le récapitulatif envoyé au salarié (A7).
+  mail: 'M3.5 6h17v12h-17zM4 6.5l8 6.5 8-6.5',
+  // Ce que l'ouverture fige (B5).
+  lock: 'M6.5 11h11v9h-11zM8.5 11V8a3.5 3.5 0 017 0v3',
+  // Monter et descendre une question dans l'éditeur (B3) ; replier un historique.
+  up: 'M6.5 14.5L12 9l5.5 5.5',
+  down: 'M6.5 9.5L12 15l5.5-5.5',
+  // L'attestation et l'export (B6, B7).
+  printer: 'M7 9V4.5h10V9M4.5 9h15v7h-3M7.5 16h-3V9M7.5 13h9v7h-9z',
+  download: 'M12 4.5v11M7.5 11L12 15.5 16.5 11M4.5 19.5h15',
+  // L'empreinte de l'édition (B6).
+  shield: 'M12 3.5l7 2.5v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z',
 } as const;
 
 export type NomIcone = keyof typeof TRACES;

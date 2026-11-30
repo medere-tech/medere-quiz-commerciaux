@@ -129,7 +129,8 @@ Tout salarié du domaine peut répondre à un questionnaire ouvert. Les commerci
 **Contenu.**
 
 - « Question 3 sur 12 » (proposition), et une progression sobre.
-- L'énoncé. Il peut être long : une mise en situation de trois ou quatre phrases.
+- La **mise en situation**, quand la question en a une (champ `contexte`, facultatif) : trois ou quatre phrases, au-dessus de l'énoncé et visuellement distinctes de lui.
+- L'énoncé : la question elle-même (« Que conclure ? »). Sans mise en situation, il peut être long.
 - Trois types de question :
   - **vrai ou faux** : deux options ;
   - **choix unique** : une seule réponse possible ;
@@ -158,7 +159,7 @@ Tout salarié du domaine peut répondre à un questionnaire ouvert. Les commerci
 
 **Contenu.**
 
-- La liste des questions, répondues ou non. Les non répondues sont signalées : elles compteront fausses. Proposition : « 2 questions sans réponse : elles compteront comme fausses. »
+- La liste des questions, répondues ou non, chacune par son **intitulé** (champ `intitule`, facultatif : « Consentement ») ; sans intitulé, le début de son énoncé, tronqué sur un mot. Les non répondues sont signalées : elles compteront fausses. Proposition : « 2 questions sans réponse : elles compteront comme fausses. »
 - Un retour possible à n'importe quelle question.
 - **« Terminer »** (fixé), avec une confirmation explicite que c'est définitif pour cette tentative. Proposition : « Terminer la tentative ? Vos réponses ne pourront plus être modifiées. »
 
@@ -202,7 +203,7 @@ Pas de « Refaire le quiz » : le parcours est clos. Revenir plus tard sur ce qu
 **Contenu, dans cet ordre.**
 
 1. **Le score** : « 9 sur 12, 75 % », le seuil (« seuil de réussite : 90 % »), le numéro de la tentative.
-2. **Les questions à retravailler**, par leur **énoncé seul**. Rien d'autre : ni la bonne réponse, ni l'explication, ni les options choisies, ni un mot, une couleur ou une icône qui laisse deviner ce qui était juste. Le but est de vérifier la maîtrise, pas le tâtonnement. Proposition de titre : « Les questions à retravailler ».
+2. **Les questions à retravailler**, par **ce que le salarié en a lu** : l'intitulé, la mise en situation et l'énoncé, quand la question les a (décision du 30 novembre : l'énoncé seul se réduit souvent à « Que conclure ? »). Rien d'autre : ni la bonne réponse, ni l'explication, ni les options choisies, ni un mot, une couleur ou une icône qui laisse deviner ce qui était juste. Le but est de vérifier la maîtrise, pas le tâtonnement. Proposition de titre : « Les questions à retravailler ».
 3. **L'échéance du rattrapage**, en date et heure de Paris. Proposition : « Refaites le quiz avant le 18 décembre à 14 h 30. » Elle n'est pas imposée, et l'écran n'a pas à dire le contraire.
 4. **Le plan de consolidation**, en entier, rendu selon « Le rendu d'un plan » plus bas.
 5. **« Refaire le quiz »** (fixé), l'action principale, tant que l'édition est ouverte. Elle commence la tentative suivante ; un double clic n'en crée qu'une.
@@ -222,8 +223,10 @@ Sur A5 et A6, une ligne discrète. Le serveur donne le statut de l'envoi et l'ad
 | Statut | Texte |
 |---|---|
 | Envoyé | « Un récapitulatif vous a été envoyé à prenom.nom@medere.fr. » (fixé) |
-| À envoyer, ou en cours d'envoi | « L'envoi du récapitulatif est en cours. » (fixé) |
-| En échec | Proposition : « Le récapitulatif n'est pas encore parti : son envoi sera retenté automatiquement. Votre résultat, lui, est enregistré. » |
+| À envoyer, ou en cours d'envoi | « Le récapitulatif part dans quelques instants. » (fixé le 30 novembre). Une phrase, jamais un indicateur qui tourne. |
+| En échec, reprise automatique à venir | « Le récapitulatif n'est pas encore parti : son envoi sera retenté automatiquement. Votre résultat, lui, est enregistré. » |
+| En échec définitif (reprises épuisées) | « Le récapitulatif n'a pas pu partir. Votre résultat, lui, est enregistré ; l'équipe qualité peut relancer l'envoi. » (proposition) : aucune reprise n'est promise, puisqu'il n'y en aura pas. |
+| Caduc | rien. Pour un mail de fin, ce statut est une anomalie, journalisée par le serveur. |
 | Aucun envoi | rien |
 
 Sans s'excuser, sans alerte : le résultat ne dépend pas du mail.
@@ -301,7 +304,7 @@ L'exemple du plan de réussite commence par la phrase de l'équipe qualité : «
 
 ## B. L'équipe qualité (`/qualite`)
 
-**Les utilisatrices.** Justine (qualité), Harry (dirigeant), Déthié (chef de projet). Ce sont des personnes qui rédigent et qui rendent compte, pas des développeurs. **Justine doit pouvoir tout faire seule.** Harry et Déthié ont aussi le back-office pédagogique : la coquille leur offre une bascule entre les deux espaces, comme la bascule existante entre le parcours et le back-office.
+**Les utilisatrices.** Justine (qualité), Harry (dirigeant), Déthié (chef de projet). Ce sont des personnes qui rédigent et qui rendent compte, pas des développeurs. **Justine doit pouvoir tout faire seule.** Harry et Déthié ont aussi le back-office pédagogique : la coquille leur offre une bascule entre les deux espaces, comme la bascule existante entre le parcours et le back-office. **Ces bascules suivent le motif existant de `Coquille`, et le menu de l'espace qualité à 375 px reprend son tiroir**, sans nouveau passage par Claude Design (décision du 30 novembre 2026) : la maquette 10 ne dessine ni le passage du back-office vers la qualité, ni le contenu de ce menu.
 
 **Ce que l'espace montre.** C'est le seul endroit où les noms des salariés apparaissent à côté de leurs résultats. Le rapport d'état envoyé par mail n'en porte aucun.
 
@@ -336,7 +339,7 @@ L'action **« Nouveau questionnaire »** (proposition) demande un titre, puis ou
 **Contenu.**
 
 - **Les éditions**, de la plus récente à la plus ancienne : numéro, statut en badge, dates d'ouverture et de clôture, nombre de salariés ayant terminé. Un clic ouvre l'éditeur (brouillon, B3) ou les résultats (ouverte ou close, B6).
-- **« Nouvelle édition »** (proposition) : copie la dernière édition en brouillon, avec tout son contenu, pour la rejouer, avec d'autres questions si besoin.
+- **« Nouvelle édition »** (proposition) : copie la dernière édition en brouillon, avec tout son contenu, pour la rejouer, avec d'autres questions si besoin. **Le brouillon ne dit pas de quelle édition il est la copie** (décision du 30 novembre 2026) : la maquette écrivait « Copie de l'édition n° 2, jamais ouverte » ; aucun champ de provenance n'est ajouté, il n'aiderait Justine en rien.
 - **Supprimer un brouillon** jamais ouvert, avec confirmation. Une édition ouverte ou close ne se supprime pas : « Une édition ouverte ou close ne se supprime pas : elle est la trace de ce qui a été diffusé. » (serveur)
 - **Les destinataires du rapport d'état** : voir ci-dessous.
 
@@ -369,8 +372,10 @@ L'action **« Nouveau questionnaire »** (proposition) demande un titre, puis ou
 **2. Les questions.**
 
 - Ajouter une question, en choisissant son type : **« Vrai ou faux »**, **« Choix unique »** (fixé), **« Choix multiple »**.
-- Écrire l'énoncé (long possible).
+- Écrire, facultatifs, l'**intitulé** (« Intitulé », un texte court : le libellé de la question dans le récapitulatif et son repère dans la correction) et la **mise en situation** (« Mise en situation », quelques phrases au-dessus de l'énoncé). Ils se placent **au-dessus de l'énoncé**, dans l'ordre du document de Justine : intitulé, mise en situation, question.
+- Écrire l'énoncé : la question elle-même (long possible).
 - Écrire les options et marquer la ou les bonnes réponses. Un vrai ou faux a exactement deux options ; un choix unique, une seule bonne réponse ; un choix multiple, au moins une.
+- **Les deux options d'un vrai ou faux sont modifiables** (décision du 30 novembre 2026). Elles sont préremplies « Vrai » et « Faux » quand on choisit ce type, et Justine peut écrire « D'accord » et « Pas d'accord » si sa question le demande : le modèle n'exige que deux options, pas leurs libellés. **Passer une question à « Vrai ou faux »** garde ses deux premières options, libellés tapés compris, et retire les autres ; il n'efface rien de ce qui reste.
 - Écrire l'**explication**, obligatoire : elle est montrée à la correction d'une réussite.
 - Monter, descendre, supprimer (avec confirmation).
 - À dessiner : une question en cours d'édition, une question repliée (son numéro, son type, le début de l'énoncé), une liste de vingt questions.
@@ -492,7 +497,7 @@ Rien n'est ajusté en silence.
 
 **But.** Voir l'édition comme un salarié la verra, sans rien enregistrer.
 
-**Contenu.** Les écrans A2 à A8, avec un bandeau clair et permanent : « Aperçu, rien n'est enregistré » (proposition). L'aperçu doit permettre de voir **les deux fins** : une réussite (correction et plan de réussite) et un échec (questions à retravailler, échéance calculée sur le délai saisi, plan de consolidation). Il montre aussi les trois mails, rendus avec des valeurs d'exemple.
+**Contenu.** Les écrans A2 à A8, avec un bandeau clair et permanent : « Aperçu, rien n'est enregistré » (proposition). **L'indicateur d'enregistrement d'une réponse (« Réponse enregistrée ») n'y apparaît pas** (décision du 30 novembre 2026) : rien n'est enregistré, l'afficher serait mentir, et contredirait le bandeau. L'aperçu doit permettre de voir **les deux fins** : une réussite (correction et plan de réussite) et un échec (questions à retravailler, échéance calculée sur le délai saisi, plan de consolidation). Il montre aussi les trois mails, rendus avec des valeurs d'exemple.
 
 **Largeurs.** Les mêmes que les écrans du salarié. Au bureau, une bascule permet de voir l'aperçu à la largeur d'un téléphone.
 
@@ -505,6 +510,7 @@ Rien n'est ajusté en silence.
 - **La confirmation** dit ce qui va être figé : tout le contenu, plus aucune modification possible, une nouvelle édition sera nécessaire pour changer quoi que ce soit. Elle rappelle le délai de rattrapage et le rappel choisis (« 15 jours ; rappel 5 jours avant l'échéance »), avec la phrase : **« Ces deux valeurs ne changeront plus pour cette édition. »** (fixé). Elle rappelle aussi que l'effectif déclaré, lui, restera modifiable.
 - **Ce qui manque**, s'il manque quelque chose : la liste des refus de validation, chacun avec le message du serveur et un lien vers son champ dans l'éditeur. Le titre : « L'édition ne peut pas être ouverte : corrigez d'abord ce qui manque. » (serveur)
 - **Après l'ouverture** : le lien de l'édition, très visible, avec « Copier le lien » (proposition) et la confirmation de la copie. C'est ce que Justine colle dans son mail d'annonce.
+- **La forme du lien** (décision du 30 novembre 2026) : `https://{adresse de l'application}/questionnaires/{identifiant de l'édition}`, l'identifiant Firestore tel quel, une vingtaine de caractères. **Pas de lien court** : la maquette montrait `medere.fr/q/vss-handicap-2`, qui demanderait une table de correspondance et une redirection, pour une adresse que Justine colle dans un mail et que personne ne tape.
 
 **Refus possibles à l'ouverture** (serveur) :
 
@@ -551,6 +557,8 @@ Même dénominateur : les salariés qui ont terminé au moins une tentative. San
 #### Les salariés
 
 **Le tableau**, à deux niveaux. Une ligne par **salarié**, triée par nom, dépliable en une ligne par **tentative**.
+
+**Un filtre par état**, au-dessus du tableau, avec le nombre de salariés de chaque état (« Tous 15 », « Délai dépassé 2 ») : ajouté par la maquette, retenu. **Sans pagination.** « 7 salariés sur 15 affichés » ne s'écrit **que quand un filtre est actif** (décision du 30 novembre 2026).
 
 Pour chaque salarié :
 
@@ -682,7 +690,7 @@ Le **rapport final** est le rapport d'état de la clôture : la pièce que Justi
 #### L'export CSV et l'attestation
 
 - **« Exporter en CSV »** (fixé) télécharge un fichier lisible dans Excel, nommé d'après le titre et la date. **Une ligne par tentative**, avec, sur chacune, ce qui vaut pour le salarié entier. Les colonnes : Nom ; Adresse ; Tentative ; Statut ; Commencé le ; Terminé le ; Score ; Réussi ; Plan remis (« Réussite » ou « Consolidation », vide pour une tentative en cours ou interrompue) ; Mail ; Horodatage Firestore ; État du salarié ; Échecs ; Réussites ; Tentatives non terminées ; Échéance ; Échange fait le ; Échange par ; Rappel ; Interrompue le. Chaque export est journalisé. À dessiner : le bouton, son état pendant la préparation, et une erreur.
-- **« Attestation »** (fixé) ouvre la page imprimable (B7). Chaque impression est journalisée.
+- **« Attestation »** (fixé) ouvre la page imprimable (B7). **Chaque affichage de l'attestation est journalisé**, pas chaque impression (décision du 30 novembre 2026) : l'impression réelle ne se saisirait que par un événement du navigateur peu fiable, et « qui a consulté » répond à la même question que « qui a imprimé ».
 
 #### L'empreinte
 

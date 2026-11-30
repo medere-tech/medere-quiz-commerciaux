@@ -17,6 +17,22 @@ export type QuestionQuestionnaire = {
   /** Stable dans l'édition. */
   id: string;
   type: TypeQuestionnaire;
+  /**
+   * Un intitulé court, facultatif (« Consentement ») : le libellé de la
+   * question dans le récapitulatif, et son repère dans la correction. Absent,
+   * l'écran tronque l'énoncé (`repereQuestion`, presentation.ts).
+   *
+   * **Absent, jamais vide** : `formeContenu` retire un intitulé blanc. Une
+   * question sans intitulé n'a donc pas la clé, et l'empreinte d'un contenu
+   * qui n'en porte aucun est celle d'avant l'arrivée du champ.
+   */
+  intitule?: string;
+  /**
+   * La mise en situation, facultative, affichée au-dessus de l'énoncé et
+   * distincte de lui. L'énoncé reste la question elle-même (« Que
+   * conclure ? »). Absent, jamais vide, comme l'intitulé.
+   */
+  contexte?: string;
   enonce: string;
   /** Dans l'ordre d'affichage. */
   options: { id: string; libelle: string }[];

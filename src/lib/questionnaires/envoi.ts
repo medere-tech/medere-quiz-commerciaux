@@ -51,3 +51,20 @@ export const TENTATIVES_AUTOMATIQUES = 3;
 export function echecDefinitif(statut: StatutEnvoi, tentatives: number): boolean {
   return statut === 'echec' && tentatives >= TENTATIVES_AUTOMATIQUES;
 }
+
+/**
+ * Le mail de fin d'une tentative, tel que le salarié le voit sous son
+ * résultat (A7). Ici, et non dans la passation qui le produit, pour que
+ * l'écran le lise sans importer de module serveur.
+ */
+export type EtatMail = {
+  statut: StatutEnvoi;
+  destinataire: string;
+  envoyeLeMs: number | null;
+  /**
+   * `true` pour un échec que la reprise automatique ne retentera plus
+   * (`echecDefinitif`) : l'écran ne peut pas promettre une reprise qui
+   * n'aura pas lieu. Seul « Relancer », dans l'espace qualité, le fera partir.
+   */
+  definitif: boolean;
+};

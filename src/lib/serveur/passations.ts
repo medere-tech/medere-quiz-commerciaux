@@ -12,7 +12,13 @@ import {
 
 import { exigerSession, type Session } from '@/lib/auth/session-serveur';
 import { firestoreAdmin } from '@/lib/firebase/admin';
-import { estStatutEnvoi, type StatutEnvoi, type TypeEnvoi } from '@/lib/questionnaires/envoi';
+import {
+  echecDefinitif,
+  estStatutEnvoi,
+  type EtatMail,
+  type StatutEnvoi,
+  type TypeEnvoi,
+} from '@/lib/questionnaires/envoi';
 import { dateDuMail, identiteDuSalarie, pourcentageDuMail, rendreMail } from '@/lib/questionnaires/mail';
 import {
   corriger,
@@ -48,6 +54,7 @@ import {
   identifiantOuIntrouvable,
   identifiantTentative,
   millisecondes,
+  numeroDu,
   questionnaireDu,
   reglagesDe,
   statutDe,
@@ -83,9 +90,9 @@ import {
  * glisser entre la vérification et l'écriture.
  *
  * **Ce qui sort du serveur dépend de l'issue** (§13.2). Pendant une tentative,
- * l'écran ne reçoit que l'énoncé et les options (`QuestionPosee`). Après un
- * échec : le score, l'énoncé des questions ratées et le plan de consolidation
- * — ni bonnes réponses, ni explications, ni ce qui avait été choisi, ni ce qui
+ * l'écran ne reçoit que ce qu'il affiche — intitulé, mise en situation, énoncé —
+ * et les options (`QuestionPosee`). Après un échec : le score, ce que le salarié
+ * a lu des questions ratées, leur échéance et le plan de consolidation — ni bonnes réponses, ni explications, ni ce qui avait été choisi, ni ce qui
  * était juste : le but est de vérifier la maîtrise, pas le tâtonnement. Après
  * une réussite : la correction complète et le plan de réussite (§13.11). Une
  * tentative échouée relue plus tard reste au format de l'échec, avec son plan
@@ -98,14 +105,25 @@ import {
  */
 export type StatutTentative = 'enCours' | 'terminee' | 'interrompue';
 
-/** Une question telle que le salarié la voit pendant la passation. */
-export type QuestionPosee = Pick<QuestionQuestionnaire, 'id' | 'type' | 'enonce' | 'options'>;
+/**
+ * Une question telle que le salarié la voit pendant la passation : son
+ * intitulé et sa mise en situation s'il y en a, son énoncé, ses options.
+ */
+export type QuestionPosee = Pick<
+  QuestionQuestionnaire,
+  'id' | 'type' | 'intitule' | 'contexte' | 'enonce' | 'options'
+>;
 
 /** Une ligne de la correction d'une réussite : la question entière, et ce qui a été choisi. */
 export type LigneResultat = QuestionQuestionnaire & { optionsChoisies: string[]; correcte: boolean };
 
-/** Une question ratée, telle qu'un échec la montre : son seul énoncé. */
-export type QuestionRatee = { id: string; enonce: string };
+/**
+ * Une question ratée, telle qu'un échec la montre : ce que le salarié a lu, et
+ * rien de ce qu'il a répondu. Son intitulé et sa mise en situation y sont,
+ * parce que l'énoncé seul ne dit plus rien quand il se réduit à « Que
+ * conclure ? » ; ni ses options, ni sa bonne réponse, ni son explication.
+ */
+export type QuestionRatee = Pick<QuestionQuestionnaire, 'id' | 'intitule' | 'contexte' | 'enonce'>;
 
 /**
  * Le plan remis à la fin d'une tentative (§13.11), déjà découpé en blocs
@@ -140,6 +158,14 @@ type ResultatCommun = {
 export type ResultatEchec = ResultatCommun & {
   reussi: false;
   questionsRatees: QuestionRatee[];
+  /**
+   * L'échéance du rattrapage, par `echeanceRattrapage` : la même règle, sur
+   * les mêmes tentatives, que `VuePassation.echeanceMs`. **Rendue par
+   * `terminer` elle-même**, au même instant que le résultat : l'écran de fin
+   * ne relit rien pour la dire. `null` sur une édition close, où il n'y a plus
+   * rien à rattraper.
+   */
+  echeanceMs: number | null;
   plan: PlanRemis<'consolidation'>;
 };
 
@@ -152,10 +178,8 @@ export type ResultatReussite = ResultatCommun & {
 
 export type ResultatPassation = ResultatEchec | ResultatReussite;
 
-export type { StatutEnvoi } from '@/lib/questionnaires/envoi';
+export type { EtatMail, StatutEnvoi } from '@/lib/questionnaires/envoi';
 export type { EtatSalarie } from '@/lib/questionnaires/rattrapage';
-
-export type EtatMail = { statut: StatutEnvoi; destinataire: string; envoyeLeMs: number | null };
 
 /** Une tentative terminée, dans l'historique : son score, sans aucun détail. */
 export type HistoriqueTentative = { numero: number; pourcentage: number; reussi: boolean; termineLeMs: number };
@@ -186,6 +210,8 @@ export type TentativeCourante =
 export type VuePassation = {
   edition: {
     id: string;
+    /** Le numéro de l'édition dans son questionnaire, à partir de 1 : « édition 2 ». */
+    numero: number;
     titre: string;
     description: string;
     nombreQuestions: number;
@@ -331,8 +357,20 @@ function posee(question: QuestionQuestionnaire): QuestionPosee {
   return {
     id: question.id,
     type: question.type,
+    ...lu(question),
     enonce: question.enonce,
     options: question.options.map((option) => ({ id: option.id, libelle: option.libelle })),
+  };
+}
+
+/**
+ * L'intitulé et la mise en situation d'une question, quand elle en a : ce que
+ * le salarié lit au-dessus de l'énoncé. Absents, la clé ne sort pas.
+ */
+function lu(question: QuestionQuestionnaire): Pick<QuestionQuestionnaire, 'intitule' | 'contexte'> {
+  return {
+    ...(question.intitule === undefined ? {} : { intitule: question.intitule }),
+    ...(question.contexte === undefined ? {} : { contexte: question.contexte }),
   };
 }
 
@@ -355,15 +393,17 @@ function questionDe(parId: Map<string, QuestionQuestionnaire>, questionId: strin
 
 /**
  * Le résultat tel que l'écran le reçoit, à partir de la correction figée. **Le
- * seul endroit qui choisit ce qui sort** : un échec n'emporte que l'identifiant
- * et l'énoncé des questions ratées, construits champ par champ ; une réussite,
- * la question entière avec ce qui a été choisi.
+ * seul endroit qui choisit ce qui sort** : un échec n'emporte des questions
+ * ratées que ce que le salarié a lu — identifiant, intitulé, mise en situation,
+ * énoncé —, construit champ par champ, et son échéance ; une réussite, la
+ * question entière avec ce qui a été choisi.
  */
 function resultatAffiche(
   contenu: ContenuEdition,
   numero: number,
   corrige: ResultatCorrection,
   termineLeMs: number,
+  echeanceMs: number | null,
 ): ResultatPassation {
   const parId = new Map(contenu.questions.map((question) => [question.id, question]));
   const commun = {
@@ -382,9 +422,10 @@ function resultatAffiche(
         .filter((ligne) => !ligne.correcte)
         .map((ligne) => {
           const question = questionDe(parId, ligne.questionId);
-          return { id: question.id, enonce: question.enonce };
+          return { id: question.id, ...lu(question), enonce: question.enonce };
         }),
       plan: { nature: 'consolidation', blocs: blocsDuPlan(contenu.plansAction.consolidation) },
+      echeanceMs,
     };
   }
   return {
@@ -401,9 +442,14 @@ function resultatAffiche(
 
 /**
  * Le résultat d'une tentative terminée, tel qu'il a été figé à la fin, complété
- * des questions de l'édition — qui ne changent plus depuis l'ouverture.
+ * des questions de l'édition — qui ne changent plus depuis l'ouverture — et de
+ * l'échéance que l'appelant calcule sur toutes les tentatives.
  */
-function resultatDe(tentative: TentativeLue, contenu: ContenuEdition): ResultatPassation {
+function resultatDe(
+  tentative: TentativeLue,
+  contenu: ContenuEdition,
+  echeanceMs: number | null,
+): ResultatPassation {
   const document = tentative.document;
   const correction: unknown = document.get('correction');
   if (!Array.isArray(correction) || tentative.reussi === null || tentative.termineLeMs === null) {
@@ -427,17 +473,39 @@ function resultatDe(tentative: TentativeLue, contenu: ContenuEdition): ResultatP
     pourcentage: nombre(document, 'pourcentage'),
     reussi: tentative.reussi,
   };
-  return resultatAffiche(contenu, tentative.numero, corrige, tentative.termineLeMs);
+  return resultatAffiche(contenu, tentative.numero, corrige, tentative.termineLeMs, echeanceMs);
 }
 
+/**
+ * L'état du mail de fin d'une tentative.
+ *
+ * **Un mail de fin `caduc` est une anomalie, journalisée comme telle.** Ce
+ * statut ne vaut que pour un rappel, qui peut cesser d'être dû ; un mail de fin
+ * est dû dès que la tentative est terminée, et le reste. L'écran n'en dit rien
+ * (`phraseMail`), mais le journal le signale : c'est un défaut à voir, pas un
+ * cas métier.
+ */
 function etatMailDe(envoi: DocumentSnapshot<DocumentData>): EtatMail | null {
   if (!envoi.exists) return null;
   const statut: unknown = envoi.get('statut');
   const destinataire: unknown = envoi.get('destinataire');
+  const tentatives: unknown = envoi.get('tentatives');
   if (!estStatutEnvoi(statut) || typeof destinataire !== 'string') {
     throw new Error(`Envoi ${envoi.id} mal formé.`);
   }
-  return { statut, destinataire, envoyeLeMs: millisecondes(envoi.get('envoyeLe')) };
+  if (statut === 'caduc') {
+    console.error(
+      `Anomalie : le mail de fin ${envoi.ref.path} est caduc. Un mail de fin est dû dès que la tentative ` +
+        'est terminée : ce statut ne vaut que pour un rappel.',
+    );
+  }
+  return {
+    statut,
+    destinataire,
+    envoyeLeMs: millisecondes(envoi.get('envoyeLe')),
+    // Un envoi qui ne porte pas de compteur n'a pas encore été tenté.
+    definitif: echecDefinitif(statut, typeof tentatives === 'number' ? tentatives : 0),
+  };
 }
 
 function historiqueDe(tentatives: TentativeLue[]): HistoriqueTentative[] {
@@ -555,6 +623,8 @@ export async function lirePassation(editionId: string): Promise<VuePassation | n
   const reglages = reglagesDe(edition);
   const tentatives = tentativesLues(lesTentatives.docs, session.uid);
   const derniere = derniereTentative(tentatives);
+  // Une seule fois : la vue et le résultat de la tentative la plus récente disent la même échéance.
+  const echeanceMs = echeanceRattrapage(tentatives, statutEdition === 'ouverte', reglages);
 
   let tentative: TentativeCourante | null = null;
   if (derniere?.statut === 'enCours') {
@@ -579,7 +649,7 @@ export async function lirePassation(editionId: string): Promise<VuePassation | n
       numero: derniere.numero,
       statut: 'terminee',
       commenceLeMs: millisecondes(derniere.document.get('commenceLe')),
-      resultat: resultatDe(derniere, contenu),
+      resultat: resultatDe(derniere, contenu, echeanceMs),
       mail: etatMailDe(envoi),
     };
   }
@@ -587,6 +657,7 @@ export async function lirePassation(editionId: string): Promise<VuePassation | n
   return {
     edition: {
       id,
+      numero: numeroDu(edition),
       titre: contenu.titre,
       description: contenu.description,
       nombreQuestions: contenu.questions.length,
@@ -600,7 +671,7 @@ export async function lirePassation(editionId: string): Promise<VuePassation | n
     // Clore coupe le rattrapage : sur une édition close, un échec n'a plus d'échéance.
     etat: etatSalarie(tentatives, maintenantMs, statutEdition === 'ouverte', reglages),
     reussiLeMs: reussiLeMsDe(tentatives),
-    echeanceMs: echeanceRattrapage(tentatives, statutEdition === 'ouverte', reglages),
+    echeanceMs,
     historique: historiqueDe(tentatives),
     tentative,
   };
@@ -749,11 +820,18 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
       transaction.get(requeteTentatives(base, id, session)),
     ]);
     const statut = editionDiffusee(edition);
-    const derniere = derniereTentative(tentativesLues(lesTentatives.docs, session.uid));
+    const tentatives = tentativesLues(lesTentatives.docs, session.uid);
+    const derniere = derniereTentative(tentatives);
     if (!derniere) throw new ErreurEtat(MESSAGE_PAS_COMMENCE);
 
     const contenu = contenuDu(edition);
-    if (derniere.statut === 'terminee') throw new ErreurDejaTerminee(resultatDe(derniere, contenu));
+    if (derniere.statut === 'terminee') {
+      // Un second « Terminer » reçoit le résultat du premier, échéance comprise.
+      const echeanceMs = derniere.reussi
+        ? null
+        : echeanceRattrapage(tentatives, statut === 'ouverte', reglagesDe(edition));
+      throw new ErreurDejaTerminee(resultatDe(derniere, contenu, echeanceMs));
+    }
     // Une clôture passée avant : la tentative est fermée, sans résultat à rendre.
     if (derniere.statut === 'interrompue') throw new ErreurEtat(MESSAGE_INTERROMPUE_TERMINER);
     if (statut !== 'ouverte') throw new ErreurEtat(MESSAGE_CLOS_TERMINER);
@@ -771,6 +849,20 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
 
     const corrige = corriger(contenu.questions, reponsesDe(derniere.document), contenu.seuil);
     const fin = Timestamp.now();
+    // L'échéance par la règle même de la lecture, sur les tentatives telles
+    // qu'elles seront au sortir de cette transaction : celle-ci terminée, à
+    // l'instant `fin`. Une réussite n'en a pas : ses réglages ne sont pas relus.
+    const echeanceMs = corrige.reussi
+      ? null
+      : echeanceRattrapage(
+          tentatives.map((tentative) =>
+            tentative.numero === derniere.numero
+              ? { ...tentative, statut: 'terminee' as const, reussi: false, termineLeMs: fin.toMillis() }
+              : tentative,
+          ),
+          true,
+          reglagesDe(edition),
+        );
 
     const identite = identiteDuSalarie(session.nom, session.email);
     const variables: Record<VariableMail, string> = {
@@ -815,6 +907,6 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
       envoyeLe: null,
     });
 
-    return resultatAffiche(contenu, derniere.numero, corrige, fin.toMillis());
+    return resultatAffiche(contenu, derniere.numero, corrige, fin.toMillis(), echeanceMs);
   });
 }

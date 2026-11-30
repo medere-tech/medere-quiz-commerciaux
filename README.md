@@ -1027,6 +1027,21 @@ Ce sont les mêmes deux polices, Aileron et DM Serif Text, avec les mêmes grais
 
 Les primitives sont dans `src/composants/ds/` : bouton, carte, champ, zone de texte, sélecteur, onglets, étiquettes, jeu d'icônes, états vides / chargement / erreur. Rembourrages, rayons et états sont ceux du bundle du système, pas des approximations. Les sept formes de la marque sont dans `public/formes/`, déjà teintées : le repère d'une formation est sa forme, jamais une puce colorée.
 
+### Le registre des questionnaires
+
+Les questionnaires (maquettes 9 et 10) ont un registre à eux : **aucune gamification, la justesse en teal, jamais de vert de victoire ni de rouge d'échec** — le rouge reste aux pannes techniques. Ce registre ne touche pas le quiz commercial : `OptionReponse`, `EtiquetteStatut`, `Onglets` et `Coquille` ne changent pas de rendu.
+
+**Primitives partagées par le salarié et l'espace qualité** (tâche 2) :
+
+- dans `src/composants/questionnaires/` : `EtiquetteQuestionnaire` (des tons, jamais des états), `OptionQuestionnaire` (passation et correction), `TuilesVraiFaux` (les libellés de la question, quels qu'ils soient), `BarreSeuil`, `RenduPlan` ;
+- dans `src/composants/ds/`, parce qu'elles ne sont pas propres aux questionnaires : `Dialogue` (le premier dialogue générique du dépôt), `ChoixSegmente` (un groupe de boutons radio, à ne pas confondre avec `Onglets`), `CaseACocher`, `Avis` (trois tons : erreur, neutre, info), `EtatEnregistrement`.
+
+**La correspondance d'un état à son ton vit dans chaque espace**, jamais dans l'étiquette : « Réussi » est teal côté salarié et discret côté qualité, « Rattrapage attendu » sable côté salarié et neutre côté qualité (décision du 30 novembre 2026).
+
+**Les deux couleurs des questionnaires attendent une décision.** Les maquettes emploient deux valeurs que le système ne publie pas : `#005A75`, le texte posé sur le teal pâle, et `#D6A41E` à 50 %, la bordure d'une question sans réponse au récapitulatif. Elles vivent **dans `src/composants/questionnaires/jetons.ts` et nulle part ailleurs**, en jetons nommés, jamais en valeur brute dans un composant. La question est posée à Claude Design avec la partie qualité : entrer au système, ou être remplacées. Le jour de la réponse, un seul fichier change.
+
+**Hors périmètre, noté pour plus tard : les raccourcis clavier.** La maquette 9 posait « V » et « F » sous les tuiles d'un vrai ou faux. Ils sont retirés, comportement compris : un salarié passe ce questionnaire une fois par an, il n'apprendra pas un raccourci, et une touche affichée qui ne fait rien est pire qu'aucune. Si des raccourcis ont une valeur quelque part, c'est dans le quiz commercial, qui se joue chaque semaine.
+
 ### Les deux polices : d'où elles viennent, comment on les prépare
 
 Aileron et DM Serif Text sont fournies par le système de design **en `.ttf`**, qui est un format d'installation système, pas un format de livraison web. Le dépôt garde les deux états, et ils ne se confondent pas :

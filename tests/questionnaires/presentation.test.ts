@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EtatMail } from '@/lib/questionnaires/envoi';
+import {
+  estSansReponse,
+  heureParis,
+  instantParis,
+  jourParis,
+  optionsManquees,
+  phraseMail,
+  pluriel,
+  positionsSansReponse,
+  premiereSansReponse,
+  repereQuestion,
+} from '@/lib/questionnaires/presentation';
+
+/**
+ * Ce que les écrans du salarié disent. Valeurs écrites en dur : un test qui
+ * recalculerait l'attendu par la même formule ne garderait rien.
+ */
+
+const OPTIONS = [
+  { id: 'a', libelle: 'Le référent harcèlement' },
+  { id: 'b', libelle: 'Les ressources humaines' },
+  { id: 'c', libelle: 'Le médecin du travail' },
+  { id: 'd', libelle: 'Personne' },
+];
+
+describe('optionsManquees', () => {
+  it('rend les attendues non cochées, dans l’ordre d’affichage et non dans celui des bonnes réponses', () => {
+    expect(optionsManquees({ options: OPTIONS, bonnesReponses: ['c', 'a', 'b'], optionsChoisies: ['b'] })).toEqual([
+      'a',
+      'c',
+    ]);
+  });
+
+  it('une réponse juste ne manque de rien ; une option fausse cochée n’est pas « manquée »', () => {
+    expect(optionsManquees({ options: OPTIONS, bonnesReponses: ['a', 'b'], optionsChoisies: ['b', 'a'] })).toEqual([]);
+    expect(optionsManquees({ options: OPTIONS, bonnesReponses: ['a'], optionsChoisies: ['a', 'd'] })).toEqual([]);
+  });
+
+  it('sans réponse, toutes les attendues manquent, et la question se dit sans réponse', () => {
+    const ligne = { options: OPTIONS, bonnesReponses: ['a', 'b'], optionsChoisies: [] };
+    expect(optionsManquees(ligne)).toEqual(['a', 'b']);
+    expect(estSansReponse(ligne)).toBe(true);
+    expect(estSansReponse({ optionsChoisies: ['d'] })).toBe(false);
+  });
+});
+
+describe('questions sans réponse', () => {
+  const questions = [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }, { id: 'q4' }];
+
+  it('une clé absente et une liste vide disent la même chose', () => {
+    expect(positionsSansReponse(questions, { q1: ['a'], q2: [], q4: ['b'] })).toEqual([1, 2]);
+    expect(premiereSansReponse(questions, { q1: ['a'], q2: [], q4: ['b'] })).toBe(1);
+  });
+
+  it('toutes répondues : aucune position, et pas de première', () => {
+    const toutes = { q1: ['a'], q2: ['b'], q3: ['c'], q4: ['d'] };
+    expect(positionsSansReponse(questions, toutes)).toEqual([]);
+    expect(premiereSansReponse(questions, toutes)).toBeNull();
+  });
+
+  it('une réponse à une question qui n’est pas dans la liste ne compte pas', () => {
+    expect(premiereSansReponse(questions, { autre: ['a'] })).toBe(0);
+  });
+});
+
+describe('repereQuestion', () => {
+  it('l’intitulé s’il y en a un', () => {
+    expect(repereQuestion({ intitule: 'Consentement', enonce: 'Que conclure ?' })).toBe('Consentement');
+  });
+
+  it('sinon l’énoncé, entier s’il tient', () => {
+    expect(repereQuestion({ enonce: 'Que conclure ?' })).toBe('Que conclure ?');
+  });
+
+  it('sinon le début de l’énoncé, coupé sur un mot, sans ponctuation pendante', () => {
+    const enonce =
+      'Lors d’un événement Médéré, une personne ne répond pas à vos avances insistantes, sans pour autant dire non. ' +
+      'Que conclure ?';
+    expect(repereQuestion({ enonce }, 40)).toBe('Lors d’un événement Médéré, une…');
+    // Les 80 premiers caractères s'arrêtent dans « insistantes » : le mot entier tombe.
+    expect(repereQuestion({ enonce })).toBe('Lors d’un événement Médéré, une personne ne répond pas à vos avances…');
+  });
+
+  it('les sauts de ligne de l’énoncé ne passent pas dans le repère', () => {
+    expect(repereQuestion({ enonce: 'Première ligne.\nSeconde ligne.' })).toBe('Première ligne. Seconde ligne.');
+  });
+});
+
+describe('pluriel', () => {
+  it('le singulier jusqu’à 1, le pluriel à partir de 2', () => {
+    expect(pluriel(0, 'jour')).toBe('0 jour');
+    expect(pluriel(1, 'jour')).toBe('1 jour');
+    expect(pluriel(2, 'jour')).toBe('2 jours');
+    expect(pluriel(15, 'question')).toBe('15 questions');
+    expect(pluriel(3, 'échec', 'échecs')).toBe('3 échecs');
+  });
+});
+
+describe('dates et heures de Paris', () => {
+  const DECEMBRE_2026 = Date.UTC(2026, 11, 10, 9, 0);
+
+  it('le jour sans l’année quand c’est l’année en cours, « 1er » pour le premier', () => {
+    expect(jourParis(Date.UTC(2026, 11, 3, 9, 41), DECEMBRE_2026)).toBe('3 décembre');
+    expect(jourParis(Date.UTC(2026, 11, 1, 9, 0), DECEMBRE_2026)).toBe('1er décembre');
+  });
+
+  it('l’année quand ce n’est pas celle de maintenant', () => {
+    expect(jourParis(Date.UTC(2026, 11, 3, 9, 41), Date.UTC(2027, 5, 1, 9, 0))).toBe('3 décembre 2026');
+  });
+
+  it('l’heure à la française, sans zéro devant l’heure, toujours deux chiffres aux minutes', () => {
+    expect(heureParis(Date.UTC(2026, 11, 18, 13, 30))).toBe('14 h 30');
+    expect(heureParis(Date.UTC(2026, 11, 15, 8, 2))).toBe('9 h 02');
+    expect(heureParis(Date.UTC(2026, 11, 19, 17, 0))).toBe('18 h 00');
+    // L'été, Paris est à UTC+2.
+    expect(heureParis(Date.UTC(2026, 6, 14, 7, 5))).toBe('9 h 05');
+  });
+
+  it('l’instant est celui de Paris, y compris quand il change de jour et d’année', () => {
+    expect(instantParis(Date.UTC(2026, 11, 18, 13, 30), DECEMBRE_2026)).toBe('18 décembre à 14 h 30');
+    // 23 h 30 UTC le 31 décembre : déjà le 1er janvier 2027 à Paris.
+    expect(instantParis(Date.UTC(2026, 11, 31, 23, 30), DECEMBRE_2026)).toBe('1er janvier 2027 à 0 h 30');
+  });
+});
+
+describe('phraseMail', () => {
+  const mail = (remplacements: Partial<EtatMail>): EtatMail => ({
+    statut: 'envoye',
+    destinataire: 'ines.morel@medere.fr',
+    envoyeLeMs: Date.UTC(2026, 11, 3, 9, 42),
+    definitif: false,
+    ...remplacements,
+  });
+
+  it('envoyé : l’adresse du salarié', () => {
+    expect(phraseMail(mail({}))).toBe('Un récapitulatif vous a été envoyé à ines.morel@medere.fr.');
+  });
+
+  it('à envoyer ou en cours : une phrase, pas un indicateur', () => {
+    expect(phraseMail(mail({ statut: 'aEnvoyer', envoyeLeMs: null }))).toBe("Le récapitulatif part dans quelques instants.");
+    expect(phraseMail(mail({ statut: 'enCours', envoyeLeMs: null }))).toBe("Le récapitulatif part dans quelques instants.");
+  });
+
+  it('en échec : la reprise n’est promise que si elle aura lieu', () => {
+    expect(phraseMail(mail({ statut: 'echec', envoyeLeMs: null }))).toBe(
+      "Le récapitulatif n'est pas encore parti : son envoi sera retenté automatiquement. Votre résultat, lui, est " +
+        'enregistré.',
+    );
+    const definitif = phraseMail(mail({ statut: 'echec', envoyeLeMs: null, definitif: true }));
+    expect(definitif).toBe(
+      "Le récapitulatif n'a pas pu partir. Votre résultat, lui, est enregistré ; l'équipe qualité peut relancer " +
+        "l'envoi.",
+    );
+    expect(definitif).not.toMatch(/automatiquement/);
+  });
+
+  it('caduc ou aucun envoi : rien', () => {
+    expect(phraseMail(mail({ statut: 'caduc' }))).toBeNull();
+    expect(phraseMail(null)).toBeNull();
+  });
+});

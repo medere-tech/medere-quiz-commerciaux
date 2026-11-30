@@ -15,7 +15,7 @@
 import type { ComptesTentatives } from '@/lib/questionnaires/comptes';
 import type { StatutEnvoi } from '@/lib/questionnaires/envoi';
 import type { NaturePlan } from '@/lib/questionnaires/plan';
-import type { EtatSalarie } from '@/lib/questionnaires/rattrapage';
+import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
 
 /** `interrompue` : fermée par la clôture de l'édition, sans score ni mail (§13.7). */
 export type StatutPassationLigne = 'enCours' | 'terminee' | 'interrompue';
@@ -129,18 +129,7 @@ const EN_TETES = [
   'Interrompue le',
 ];
 
-/** Exhaustif : un état ajouté sans libellé ne compile pas. */
-const LIBELLES_ETAT: Record<EtatSalarie, string> = {
-  aFaire: 'À faire',
-  enCours: 'En cours',
-  reussi: 'Réussi',
-  rattrapageAttendu: 'Rattrapage attendu',
-  delaiDepasse: 'Délai dépassé',
-  rattrapageClos: 'Rattrapage clos',
-  interrompu: 'Interrompu par la clôture',
-};
-
-/** Exhaustif, comme les états. */
+/** Exhaustif, comme les états (`LIBELLES_ETAT`, rattrapage.ts). */
 const LIBELLES_STATUT: Record<StatutPassationLigne, string> = {
   enCours: 'En cours',
   terminee: 'Terminée',

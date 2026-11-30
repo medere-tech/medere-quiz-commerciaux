@@ -38,6 +38,11 @@ function canonique(valeur: unknown): string {
  * **Les deux plans d'action en font partie** (§13.11), sous `plansAction` :
  * changer l'un ou l'autre change l'empreinte.
  *
+ * **L'intitulé et la mise en situation d'une question en font partie** : le
+ * salarié les voit. Absents d'une question (`formeContenu` retire un texte
+ * blanc), ils n'ajoutent aucune clé : l'empreinte d'un contenu qui n'en porte
+ * aucun est restée celle d'avant leur arrivée.
+ *
  * **Toute modification de la sérialisation change toutes les empreintes déjà
  * posées** : le test garde une valeur fixe pour que cela ne passe pas inaperçu.
  */

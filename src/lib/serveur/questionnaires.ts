@@ -61,6 +61,7 @@ import {
   identifiantRappel,
   identifiantRapportCloture,
   millisecondes,
+  numeroDu,
   questionnaireDu,
   reglagesDe,
   statutDe,
@@ -241,14 +242,6 @@ function versionDu(document: DocumentSnapshot<DocumentData>): number {
 function tentativesDe(envoi: DocumentSnapshot<DocumentData>): number {
   const tentatives: unknown = envoi.get('tentatives');
   return typeof tentatives === 'number' ? tentatives : 0;
-}
-
-function numeroDu(document: DocumentSnapshot<DocumentData>): number {
-  const numero = document.get('numero');
-  if (typeof numero !== 'number' || !Number.isInteger(numero)) {
-    throw new Error(`Édition ${document.id} mal formée : numéro absent ou non entier.`);
-  }
-  return numero;
 }
 
 /** Les champs d'une édition neuve, en brouillon, autour d'un contenu. */

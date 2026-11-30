@@ -144,4 +144,54 @@ describe('empreinteDe', () => {
       '77522f3f39507a84b74b6e0a017a272c26d8bcd3bc34d26c9fea89eadb13899b',
     );
   });
+
+  it('change quand l’intitulé ou la mise en situation d’une question changent : le salarié les voit', () => {
+    const reference = empreinteDe(contenu());
+    const avec = (champ: 'intitule' | 'contexte') =>
+      empreinteDe(contenu({ questions: [{ ...question('q1'), [champ]: 'Consentement' }, question('q2')] }));
+    const avecIntitule = avec('intitule');
+    const avecContexte = avec('contexte');
+    expect(avecIntitule).not.toBe(reference);
+    expect(avecContexte).not.toBe(reference);
+    // Le même texte, dans l'un ou dans l'autre : ce n'est pas le même contenu.
+    expect(avecIntitule).not.toBe(avecContexte);
+  });
+
+  it('garde une valeur connue pour une question qui porte intitulé et mise en situation', () => {
+    const avecQuestion: ContenuEdition = {
+      titre: 'é',
+      description: '',
+      questions: [
+        {
+          id: 'q1',
+          type: 'vf',
+          intitule: 'Consentement',
+          contexte: 'Lors d’un événement.',
+          enonce: 'Que conclure ?',
+          options: [
+            { id: 'v', libelle: 'Vrai' },
+            { id: 'f', libelle: 'Faux' },
+          ],
+          bonnesReponses: ['f'],
+          explication: 'E',
+        },
+      ],
+      seuil: 90,
+      plansAction: { reussite: 'P', consolidation: 'K' },
+      mail: { objet: 'O', corps: 'C' },
+      mailRappel: { objet: 'R', corps: 'S' },
+      mailRapport: { objet: 'Q', corps: '{concernes}' },
+      effectifConcerne: 12,
+      cloturePrevueLe: '2026-12-31',
+      delaiRattrapageJours: 15,
+      rappelAvantEcheanceJours: 5,
+    };
+    expect(empreinteDe(avecQuestion)).toBe(
+      // Calculée à part (SHA-256 en Python, `json.dumps` à clés triées), sur le
+      // JSON canonique ; la question s'y écrit :
+      // {"bonnesReponses":["f"],"contexte":"Lors d’un événement.","enonce":"Que conclure ?",
+      // "explication":"E","id":"q1","intitule":"Consentement","options":[…],"type":"vf"}
+      'd0558fbb3ed7bb40e7a50b0c16f0973158706f0cdf9403ee775a8d62a4ba4709',
+    );
+  });
 });

@@ -90,7 +90,7 @@ La redirection tient en une condition, `doitQuitterLeParcours(session)` (`commer
 1. **Introduction** : titre, description, nombre de questions, et la règle : une réussite clôt le parcours, un échec se rattrape dans le délai de l'édition (quinze jours proposés, §13.10). Bouton « Commencer » (ou « Reprendre » si une tentative est en cours).
 2. **Une question par écran**, « Question 3 sur 12 ». Vrai/faux, choix unique, choix multiple (même consigne que le QCM multiple du quiz). « Précédente » et « Suivante ». **Aucune correction en cours de route.** Chaque réponse est enregistrée par le serveur dès qu'on passe à la suivante : un rechargement, ou un retour le lendemain, reprend où l'on en était. Ni `localStorage` ni `sessionStorage`.
 3. **Récapitulatif** : les questions sans réponse sont signalées. « Terminer » est définitif pour la tentative, avec une confirmation qui le dit.
-4. **Résultat** : le pourcentage, le nombre de bonnes réponses, le numéro de la tentative. **Réussite** : un message de confirmation, puis la correction complète, question par question : la réponse donnée, la bonne, l'explication. **Échec** : **le plan d'action**, en entier, l'échéance du rattrapage et la liste des questions ratées **par leur seul énoncé** — ni bonnes réponses, ni explications, ni indication de ce qui était juste (§13.2) ; « Refaire le quiz » commence la tentative suivante. Dans les deux cas, l'état du mail : « Un récapitulatif vous a été envoyé à … » ou « L'envoi du récapitulatif est en cours ». L'historique liste les tentatives terminées, avec leur score seul.
+4. **Résultat** : le pourcentage, le nombre de bonnes réponses, le numéro de la tentative. **Réussite** : un message de confirmation, puis la correction complète, question par question : la réponse donnée, la bonne, l'explication. **Échec** : **le plan d'action**, en entier, l'échéance du rattrapage et la liste des questions ratées **par ce que le salarié en a lu** — intitulé, mise en situation, énoncé (§13.12) ; ni bonnes réponses, ni explications, ni indication de ce qui était juste (§13.2) ; « Refaire le quiz » commence la tentative suivante. Dans les deux cas, l'état du mail : « Un récapitulatif vous a été envoyé à … » ou « Le récapitulatif part dans quelques instants. » (§13.12). L'historique liste les tentatives terminées, avec leur score seul.
 5. **Revenir plus tard** sur l'édition affiche la tentative la plus récente : le résultat si elle est terminée, jamais une nouvelle tentative commencée à l'insu du salarié. Après une réussite, plus rien ne se commence.
 
 **Une question sans réponse compte faux.** La règle du QCM multiple s'applique : une réponse n'est juste que si l'ensemble coché est exactement l'ensemble attendu.
@@ -164,7 +164,9 @@ editions/{editionId}                    // racine : le lien diffusé ne porte qu
   questions : [{
     id : string,                        // stable dans l'édition
     type : 'vf' | 'choixUnique' | 'choixMultiple',
-    enonce : string,
+    intitule? : string,                 // facultatif, absent plutôt que vide (§13.12)
+    contexte? : string,                 // la mise en situation, facultative, absente plutôt que vide (§13.12)
+    enonce : string,                    // la question elle-même
     options : [{ id, libelle }],        // dans l'ordre d'affichage
     bonnesReponses : string[],
     explication : string                // obligatoire, affichée à la correction
@@ -248,7 +250,7 @@ journalAudit/{id}
 - **Un brouillon jamais ouvert se supprime.** Une édition ouverte ou close ne se supprime pas, et un questionnaire qui a eu une édition ouverte non plus. Conservation illimitée, décidé.
 - **Clore ferme chaque tentative en cours** (`interrompue`, §13.7), dans la même transaction que le changement de statut de l'édition. Une tentative interrompue est terminale, comme une tentative terminée.
 - **Une tentative est créée par `create()`**, qui échoue si le document existe ; une nouvelle tentative suit les règles de §13.1. Terminer passe par une transaction qui vérifie `statut == 'enCours'` et `edition.statut == 'ouverte'`.
-- **Les bonnes réponses et les explications ne sortent du serveur que dans le résultat d'une tentative réussie.** Pendant la tentative, l'écran ne reçoit que l'énoncé et les options ; après un échec, que les énoncés des questions ratées (§13.2).
+- **Les bonnes réponses et les explications ne sortent du serveur que dans le résultat d'une tentative réussie.** Pendant la tentative, l'écran ne reçoit que l'intitulé, la mise en situation, l'énoncé et les options ; après un échec, que ces trois textes pour les questions ratées (§13.2, §13.12).
 - **L'empreinte se vérifie** : une fonction recalcule celle de l'édition et la compare à celle des passations. L'attestation imprime le résultat de cette vérification.
 
 ## 6. Le mail
@@ -441,7 +443,7 @@ Le contenu de Justine dit : « 13 ou moins : refaites le quiz dans les 15 jours 
 
 ### 13.2 Ce que l'écran reçoit à la fin d'une tentative
 
-- **Après un échec** : le numéro, le score, la liste des questions ratées par leur seul énoncé (`{ id, enonce }`), et le plan d'action. Le serveur n'envoie ni les bonnes réponses, ni les explications, ni les options choisies, ni l'indication de ce qui était juste. Le but est de vérifier la maîtrise, pas le tâtonnement. La correction complète reste en base, pour l'audit.
+- **Après un échec** : le numéro, le score, la liste des questions ratées par ce que le salarié en a lu (`{ id, intitule?, contexte?, enonce }`, §13.12), l'échéance du rattrapage, et le plan d'action. Le serveur n'envoie ni les bonnes réponses, ni les explications, ni les options choisies, ni l'indication de ce qui était juste. Le but est de vérifier la maîtrise, pas le tâtonnement. La correction complète reste en base, pour l'audit.
 - **Après une réussite** : la correction complète, comme aujourd'hui, sans plan d'action.
 - Une tentative échouée relue plus tard ne montre pas davantage, même après une réussite ultérieure : la correction complète accompagne la tentative réussie. Elle n'apparaît alors que dans l'**historique** : numéro, score, réussite, date de fin.
 - Une tentative terminée n'expose pas ses réponses : à côté des questions ratées, elles diraient ce qui était juste.
@@ -697,7 +699,7 @@ Le formulaire les propose à 15 et 5 : ce sont les valeurs du brouillon neuf. El
 
 **L'écran de fin** reçoit le plan qui correspond au score :
 - **après une réussite** : la correction complète, puis le plan de réussite ;
-- **après un échec** : le score, les questions ratées par leur énoncé seul, puis le plan de consolidation.
+- **après un échec** : le score, les questions ratées par ce que le salarié en a lu (§13.12), puis le plan de consolidation.
 
 Le champ `planActionRemis` devient `planRemis: 'reussite' | 'consolidation'`, et l'export porte cette colonne.
 
@@ -722,3 +724,22 @@ Le serveur découpe le texte en blocs typés (`{ type: 'intertitre' | 'paragraph
 **Le format « choix unique »** est accepté sous ce nom par le modèle des questionnaires (`choixUnique`, au moins deux options, exactement une bonne réponse). Les questionnaires n'ont pas d'import : Justine saisit ses questions dans l'éditeur, et le format y est proposé sous le libellé « Choix unique ». Le refus « format inconnu » de l'import du quiz commercial ne la concerne pas.
 
 **Le mail de fin de Justine** est un texte unique, sans variable. Il entre tel quel dans le modèle existant.
+
+### 13.12 Décisions du 30 novembre, après la maquette du salarié : intitulé et mise en situation, échéance rendue par la fin, état du mail
+
+**Deux champs facultatifs à la question.** Les quinze questions de Justine ont la même structure : « 4. Consentement. Lors d'un événement Médéré, une personne ne répond pas à vos avances insistantes sans pour autant dire non. Que conclure ? ». Soit un intitulé, une mise en situation, et la question.
+- `intitule` : un texte court. Il sert de libellé au récapitulatif et de repère dans la correction. Absent, l'écran tronque l'énoncé (`repereQuestion`).
+- `contexte` : la mise en situation, affichée au-dessus de l'énoncé et distincte de lui. L'énoncé reste la question elle-même.
+- **Absents plutôt que vides** : `formeContenu` retire un texte blanc. Une question qui n'en porte aucun n'a pas les clés, si bien que **l'empreinte d'un contenu sans intitulé ni contexte est restée celle d'avant leur arrivée**. Les deux entrent dans l'empreinte quand ils existent. Aucune édition n'existait en base : aucune migration.
+- Aucune règle d'ouverture ne les exige.
+- **Le CSV n'en porte pas** : il compte une ligne par tentative et ne contient aucune question. Un export du contenu, s'il en faut un, relève de l'espace qualité.
+
+**Ce qu'un échec montre des questions ratées.** Avec ce découpage, l'énoncé seul se réduit à « Que conclure ? » et ne dit plus rien. La liste des questions ratées porte donc ce que le salarié a lu : identifiant, intitulé, mise en situation, énoncé. La règle de la §13.2 ne change pas d'objet : ni options, ni bonnes réponses, ni explications, ni ce qui avait été choisi.
+
+**L'échéance est rendue par la fin de la tentative.** `ResultatEchec.echeanceMs`, calculée par `echeanceRattrapage` dans la transaction de `terminer`, sur les tentatives telles qu'elles en sortent. L'écran de fin ne relit rien pour la dire : une seule source, un seul instant. La lecture (`lirePassation`) calcule la même valeur une seule fois, pour la vue et pour le résultat de la tentative la plus récente. Sur une édition close, `null`.
+
+**Le numéro de l'édition** est rendu dans `VuePassation.edition.numero`.
+
+**L'état du mail de fin** porte `definitif`, vrai pour un échec que la reprise automatique ne retentera plus. L'écran dit alors que l'envoi n'est pas parti, sans promettre de reprise. Pendant que le mail part (`aEnvoyer`, `enCours`), une phrase, jamais un indicateur qui tourne : « Le récapitulatif part dans quelques instants. ». **Un mail de fin `caduc` est une anomalie** : ce statut ne vaut que pour un rappel. L'écran n'en dit rien, le serveur le journalise.
+
+**Les libellés d'état** (`LIBELLES_ETAT`) vivent dans `rattrapage.ts`, à côté du type : l'export et les écrans lisent la même liste.

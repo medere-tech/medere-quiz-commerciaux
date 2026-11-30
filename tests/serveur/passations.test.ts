@@ -522,6 +522,8 @@ describe('lirePassation', () => {
     expect(vue).toMatchObject({
       edition: {
         id: 'e1',
+        // « Édition 1 » : le numéro de l'édition, pas celui d'une tentative.
+        numero: 1,
         titre: 'Hygiène des mains, édition de décembre',
         description: 'Les cinq moments de l’hygiène des mains.',
         nombreQuestions: 3,
@@ -613,8 +615,10 @@ describe('lirePassation', () => {
         ],
         plan: PLAN_CONSOLIDATION_REMIS,
         termineLeMs: fin.termineLeMs,
+        // La même que celle de la vue : une seule règle, un seul calcul.
+        echeanceMs: quinzeJoursApres(fin.termineLeMs),
       },
-      mail: { statut: 'aEnvoyer', destinataire: CAMILLE.email, envoyeLeMs: null },
+      mail: { statut: 'aEnvoyer', destinataire: CAMILLE.email, envoyeLeMs: null, definitif: false },
     });
     sansCorrection(JSON.stringify(vue));
   });
@@ -655,7 +659,14 @@ describe('lirePassation', () => {
       optionsChoisies: ['a', 'b'],
       correcte: true,
     });
-    expect(tentative.mail).toEqual({ statut: 'aEnvoyer', destinataire: CAMILLE.email, envoyeLeMs: null });
+    expect(tentative.mail).toEqual({
+      statut: 'aEnvoyer',
+      destinataire: CAMILLE.email,
+      envoyeLeMs: null,
+      definitif: false,
+    });
+    // Une réussite n'a pas d'échéance : la clé n'existe pas.
+    expect(tentative.resultat).not.toHaveProperty('echeanceMs');
   });
 
   it('une tentative échouée relue plus tard garde le format de l’échec', async () => {
@@ -711,8 +722,112 @@ describe('lirePassation', () => {
 
     await clore('e1');
 
-    expect(await lirePassation('e1')).toMatchObject({ etat: 'rattrapageClos', echeanceMs: null });
+    const vue = await lirePassation('e1');
+    expect(vue).toMatchObject({ etat: 'rattrapageClos', echeanceMs: null });
+    // Le résultat de l'échec ne garde pas l'échéance de son instant : la clôture l'a coupée.
+    expect(vue?.tentative).toMatchObject({ statut: 'terminee', resultat: { reussi: false, echeanceMs: null } });
     expect(await rejet(commencer('e1'))).toBeInstanceOf(ErreurEtat);
+  });
+
+  it('un second échec ouvre un nouveau délai : l’échéance suit la tentative la plus récente', async () => {
+    await poserEdition('e1');
+    await commencer('e1');
+    const premier = await terminer('e1');
+    await commencer('e1');
+    const second = await terminer('e1');
+    if (premier.reussi || second.reussi) throw new Error('Deux échecs étaient attendus.');
+
+    expect(second.echeanceMs).toBe(quinzeJoursApres(second.termineLeMs));
+    const vue = await lirePassation('e1');
+    expect(vue?.echeanceMs).toBe(second.echeanceMs);
+    expect(vue?.tentative).toMatchObject({ numero: 2, resultat: { echeanceMs: second.echeanceMs } });
+  });
+
+  it('le numéro de l’édition est le sien, pas celui de la tentative', async () => {
+    await poserEdition('e1');
+    await etat.base!.collection('editions').doc('e1').update({ numero: 3 });
+    await commencer('e1');
+    await terminer('e1');
+    await commencer('e1');
+
+    const vue = await lirePassation('e1');
+    expect(vue?.edition.numero).toBe(3);
+    expect(vue?.tentative?.numero).toBe(2);
+  });
+
+  it('intitulé et mise en situation : posés pendant la passation, rappelés sur les questions ratées', async () => {
+    const contenu = contenuComplet();
+    contenu.questions[2] = {
+      ...contenu.questions[2]!,
+      intitule: 'Durée',
+      contexte: 'Vous sortez d’une chambre et allez directement dans la suivante.',
+    };
+    await poserEdition('e1', { contenu });
+    await commencer('e1');
+
+    const pendant = await lirePassation('e1');
+    expect(pendant?.questions[2]).toEqual({
+      id: 'q3',
+      type: 'choixUnique',
+      intitule: 'Durée',
+      contexte: 'Vous sortez d’une chambre et allez directement dans la suivante.',
+      enonce: 'Combien de temps dure une friction ?',
+      options: [
+        { id: 'x', libelle: '5 secondes' },
+        { id: 'y', libelle: '30 secondes' },
+      ],
+    });
+    // Une question qui n'en a pas ne porte pas la clé, même vide.
+    expect(pendant?.questions[0]).not.toHaveProperty('intitule');
+    expect(pendant?.questions[0]).not.toHaveProperty('contexte');
+
+    await repondre('e1', 'q1', ['f']);
+    const resultat = await terminer('e1');
+    if (resultat.reussi) throw new Error('Un échec était attendu.');
+    expect(resultat.questionsRatees).toEqual([
+      { id: 'q2', enonce: 'Quand se frictionner les mains ?' },
+      {
+        id: 'q3',
+        intitule: 'Durée',
+        contexte: 'Vous sortez d’une chambre et allez directement dans la suivante.',
+        enonce: 'Combien de temps dure une friction ?',
+      },
+    ]);
+    // Ce que le salarié a lu, jamais ce qu'il a répondu.
+    sansCorrection(JSON.stringify(resultat));
+  });
+});
+
+describe('état du mail de fin', () => {
+  it('un échec définitif se dit comme tel : la reprise automatique ne le retentera plus', async () => {
+    await poserEdition('e1');
+    await commencer('e1');
+    await terminer('e1');
+
+    await envoi('e1').update({ statut: 'echec', tentatives: 2 });
+    let vue = await lirePassation('e1');
+    expect(vue?.tentative).toMatchObject({ mail: { statut: 'echec', definitif: false } });
+
+    await envoi('e1').update({ tentatives: 3 });
+    vue = await lirePassation('e1');
+    expect(vue?.tentative).toMatchObject({ mail: { statut: 'echec', definitif: true } });
+  });
+
+  it('un mail de fin caduc est journalisé comme une anomalie, sans bloquer la lecture', async () => {
+    await poserEdition('e1');
+    await commencer('e1');
+    await terminer('e1');
+    await envoi('e1').update({ statut: 'caduc' });
+
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const vue = await lirePassation('e1');
+      expect(vue?.tentative).toMatchObject({ mail: { statut: 'caduc' } });
+      expect(journal).toHaveBeenCalledTimes(1);
+      expect(String(journal.mock.calls[0]?.[0])).toMatch(/^Anomalie : le mail de fin .+ est caduc/);
+    } finally {
+      journal.mockRestore();
+    }
   });
 });
 
@@ -826,7 +941,11 @@ describe('terminer', () => {
       questionsRatees: [{ id: 'q3', enonce: 'Combien de temps dure une friction ?' }],
       plan: PLAN_CONSOLIDATION_REMIS,
       termineLeMs: expect.any(Number),
+      echeanceMs: expect.any(Number),
     });
+    // L'échéance rendue par `terminer` elle-même : la fin de cet échec, plus le délai.
+    if (resultat.reussi) throw new Error('Un échec était attendu.');
+    expect(resultat.echeanceMs).toBe(quinzeJoursApres(resultat.termineLeMs));
     sansCorrection(JSON.stringify(resultat));
 
     const finie = await passation('e1').get();
@@ -998,7 +1117,12 @@ describe('terminer', () => {
 
     const refus = await rejet(terminer('e1'));
     expect(refus).toBeInstanceOf(ErreurDejaTerminee);
-    expect(refus instanceof ErreurDejaTerminee ? refus.resultat : null).toEqual(premier);
+    if (premier.reussi) throw new Error('Un échec était attendu.');
+    expect(premier.echeanceMs).toBe(quinzeJoursApres(premier.termineLeMs));
+    // Le même résultat, sauf l'échéance : la clôture a coupé le rattrapage, comme
+    // dans la vue (`lirePassation`), qui ne donne plus d'échéance non plus.
+    expect(refus instanceof ErreurDejaTerminee ? refus.resultat : null).toEqual({ ...premier, echeanceMs: null });
+    expect((await lirePassation('e1'))?.echeanceMs).toBeNull();
   });
 
   it('un envoi résiduel pour une passation en cours : une panne nommée, rien n’est écrasé', async () => {

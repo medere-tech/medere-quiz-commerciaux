@@ -28,10 +28,25 @@ function textes(valeur: unknown): string[] | null {
   return Array.isArray(valeur) && valeur.every(estTexte) ? [...valeur] : null;
 }
 
+/**
+ * Un texte facultatif : le texte, `undefined` s'il est absent, `null` ou
+ * blanc, `false` s'il n'est pas un texte. **Un texte blanc devient absent** :
+ * l'écran n'a qu'un cas à traiter, et l'empreinte d'une question sans
+ * intitulé ni contexte reste celle d'avant l'arrivée des deux champs.
+ */
+function texteFacultatif(valeur: unknown): string | undefined | false {
+  if (valeur === undefined || valeur === null) return undefined;
+  if (!estTexte(valeur)) return false;
+  return valeur.trim() ? valeur : undefined;
+}
+
 function question(valeur: unknown): QuestionQuestionnaire | null {
   if (!estObjet(valeur)) return null;
   const { id, type, enonce, options, bonnesReponses, explication } = valeur;
   if (!estTexte(id) || !estTexte(enonce) || !estTexte(explication)) return null;
+  const intitule = texteFacultatif(valeur.intitule);
+  const contexte = texteFacultatif(valeur.contexte);
+  if (intitule === false || contexte === false) return null;
   const typeConnu = TYPES_QUESTIONNAIRE.find((candidat) => candidat === type);
   if (!typeConnu) return null;
   if (!Array.isArray(options)) return null;
@@ -45,7 +60,17 @@ function question(valeur: unknown): QuestionQuestionnaire | null {
   const bonnes = textes(bonnesReponses);
   if (!bonnes) return null;
 
-  return { id, type: typeConnu, enonce, options: optionsLues, bonnesReponses: bonnes, explication };
+  return {
+    id,
+    type: typeConnu,
+    // Absents plutôt que `undefined` : la clé n'existe pas, ni en base ni dans l'empreinte.
+    ...(intitule === undefined ? {} : { intitule }),
+    ...(contexte === undefined ? {} : { contexte }),
+    enonce,
+    options: optionsLues,
+    bonnesReponses: bonnes,
+    explication,
+  };
 }
 
 /** Le contenu, réduit aux champs connus, ou `null` si la forme ne va pas. */

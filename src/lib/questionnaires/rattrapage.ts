@@ -119,6 +119,22 @@ export type EtatSalarie =
   | 'interrompu';
 
 /**
+ * Le libellé de chaque état, tel que le serveur l'écrit : dans l'export CSV,
+ * dans les résultats de la qualité et sur les écrans du salarié. **Exhaustif** :
+ * un état ajouté sans libellé ne compile pas. Une seule liste, pour que le
+ * badge d'un écran et la colonne de l'export ne disent jamais deux choses.
+ */
+export const LIBELLES_ETAT: Readonly<Record<EtatSalarie, string>> = {
+  aFaire: 'À faire',
+  enCours: 'En cours',
+  reussi: 'Réussi',
+  rattrapageAttendu: 'Rattrapage attendu',
+  delaiDepasse: 'Délai dépassé',
+  rattrapageClos: 'Rattrapage clos',
+  interrompu: 'Interrompu par la clôture',
+};
+
+/**
  * Ce que la règle lit d'une tentative. Une ligne de résultats
  * (`LignePassation`) en a la forme : elle s'y passe telle quelle.
  */

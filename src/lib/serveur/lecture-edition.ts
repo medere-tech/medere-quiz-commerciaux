@@ -155,6 +155,18 @@ export function effectifDe(document: DocumentSnapshot<DocumentData>): number | n
   return typeof valeur === 'number' && Number.isInteger(valeur) && valeur >= 1 ? valeur : null;
 }
 
+/**
+ * Le numéro de l'édition dans son questionnaire, à partir de 1. Absent ou non
+ * entier, c'est une panne : seul l'éditeur écrit ces documents.
+ */
+export function numeroDu(document: DocumentSnapshot<DocumentData>): number {
+  const numero = document.get('numero');
+  if (typeof numero !== 'number' || !Number.isInteger(numero)) {
+    throw new Error(`Édition ${document.id} mal formée : numéro absent ou non entier.`);
+  }
+  return numero;
+}
+
 export function questionnaireDu(document: DocumentSnapshot<DocumentData>): string {
   const questionnaireId = document.get('questionnaireId');
   if (typeof questionnaireId !== 'string') {

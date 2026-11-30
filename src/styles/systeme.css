@@ -244,6 +244,49 @@ a:hover {
   box-shadow: var(--focus-halo);
 }
 
+/*
+ * Les questionnaires : l'option de réponse, la tuile d'un vrai ou faux, le
+ * choix segmenté et la case à cocher. Même procédé que l'option du quiz :
+ * bordure et ombre viennent de variables posées par le composant, pour que le
+ * halo de focus puisse les remplacer. Aucune de ces règles ne touche un
+ * composant existant.
+ */
+.option-questionnaire {
+  border: var(--bordure-option-questionnaire, 1px solid transparent);
+  box-shadow: var(--ombre-option-questionnaire, none);
+}
+
+button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.tuile-vrai-faux {
+  border: var(--bordure-tuile, 1px solid transparent);
+  box-shadow: var(--ombre-tuile, none);
+}
+
+.choix-segmente {
+  box-shadow: var(--ombre-choix-segmente, none);
+}
+
+.option-questionnaire:focus-visible,
+.tuile-vrai-faux:focus-visible,
+.choix-segmente:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: var(--focus-halo);
+}
+
+/* La case est masquée à l'œil : son focus se montre sur la boîte dessinée. */
+.case-a-cocher {
+  position: relative;
+}
+
+.case-a-cocher-entree:focus-visible + .case-a-cocher-boite {
+  box-shadow: var(--focus-halo);
+}
+
 /* Le mouvement est un confort, pas une information. */
 @media (prefers-reduced-motion: reduce) {
   *,
