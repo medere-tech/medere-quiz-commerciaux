@@ -522,6 +522,25 @@ export type ResultatCorrection = {
 };
 
 /**
+ * La décision, en entiers et **sans arrondi** (§13.11) : `bonnes × 100 >= seuil × total`.
+ * 9 sur 10 réussissent au seuil 90, 26 sur 29 (89,66 %) échouent. Sans question, rien ne réussit.
+ */
+export function estReussi(bonnes: number, total: number, seuil: number): boolean {
+  return total > 0 && bonnes * 100 >= seuil * total;
+}
+
+/**
+ * Le nombre de bonnes réponses qu'exige le seuil : le plus petit qui réussit,
+ * selon la décision même de `corriger`, pas un arrondi recalculé à côté. 14 sur
+ * 15 au seuil 90 ; 9 sur 10 ; 27 sur 29. C'est ce que dit la confirmation de
+ * « Terminer » (A4), en reprenant la règle de Justine : « 14 ou 15 bonnes réponses ».
+ */
+export function bonnesRequises(total: number, seuil: number): number {
+  for (let bonnes = 0; bonnes <= total; bonnes++) if (estReussi(bonnes, total, seuil)) return bonnes;
+  return total;
+}
+
+/**
  * Corrige une passation. **Une réponse n'est juste que si l'ensemble choisi est
  * exactement l'ensemble attendu** : une réponse partielle est fausse, comme dans
  * le quiz. Les doublons sont ignorés, l'ordre aussi. Une question sans réponse
@@ -549,7 +568,7 @@ export function corriger(
   const pourcentage = total === 0 ? 0 : Math.floor((bonnes * 100) / total);
   // En entiers, exactement : c'est elle qui décide, pas le pourcentage affiché.
   // Un pourcentage arrondi faisait passer 26 sur 29 (89,66 %) au seuil 90.
-  const reussi = total > 0 && bonnes * 100 >= seuil * total;
+  const reussi = estReussi(bonnes, total, seuil);
 
   return { correction, bonnes, total, pourcentage, reussi };
 }

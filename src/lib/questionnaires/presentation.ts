@@ -454,3 +454,124 @@ export function phraseMail(mail: EtatMail | null): string | null {
       return null;
   }
 }
+
+/* ------------------------------------------------- le récapitulatif (A4) */
+
+/** Une ligne du récapitulatif : le numéro, le repère, et si la question a une réponse. */
+export type LigneRecapitulatif = { numero: number; repere: string; repondue: boolean };
+
+/**
+ * Les lignes du récapitulatif, dans l'ordre des questions. Le repère est celui
+ * de `repereQuestion` : l'intitulé quand il existe, sinon l'énoncé tronqué. Une
+ * question est sans réponse selon `positionsSansReponse` : une sélection vidée
+ * (QCM décoché jusqu'au bout) compte comme sans réponse, comme le corrige le
+ * serveur.
+ */
+export function lignesRecapitulatif(
+  questions: readonly Pick<QuestionQuestionnaire, 'id' | 'intitule' | 'enonce'>[],
+  reponses: Readonly<Record<string, readonly string[]>>,
+): LigneRecapitulatif[] {
+  // La même règle que la reprise et « Aller à la question » : `positionsSansReponse`.
+  const vides = new Set(positionsSansReponse(questions, reponses));
+  return questions.map((question, position) => ({
+    numero: position + 1,
+    repere: repereQuestion(question),
+    repondue: !vides.has(position),
+  }));
+}
+
+const EN_LETTRES = ['zéro', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
+
+/** « Deux », « Onze » s'écrit « 11 » : en lettres jusqu'à dix, comme on l'écrit. */
+function nombreEnTete(nombre: number): string {
+  const mot = EN_LETTRES[nombre];
+  return mot ? mot.charAt(0).toUpperCase() + mot.slice(1) : String(nombre);
+}
+
+/** « la 7 », « la 7 et la 11 », « la 2, la 5 et la 9 ». */
+function enumererNumeros(numeros: readonly number[]): string {
+  const morceaux = numeros.map((numero) => `la ${numero}`);
+  if (morceaux.length <= 1) return morceaux.join('');
+  return `${morceaux.slice(0, -1).join(', ')} et ${morceaux[morceaux.length - 1]}`;
+}
+
+/** Au-delà, la liste se lit mal : le récapitulatif les montre déjà. */
+const NUMEROS_NOMMES_AU_PLUS = 5;
+
+/**
+ * Ce que dit la confirmation des questions sans réponse, ou `null` s'il n'y en
+ * a pas. La maquette : « Deux questions sont sans réponse, la 7 et la 11. Elles
+ * compteront comme fausses. »
+ */
+export function phraseSansReponse(numeros: readonly number[]): string | null {
+  if (numeros.length === 0) return null;
+  if (numeros.length === 1) return `Une question est sans réponse, la ${numeros[0]}. Elle comptera comme fausse.`;
+  const liste =
+    numeros.length <= NUMEROS_NOMMES_AU_PLUS ? `, ${enumererNumeros(numeros)}` : ' : le récapitulatif les signale';
+  return `${nombreEnTete(numeros.length)} questions sont sans réponse${liste}. Elles compteront comme fausses.`;
+}
+
+/**
+ * La phrase d'en-tête du récapitulatif : combien de réponses, et ce que valent
+ * les questions laissées vides. La maquette met le compte en gras : la
+ * fonction rend la phrase en trois morceaux, l'écran graisse celui du milieu.
+ */
+export function phraseRecapitulatif(lignes: readonly LigneRecapitulatif[]): {
+  avant: string;
+  gras: string;
+  suite: string;
+} {
+  const total = lignes.length;
+  const repondues = lignes.filter((ligne) => ligne.repondue).length;
+  const vides = total - repondues;
+  if (vides === 0) return { avant: 'Vous avez répondu ', gras: `aux ${pluriel(total, 'question')}`, suite: '.' };
+  if (repondues === 0)
+    return {
+      avant: 'Vous n’avez répondu à ',
+      gras: 'aucune question',
+      suite: total === 1 ? '. Sans réponse, elle comptera comme fausse.' : '. Sans réponse, elles compteront toutes comme fausses.',
+    };
+  return {
+    avant: 'Vous avez répondu à ',
+    gras: `${pluriel(repondues, 'question')} sur ${total}`,
+    suite:
+      vides === 1
+        ? '. 1 question sans réponse : elle comptera comme fausse.'
+        : `. ${vides} questions sans réponse : elles compteront comme fausses.`,
+  };
+}
+
+/**
+ * Ce que dit la confirmation de « Terminer » de ce qui se joue (A4). Sobre,
+ * sans dramatiser ni minimiser : combien de bonnes réponses il faut (la règle
+ * de Justine se lit « 14 ou 15 bonnes réponses »), ce qui suit en dessous, et,
+ * quand le questionnaire a des questions à plusieurs réponses, ce que vaut une
+ * réponse incomplète. `bonnesRequises` vient de `bonnesRequises` (modele.ts),
+ * la décision même de la correction.
+ */
+export function enjeuxDeTerminer({
+  bonnesRequises,
+  total,
+  seuil,
+  delaiRattrapageJours,
+  avecChoixMultiple,
+}: {
+  bonnesRequises: number;
+  total: number;
+  seuil: number;
+  delaiRattrapageJours: number;
+  avecChoixMultiple: boolean;
+}): string[] {
+  const exigence =
+    bonnesRequises === total
+      ? `Il faut répondre juste aux ${pluriel(total, 'question')} pour réussir, le seuil étant de ${seuil} %.`
+      : `Il faut au moins ${pluriel(bonnesRequises, 'bonne réponse', 'bonnes réponses')} sur ${total} pour réussir, le seuil étant de ${seuil} %.`;
+  const enjeux = [
+    `${exigence} En dessous, vous recevrez un plan de consolidation et aurez ${pluriel(delaiRattrapageJours, 'jour')} pour refaire le quiz.`,
+  ];
+  if (avecChoixMultiple)
+    enjeux.push(
+      'Une question à plusieurs réponses n’est comptée juste que si toutes les bonnes réponses sont cochées, et elles seules : une réponse incomplète est fausse.',
+    );
+  return enjeux;
+}

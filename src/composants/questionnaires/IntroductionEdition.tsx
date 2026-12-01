@@ -9,6 +9,7 @@ import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton } from '@/composants/ds/primitives';
 import { HistoriqueTentatives } from '@/composants/questionnaires/HistoriqueTentatives';
+import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import type { LigneHistorique, RegleIntroduction } from '@/lib/questionnaires/presentation';
 
 /**
@@ -74,6 +75,7 @@ export function IntroductionEdition({
    * une seconde.
    */
   const demandee = useRef(false);
+  const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
 
   // Une demande en vol ne doit pas écrire dans un écran parti (CLAUDE.md).
   useEffect(() => () => abandon.current?.abort(), []);
@@ -114,7 +116,7 @@ export function IntroductionEdition({
 
   return (
     <>
-      <div className="focus-q-corps focus-q-avec-pied">
+      <div className="focus-q-corps focus-q-avec-pied" style={styleCorps}>
         <p className="intro-q-edition">Équipe qualité, édition {numero}</p>
         <h1 className="intro-q-titre">{titre}</h1>
 
@@ -156,7 +158,7 @@ export function IntroductionEdition({
         </div>
       </div>
 
-      <div className="focus-q-pied">
+      <div className="focus-q-pied" ref={refPied}>
         <div className="focus-q-pied-contenu">
           {(refus || panneReseau) && (
             <div className="focus-q-pied-avis">

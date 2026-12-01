@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EtatMail } from '@/lib/questionnaires/envoi';
+import { bonnesRequises, corriger, estReussi } from '@/lib/questionnaires/modele';
 import {
   ecranEdition,
+  enjeuxDeTerminer,
   estSansReponse,
   heureParis,
   instantParis,
   jourParis,
   ligneAccueil,
   lignesHistorique,
+  lignesRecapitulatif,
   optionsManquees,
   paragraphesDe,
   phraseMail,
+  phraseRecapitulatif,
+  phraseSansReponse,
   pluriel,
   positionsSansReponse,
   premiereSansReponse,
@@ -395,5 +400,120 @@ describe('L’écran d’une édition (A2, A9)', () => {
       { numero: 1, fin: 'terminée le 3 décembre', score: '9 sur 12, 75 %', issue: 'sous le seuil' },
       { numero: 2, fin: 'terminée le 8 décembre', score: '11 sur 12, 91 %', issue: 'réussie' },
     ]);
+  });
+});
+
+describe('A4 · le récapitulatif', () => {
+  const QUESTIONS_RECAP = [
+    { id: 'q1', intitule: 'Consentement', enonce: 'Que conclure ?' },
+    {
+      id: 'q2',
+      enonce:
+        'Lors d’un salon, un collègue tient des propos déplacés à une professionnelle de santé venue à votre stand : que faites-vous en premier ?',
+    },
+    { id: 'q3', enonce: 'Le silence vaut accord.' },
+  ];
+
+  it('le repère vient de l’intitulé, sinon de l’énoncé tronqué ; une sélection vidée est sans réponse', () => {
+    expect(lignesRecapitulatif(QUESTIONS_RECAP, { q1: ['a'], q3: [] })).toEqual([
+      { numero: 1, repere: 'Consentement', repondue: true },
+      {
+        numero: 2,
+        repere: 'Lors d’un salon, un collègue tient des propos déplacés à une professionnelle de…',
+        repondue: false,
+      },
+      { numero: 3, repere: 'Le silence vaut accord.', repondue: false },
+    ]);
+  });
+
+  it('l’en-tête : toutes répondues, aucune, ou le compte et ce que valent les vides', () => {
+    const ligne = (repondue: boolean, numero: number) => ({ numero, repere: '', repondue });
+    expect(phraseRecapitulatif([ligne(true, 1), ligne(true, 2)])).toEqual({
+      avant: 'Vous avez répondu ',
+      gras: 'aux 2 questions',
+      suite: '.',
+    });
+    expect(phraseRecapitulatif([ligne(false, 1), ligne(false, 2)])).toEqual({
+      avant: 'Vous n’avez répondu à ',
+      gras: 'aucune question',
+      suite: '. Sans réponse, elles compteront toutes comme fausses.',
+    });
+    expect(phraseRecapitulatif([ligne(true, 1), ligne(false, 2), ligne(true, 3)])).toEqual({
+      avant: 'Vous avez répondu à ',
+      gras: '2 questions sur 3',
+      suite: '. 1 question sans réponse : elle comptera comme fausse.',
+    });
+    expect(
+      phraseRecapitulatif([ligne(true, 1), ligne(false, 2), ligne(false, 3)]).suite,
+    ).toBe('. 2 questions sans réponse : elles compteront comme fausses.');
+  });
+
+  it('la confirmation nomme les questions sans réponse, sans en dresser une liste illisible', () => {
+    expect(phraseSansReponse([])).toBeNull();
+    expect(phraseSansReponse([7])).toBe('Une question est sans réponse, la 7. Elle comptera comme fausse.');
+    expect(phraseSansReponse([7, 11])).toBe(
+      'Deux questions sont sans réponse, la 7 et la 11. Elles compteront comme fausses.',
+    );
+    expect(phraseSansReponse([2, 5, 9])).toBe(
+      'Trois questions sont sans réponse, la 2, la 5 et la 9. Elles compteront comme fausses.',
+    );
+    expect(phraseSansReponse([1, 2, 3, 4, 5, 6])).toBe(
+      'Six questions sont sans réponse : le récapitulatif les signale. Elles compteront comme fausses.',
+    );
+    expect(phraseSansReponse([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toBe(
+      '12 questions sont sans réponse : le récapitulatif les signale. Elles compteront comme fausses.',
+    );
+  });
+
+  it('ce qui se joue : le seuil en bonnes réponses, la suite en dessous, et la réponse incomplète', () => {
+    expect(
+      enjeuxDeTerminer({ bonnesRequises: 14, total: 15, seuil: 90, delaiRattrapageJours: 15, avecChoixMultiple: true }),
+    ).toEqual([
+      'Il faut au moins 14 bonnes réponses sur 15 pour réussir, le seuil étant de 90 %. En dessous, vous recevrez un plan de consolidation et aurez 15 jours pour refaire le quiz.',
+      'Une question à plusieurs réponses n’est comptée juste que si toutes les bonnes réponses sont cochées, et elles seules : une réponse incomplète est fausse.',
+    ]);
+    // Sans QCM, la phrase de la réponse incomplète n'a pas d'objet.
+    expect(
+      enjeuxDeTerminer({ bonnesRequises: 10, total: 10, seuil: 100, delaiRattrapageJours: 1, avecChoixMultiple: false }),
+    ).toEqual([
+      'Il faut répondre juste aux 10 questions pour réussir, le seuil étant de 100 %. En dessous, vous recevrez un plan de consolidation et aurez 1 jour pour refaire le quiz.',
+    ]);
+    expect(
+      enjeuxDeTerminer({ bonnesRequises: 1, total: 3, seuil: 30, delaiRattrapageJours: 7, avecChoixMultiple: false })[0],
+    ).toMatch(/^Il faut au moins 1 bonne réponse sur 3 pour réussir/);
+  });
+
+  it('le nombre exigé : la règle de Justine, et les seuils qui ne tombent pas juste', () => {
+    expect(bonnesRequises(15, 90)).toBe(14);
+    expect(bonnesRequises(10, 90)).toBe(9);
+    // 26 sur 29 font 89,66 % : il en faut 27.
+    expect(bonnesRequises(29, 90)).toBe(27);
+    expect(bonnesRequises(12, 100)).toBe(12);
+    expect(bonnesRequises(12, 0)).toBe(0);
+  });
+
+  it('le nombre exigé suit la décision de la correction, pour tout total et tout seuil', () => {
+    const question = (n: number) => ({
+      id: `q${n}`,
+      type: 'vf' as const,
+      enonce: 'É',
+      options: [
+        { id: 'v', libelle: 'Vrai' },
+        { id: 'f', libelle: 'Faux' },
+      ],
+      bonnesReponses: ['v'],
+      explication: '',
+    });
+    for (let total = 1; total <= 30; total++) {
+      const questions = Array.from({ length: total }, (_, n) => question(n));
+      for (let seuil = 0; seuil <= 100; seuil += 5) {
+        const exige = bonnesRequises(total, seuil);
+        const reponses = (bonnes: number) =>
+          Object.fromEntries(questions.map((q, n) => [q.id, [n < bonnes ? 'v' : 'f']]));
+        expect(corriger(questions, reponses(exige), seuil).reussi).toBe(true);
+        if (exige > 0) expect(corriger(questions, reponses(exige - 1), seuil).reussi).toBe(false);
+        expect(estReussi(exige, total, seuil)).toBe(true);
+      }
+    }
   });
 });

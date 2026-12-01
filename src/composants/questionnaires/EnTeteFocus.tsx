@@ -21,11 +21,14 @@ export function EnTeteFocus({
   titre,
   progression,
   quitter,
+  aside,
 }: {
   titre?: string;
   progression?: { position: number; total: number };
   /** Un « Quitter » qui fait autre chose que naviguer : celui de la passation. */
   quitter?: ReactNode;
+  /** Avant « Quitter » : au récapitulatif (A4), « Toutes vos réponses sont enregistrées ». */
+  aside?: ReactNode;
 }) {
   return (
     <header className="focus-q-entete">
@@ -46,6 +49,7 @@ export function EnTeteFocus({
           </span>
         )
       )}
+      {aside && <span className="focus-q-aside">{aside}</span>}
       {quitter ?? (
         <Link href="/questionnaires" className="focus-q-quitter">
           <Icone nom="close" taille={16} />

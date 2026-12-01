@@ -10,6 +10,7 @@ import { Icone } from '@/composants/ds/Icone';
 import { ConsigneReponses, GroupeDeReponses } from '@/composants/ds/parcours';
 import { Bouton } from '@/composants/ds/primitives';
 import { EnTeteFocus } from '@/composants/questionnaires/EnTeteFocus';
+import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import { OptionQuestionnaire } from '@/composants/questionnaires/OptionQuestionnaire';
 import { TuilesVraiFaux } from '@/composants/questionnaires/TuilesVraiFaux';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
@@ -98,6 +99,7 @@ export function Passation({
   const monte = useRef(true);
   const titreQuestion = useRef<HTMLHeadingElement | null>(null);
   const idConsigne = useId();
+  const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
 
   useEffect(() => {
     monte.current = true;
@@ -260,7 +262,7 @@ export function Passation({
         }
       />
 
-      <div className="focus-q-corps focus-q-avec-pied">
+      <div className="focus-q-corps focus-q-avec-pied" style={styleCorps}>
         <article className="question-q" aria-labelledby={`${idConsigne}-enonce`}>
           {question.intitule && <p className="question-q-intitule">{question.intitule}</p>}
           {question.contexte && <p className="question-q-contexte">{question.contexte}</p>}
@@ -304,7 +306,7 @@ export function Passation({
         </article>
       </div>
 
-      <div className="focus-q-pied">
+      <div className="focus-q-pied" ref={refPied}>
         <div className="focus-q-pied-contenu">
           {pied}
           <div className="question-q-commandes">

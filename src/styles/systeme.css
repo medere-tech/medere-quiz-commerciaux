@@ -5070,3 +5070,232 @@ button.focus-q-quitter {
 .focus-q-pied-avis {
   margin-bottom: 10px;
 }
+
+/* ------------------------------------------------- le récapitulatif (A4)
+ *
+ * Une ligne par question, chacune un lien vers sa question. Les questions
+ * sans réponse se distinguent par le fond sable et une bordure complète, dont
+ * les couleurs viennent des jetons du registre (`jetons.ts`), posées par le
+ * composant. Deux colonnes au bureau, une au téléphone.
+ */
+
+.focus-q-aside {
+  margin-left: auto;
+  flex: none;
+}
+
+.focus-q-aside + .focus-q-quitter {
+  margin-left: 0;
+}
+
+.recap-q-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1.12;
+  color: var(--text-heading);
+}
+
+.recap-q-phrase {
+  margin: 12px 0 0;
+  max-width: 620px;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.recap-q-liste {
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.recap-q-liste > li {
+  min-width: 0;
+}
+
+.recap-q-ligne {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  color: var(--text-body);
+  text-decoration: none;
+}
+
+.recap-q-ligne[data-repondue='non'] {
+  box-shadow: none;
+}
+
+.recap-q-ligne:hover {
+  text-decoration: none;
+}
+
+.recap-q-ligne:hover .recap-q-action {
+  text-decoration: underline;
+}
+
+.recap-q-ligne:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.recap-q-pastille {
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--neutral-100);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recap-q-ligne[data-repondue='non'] .recap-q-pastille {
+  background: var(--surface-card);
+  border: 1.5px dashed var(--neutral-60);
+  color: var(--neutral-80);
+}
+
+.recap-q-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap-q-repere {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  line-height: 1.4;
+}
+
+.recap-q-numero {
+  font-weight: 600;
+}
+
+.recap-q-vide {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--neutral-80);
+}
+
+.recap-q-action {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.recap-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.recap-q-modifier {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap-q-confirmation {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recap-q-avertissement {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-100);
+}
+
+.recap-q-avertissement > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.recap-q-enjeu {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+@media (max-width: 719px) {
+  .focus-q-aside {
+    display: none;
+  }
+
+  .recap-q-titre {
+    font-size: 27px;
+  }
+
+  .recap-q-phrase {
+    font-size: var(--body-sm-size);
+  }
+
+  .recap-q-liste {
+    margin-top: 24px;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .recap-q-ligne {
+    padding: 12px 14px;
+  }
+
+  /* Au téléphone, le repère se lit en entier. */
+  .recap-q-repere {
+    white-space: normal;
+  }
+
+  /* Au pouce : Terminer d'abord, en pleine largeur, puis la question vide. */
+  .recap-q-commandes {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .recap-q-modifier {
+    display: none;
+  }
+
+  .recap-q-commandes .recap-q-terminer {
+    order: 1;
+    width: 100%;
+  }
+
+  .recap-q-commandes .recap-q-aller {
+    order: 2;
+    width: 100%;
+  }
+}
