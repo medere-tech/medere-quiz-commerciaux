@@ -99,9 +99,17 @@ const {
 const { ErreurConflit, ErreurEtat, ErreurIntrouvable, ErreurReglagesRattrapage, ErreurRequete, ErreurValidation } =
   await import('@/lib/serveur/erreurs-questionnaires');
 // La passation, pour vérifier ce qu'un salarié peut encore faire après la clôture.
-const { commencer, editionsOuvertesPourMoi, lirePassation, repondre, terminer } = await import(
+const {
+  commencer,
+  editionsOuvertesPourMoi,
+  lirePassation,
+  repondre,
+  terminer,
+} = await import(
   '@/lib/serveur/passations'
 );
+// Les documents de `commencer` et `terminer`, par leur code même : la fixture `poserTentative` les fabrique ainsi.
+const { documentTentativeNeuve, finDeTentative } = await import('@/lib/serveur/tentative-ecrite');
 
 let app: App;
 
@@ -589,13 +597,12 @@ describe('La liste des questionnaires', () => {
     await nouvelleEdition(questionnaireId);
     const { questionnaireId: autre, editionId: brouillon } = await creerQuestionnaire('Gestes et postures');
 
-    // Les producteurs viendront aux tâches 9 et 10 : on sème à la main.
-    const passations = base.collection('editions').doc(premiere).collection('passations');
+    // Des tentatives telles que `commencer` et `terminer` les écrivent (`poserTentative`).
     // uid-a a échoué puis réussi : deux tentatives terminées, **un** salarié.
-    await passations.doc('uid-a_1').set({ uid: 'uid-a', numero: 1, statut: 'terminee' });
-    await passations.doc('uid-a_2').set({ uid: 'uid-a', numero: 2, statut: 'terminee' });
-    await passations.doc('uid-b_1').set({ uid: 'uid-b', numero: 1, statut: 'terminee' });
-    await passations.doc('uid-c_1').set({ uid: 'uid-c', numero: 1, statut: 'enCours' });
+    await poserTentative(premiere, 'uid-a', 1, terminee('empreinte-de-fixture', T0, false));
+    await poserTentative(premiere, 'uid-a', 2, terminee('empreinte-de-fixture', T0 + JOUR_MS, true));
+    await poserTentative(premiere, 'uid-b', 1, {});
+    await poserTentative(premiere, 'uid-c', 1, EN_COURS);
     // À trois tentatives, l'échec est définitif : seul « Relancer » le fera repartir.
     // En deçà, la tâche planifiée le reprendra d'elle-même.
     await base.collection('envois').doc(`${premiere}_uid-a`).set({ editionId: premiere, statut: 'echec', tentatives: 3 });
@@ -661,53 +668,67 @@ async function editionOuverte(): Promise<{ editionId: string; questionnaireId: s
   return { editionId, questionnaireId, empreinte };
 }
 
-/** La tentative 1 de `uid`, `passations/{uid}_1`, telle que `terminer` la laisse. */
+/**
+ * Des réponses à `contenuComplet()` : toutes justes, ou une juste sur deux. La
+ * seconde question est un QCM, et c'est sa réponse **incomplète** qui fait
+ * l'échec : 1 sur 2, 50 %.
+ */
+function reponsesA(reussi: boolean): Record<string, string[]> {
+  return { q1: ['f'], q2: reussi ? ['a', 'b'] : ['a'] };
+}
+
+/**
+ * Une tentative terminée **telle que `terminer` l'écrit** : score, correction et
+ * plan calculés par `finDeTentative`, la fonction même de `terminer`, sur des
+ * réponses — jamais posés à la main. Le contenu est celui de `contenuComplet()`,
+ * celui des éditions ouvertes par `editionOuverte`.
+ *
+ * Reconstruite ainsi le 1er décembre 2026 (tâche 7 des questionnaires) : la
+ * version précédente posait `pourcentage`, `reussi` et `planRemis` en dur, sans
+ * `bonnes`, `total` ni `correction` — une tentative qu'aucun vrai chemin ne
+ * produit, et qu'un écran de résultat n'aurait pas su relire. CLAUDE.md, « une
+ * fixture qui imite un document écrit par le serveur est construite par le code
+ * du serveur ».
+ */
+function terminee(empreinte: string, termineLeMs: number, reussi: boolean): Record<string, unknown> {
+  const reponses = reponsesA(reussi);
+  return {
+    commenceLe: Timestamp.fromMillis(termineLeMs - 60_000),
+    reponses,
+    ...finDeTentative(contenuComplet(), reponses, empreinte, Timestamp.fromMillis(termineLeMs)).champs,
+  };
+}
+
+/** La tentative 1 de `uid`, `passations/{uid}_1`, réussie sauf surcharge. */
 async function poserPassation(editionId: string, uid: string, champs: Record<string, unknown>): Promise<void> {
   await poserTentative(editionId, uid, 1, champs);
 }
 
-/** La tentative `numero` de `uid`, `passations/{uid}_{numero}`, réussie sauf surcharge. */
+/**
+ * La tentative `numero` de `uid`, `passations/{uid}_{numero}`. La base est le
+ * document que crée `commencer` (`documentTentativeNeuve`) ; sauf `EN_COURS`,
+ * elle est terminée par `terminer` (`terminee`), réussie, à `T0 + 60 s`. Les
+ * `champs` se posent par-dessus : un nom, une empreinte, un horodatage.
+ */
 async function poserTentative(
   editionId: string,
   uid: string,
   numero: number,
   champs: Record<string, unknown>,
 ): Promise<void> {
-  /*
-   * `terminer` écrit le score en trois champs dans la même transaction —
-   * `bonnes`, `total`, `pourcentage` — et l'historique lit les trois. La fixture
-   * en posait un seul : une tentative terminée qu'aucun vrai chemin ne produit
-   * (CLAUDE.md, « une fixture qui pose ce que le vrai chemin oublie »). Le
-   * nombre de bonnes réponses se déduit ici du pourcentage, sur dix questions ;
-   * sans score (tentative en cours), les trois restent nuls.
-   */
-  const pourcentage = 'pourcentage' in champs ? (champs.pourcentage as number | null) : 100;
-  const score =
-    pourcentage === null
-      ? { bonnes: null, total: null }
-      : { bonnes: Math.round(pourcentage / 10), total: 10 };
+  const neuve = documentTentativeNeuve({ uid, email: `${uid}@medere.fr`, nom: uid }, numero, Timestamp.fromMillis(T0));
+  const empreinte = typeof champs.empreinteEdition === 'string' ? champs.empreinteEdition : 'empreinte-de-fixture';
+  const base = champs.statut === 'enCours' ? neuve : { ...neuve, ...terminee(empreinte, T0 + 60_000, true) };
   await etat.base!
     .collection('editions')
     .doc(editionId)
     .collection('passations')
     .doc(`${uid}_${numero}`)
-    .set({
-      uid,
-      numero,
-      email: `${uid}@medere.fr`,
-      nom: uid,
-      statut: 'terminee',
-      commenceLe: Timestamp.fromMillis(T0),
-      termineLe: Timestamp.fromMillis(T0 + 60_000),
-      pourcentage: 100,
-      reussi: true,
-      planRemis: 'reussite',
-      ...score,
-      ...champs,
-    });
+    .set({ ...base, ...champs });
 }
 
-const EN_COURS = { statut: 'enCours', termineLe: null, pourcentage: null, reussi: null, planRemis: null };
+/** Une tentative en cours, telle que `commencer` la laisse : ni fin, ni score, ni plan — pas même à `null`. */
+const EN_COURS = { statut: 'enCours' } as const;
 
 /** Un rappel tel que `planifierRappels` le laisse, puis surchargé. */
 async function poserRappel(
@@ -749,11 +770,9 @@ describe('Les résultats d’une édition', () => {
     });
     await poserPassation(editionId, 'anne', {
       nom: 'Anne',
-      termineLe: Timestamp.fromMillis(T0 + 60_000),
-      pourcentage: 70,
-      reussi: false,
-      planRemis: 'consolidation',
       empreinteEdition: empreinte,
+      // Un échec tel que `terminer` le calcule : 1 sur 2, le QCM incomplet.
+      ...terminee(empreinte, T0 + 60_000, false),
     });
     await poserPassation(editionId, 'bob', { nom: 'Bob', ...EN_COURS });
     await poserPassation(editionId, 'abel', { nom: 'Abel', ...EN_COURS });
@@ -777,7 +796,7 @@ describe('Les résultats d’une édition', () => {
       statut: 'terminee',
       commenceLeMs: T0,
       termineLeMs: T0 + 60_000,
-      pourcentage: 70,
+      pourcentage: 50,
       reussi: false,
       planRemis: 'consolidation',
       mail: { statut: 'envoye', envoyeLeMs: T0 + 90_000 },
@@ -855,13 +874,11 @@ describe('Les résultats d’une édition', () => {
     const fin = new Promise<void>((resoudre) => (signalerFin = resoudre));
     const terminerAnne = async () => {
       const lot = base.batch();
-      lot.update(passationAnne, {
-        statut: 'terminee',
-        termineLe: Timestamp.fromMillis(T0 + 60_000),
-        pourcentage: 100,
-        reussi: true,
-        planRemis: 'reussite',
-      });
+      // Les champs mêmes de `terminer`, calculés par sa fonction sur des réponses justes.
+      lot.update(
+        passationAnne,
+        finDeTentative(contenuComplet(), reponsesA(true), empreinte, Timestamp.fromMillis(T0 + 60_000)).champs,
+      );
       lot.set(base.collection('envois').doc(`${editionId}_anne_1`), {
         editionId,
         uid: 'anne',
@@ -1051,17 +1068,6 @@ const JOUR_MS = 24 * 60 * 60 * 1000;
 const quinzeJoursApres = (ms: number) => ajouterJoursParis(ms, 15);
 
 /** Une tentative terminée à `termineLeMs`, réussie ou échouée, avec l'empreinte de l'édition. */
-function terminee(empreinte: string, termineLeMs: number, reussi: boolean): Record<string, unknown> {
-  return {
-    empreinteEdition: empreinte,
-    commenceLe: Timestamp.fromMillis(termineLeMs - 60_000),
-    termineLe: Timestamp.fromMillis(termineLeMs),
-    pourcentage: reussi ? 100 : 50,
-    reussi,
-    planRemis: reussi ? 'reussite' : 'consolidation',
-  };
-}
-
 /**
  * Le jeu de §13.3, daté par rapport à maintenant : l'état d'un salarié se juge
  * à l'instant de la lecture, et l'échéance de chacun est posée en base, sans
@@ -2659,6 +2665,7 @@ describe('Les résultats : plans remis, motif d’un rappel caduc, salariés qui
 
   it('une tentative terminée dont le plan remis ne suit pas l’issue est une panne, pas une ligne', async () => {
     const { editionId, empreinte } = await editionOuverte();
+    // Corrompue exprès : une réussite qui porterait le plan de consolidation. Seule surcharge du score à la main.
     await poserPassation(editionId, 'anne', { empreinteEdition: empreinte, planRemis: 'consolidation' });
     expect(await rejet(resultatsEdition(editionId))).toMatchObject({
       message: expect.stringMatching(/plan remis consolidation/),

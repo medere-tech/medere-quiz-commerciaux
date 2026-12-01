@@ -1,6 +1,7 @@
 import { EnTeteFocus } from '@/composants/questionnaires/EnTeteFocus';
 import { EtatEdition } from '@/composants/questionnaires/EtatEdition';
 import { IntroductionEdition } from '@/composants/questionnaires/IntroductionEdition';
+import { estTerminee, proprietesResultat, ResultatTentative } from '@/composants/questionnaires/ResultatTentative';
 import { lireSession } from '@/lib/auth/session-serveur';
 import {
   ecranEdition,
@@ -111,16 +112,15 @@ export default async function PageEdition({ params }: Parametres) {
             action === 'reprendre' ? (vue.tentative?.numero ?? 1) : (vue.tentative?.numero ?? 0) + 1
           }
         />
+      ) : estTerminee(vue) ? (
+        // Une réussite, ou un échec sur une édition close (A5, A9) : le résultat, à l'identique.
+        <ResultatTentative {...proprietesResultat(vue, maintenantMs)} />
       ) : (
         <EtatEdition
           edition={nomEdition}
           picto="question"
-          titre={vue.etat === 'reussi' ? 'Questionnaire réussi' : 'Questionnaire terminé'}
-          texte={
-            vue.etat === 'reussi'
-              ? 'Vous avez réussi ce questionnaire : il ne se refait pas.'
-              : 'Ce questionnaire est clos : il ne peut plus être refait.'
-          }
+          titre="Questionnaire terminé"
+          texte="Ce questionnaire est clos : il ne peut plus être refait."
           historique={historique}
         />
       )}

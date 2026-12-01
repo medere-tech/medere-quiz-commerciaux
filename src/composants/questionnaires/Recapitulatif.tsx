@@ -76,7 +76,9 @@ export function Recapitulatif({
   const premiereVide = sansReponse[0];
   const versQuestion = (numero: number) =>
     `/questionnaires/${encodeURIComponent(editionId)}/passation?question=${numero}` as Route;
-  const versResultat = `/questionnaires/${encodeURIComponent(editionId)}` as Route;
+  const versEdition = `/questionnaires/${encodeURIComponent(editionId)}` as Route;
+  // Le résultat (A5, A6), qu'une tentative ait réussi ou non.
+  const versResultat = `/questionnaires/${encodeURIComponent(editionId)}/resultat` as Route;
 
   async function terminer() {
     if (demandee.current) return;
@@ -164,7 +166,7 @@ export function Recapitulatif({
                 ton="neutre"
                 compact
                 action={
-                  <Bouton variante="secondaire" taille="sm" href={versResultat}>
+                  <Bouton variante="secondaire" taille="sm" href={versEdition}>
                     Retour au questionnaire
                   </Bouton>
                 }
@@ -177,15 +179,34 @@ export function Recapitulatif({
             <span className="recap-q-modifier">
               <Meta>Vous pouvez encore modifier chaque réponse.</Meta>
             </span>
+            {/*
+              Secondaire au bureau, discret au téléphone, comme la maquette. La
+              primitive pose sa variante en style en ligne, qu'une règle de média
+              ne change pas : deux liens, un par largeur, dont le CSS ne peint
+              qu'un. Le masqué (`display: none`) ne se télécharge pas, ne se
+              précharge pas et sort de l'arbre d'accessibilité. Un crochet sur
+              `matchMedia` aurait rendu la variante du bureau au premier
+              affichage, puis l'aurait changée à l'hydratation.
+            */}
             {premiereVide !== undefined && (
-              <Bouton
-                variante="secondaire"
-                taille="lg"
-                href={versQuestion(premiereVide)}
-                className="recap-q-aller"
-              >
-                Aller à la question {premiereVide}
-              </Bouton>
+              <>
+                <Bouton
+                  variante="secondaire"
+                  taille="lg"
+                  href={versQuestion(premiereVide)}
+                  className="recap-q-aller recap-q-aller-bureau"
+                >
+                  Aller à la question {premiereVide}
+                </Bouton>
+                <Bouton
+                  variante="fantome"
+                  taille="lg"
+                  href={versQuestion(premiereVide)}
+                  className="recap-q-aller recap-q-aller-telephone"
+                >
+                  Aller à la question {premiereVide}
+                </Bouton>
+              </>
             )}
             <Bouton
               taille="lg"

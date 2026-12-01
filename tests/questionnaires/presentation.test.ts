@@ -3,8 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { EtatMail } from '@/lib/questionnaires/envoi';
 import { bonnesRequises, corriger, estReussi } from '@/lib/questionnaires/modele';
 import {
+  correctionAffichee,
   ecranEdition,
   enjeuxDeTerminer,
+  enTeteScore,
+  invitationARefaire,
+  issueQuestion,
+  ligneMail,
+  optionsCorrigees,
+  phraseIssue,
+  questionsARetravailler,
   estSansReponse,
   heureParis,
   instantParis,
@@ -515,5 +523,132 @@ describe('A4 · le récapitulatif', () => {
         expect(estReussi(exige, total, seuil)).toBe(true);
       }
     }
+  });
+});
+
+describe('A5 à A9 · la fin d’une tentative', () => {
+  const QCM = {
+    id: 'q2',
+    type: 'choixMultiple' as const,
+    intitule: 'Signalement',
+    enonce: 'Auprès de qui signaler ?',
+    options: [
+      { id: 'r', libelle: 'Le référent' },
+      { id: 'h', libelle: 'Les ressources humaines' },
+      { id: 'p', libelle: 'Personne' },
+    ],
+    bonnesReponses: ['r', 'h'],
+    explication: 'Le référent et les ressources humaines.',
+  };
+
+  it('l’issue d’une question : juste, incomplète, inexacte, sans réponse', () => {
+    expect(issueQuestion({ ...QCM, optionsChoisies: ['r', 'h'], correcte: true })).toBe('juste');
+    expect(issueQuestion({ ...QCM, optionsChoisies: ['r'], correcte: false })).toBe('incomplete');
+    expect(issueQuestion({ ...QCM, optionsChoisies: ['r', 'p'], correcte: false })).toBe('inexacte');
+    expect(issueQuestion({ ...QCM, optionsChoisies: [], correcte: false })).toBe('sansReponse');
+  });
+
+  it('un QCM incomplet montre ce qui manquait', () => {
+    expect(optionsCorrigees({ ...QCM, optionsChoisies: ['r'] })).toEqual([
+      { id: 'r', libelle: 'Le référent', etat: 'juste', note: 'Votre réponse, juste' },
+      { id: 'h', libelle: 'Les ressources humaines', etat: 'manquee', note: 'Bonne réponse, non cochée' },
+      { id: 'p', libelle: 'Personne', etat: 'inerte', note: null },
+    ]);
+  });
+
+  it('une option de trop se dit « Votre réponse », sans ton de faute', () => {
+    expect(optionsCorrigees({ ...QCM, optionsChoisies: ['r', 'h', 'p'] }).map((o) => [o.id, o.etat, o.note])).toEqual([
+      ['r', 'juste', 'Votre réponse, juste'],
+      ['h', 'juste', 'Votre réponse, juste'],
+      ['p', 'inexacte', 'Votre réponse'],
+    ]);
+  });
+
+  it('une question laissée sans réponse montre sa bonne réponse', () => {
+    const vf = {
+      type: 'vf' as const,
+      options: [
+        { id: 'v', libelle: 'Vrai' },
+        { id: 'f', libelle: 'Faux' },
+      ],
+      bonnesReponses: ['f'],
+      optionsChoisies: [],
+    };
+    expect(optionsCorrigees(vf).map((o) => [o.id, o.etat, o.note])).toEqual([
+      ['v', 'inerte', null],
+      ['f', 'manquee', 'Bonne réponse'],
+    ]);
+  });
+
+  it('la correction se lit dans l’ordre, numérotée, repérée, avec l’explication quand elle existe', () => {
+    const lignes = correctionAffichee([
+      { ...QCM, id: 'q1', optionsChoisies: ['r', 'h'], correcte: true, explication: '  ' },
+      { ...QCM, optionsChoisies: ['r'], correcte: false },
+    ]);
+    expect(lignes.map((l) => [l.numero, l.repere, l.libelleType, l.issue, l.explication])).toEqual([
+      [1, 'Signalement', 'Plusieurs réponses possibles', 'juste', null],
+      [2, 'Signalement', 'Plusieurs réponses possibles', 'incomplete', 'Le référent et les ressources humaines.'],
+    ]);
+  });
+
+  it('les questions à retravailler gardent leur numéro dans l’édition', () => {
+    expect(
+      questionsARetravailler(
+        [
+          { id: 'q3', enonce: 'Trois' },
+          { id: 'q7', intitule: 'Sept', enonce: 'Que conclure ?' },
+        ],
+        Array.from({ length: 9 }, (_, rang) => ({ id: `q${rang + 1}` })),
+      ),
+    ).toEqual([
+      { id: 'q3', enonce: 'Trois', numero: 3 },
+      { id: 'q7', intitule: 'Sept', enonce: 'Que conclure ?', numero: 7 },
+    ]);
+    expect(() => questionsARetravailler([{ id: 'q99', enonce: 'x' }], [{ id: 'q1' }])).toThrow(/q99/);
+  });
+
+  it('l’en-tête du score et la phrase de l’issue', () => {
+    const maintenant = Date.UTC(2026, 11, 3, 12, 0);
+    expect(enTeteScore(2, Date.UTC(2026, 11, 3, 9, 42), maintenant)).toEqual({
+      tentative: 'Tentative 2',
+      fin: 'terminée le 3 décembre à 10 h 42',
+    });
+    expect(phraseIssue(true, false)).toBe(
+      'Vous avez atteint le seuil de réussite. Ce questionnaire est terminé pour vous.',
+    );
+    expect(phraseIssue(false, true)).toBe(
+      'Le seuil n’est pas atteint cette fois. Un plan de consolidation vous est remis ci-dessous, et vous pouvez refaire le quiz.',
+    );
+    expect(phraseIssue(false, false)).toBe('Ce questionnaire est clos : il ne peut plus être refait.');
+  });
+
+  it('l’invitation à refaire : avant l’échéance, puis échéance passée, sans alerte', () => {
+    const maintenant = Date.UTC(2026, 11, 3, 12, 0);
+    expect(invitationARefaire(Date.UTC(2026, 11, 18, 9, 0), maintenant, 2, 12)).toEqual({
+      titre: 'Refaites le quiz avant le 18 décembre.',
+      detail: 'La tentative 2 reprend les 12 questions.',
+    });
+    expect(invitationARefaire(Date.UTC(2026, 11, 1, 9, 0), maintenant, 3, 12)).toEqual({
+      titre: 'L’échéance du 1er décembre est dépassée.',
+      detail: 'Vous pouvez toujours refaire le quiz : la tentative 3 reprend les 12 questions.',
+    });
+  });
+
+  it('la ligne du mail graisse l’adresse, et se tait quand l’écran n’a rien à dire', () => {
+    const base = { destinataire: 'anne@medere.fr', envoyeLeMs: null, definitif: false };
+    expect(ligneMail({ ...base, statut: 'envoye' })).toEqual({
+      icone: 'mail',
+      avant: 'Un récapitulatif vous a été envoyé à ',
+      destinataire: 'anne@medere.fr',
+      apres: '.',
+    });
+    expect(ligneMail({ ...base, statut: 'aEnvoyer' })).toMatchObject({
+      icone: 'refresh',
+      avant: 'Le récapitulatif part dans quelques instants.',
+      destinataire: null,
+    });
+    expect(ligneMail({ ...base, statut: 'echec' })?.icone).toBe('clock');
+    expect(ligneMail({ ...base, statut: 'caduc' })).toBeNull();
+    expect(ligneMail(null)).toBeNull();
   });
 });

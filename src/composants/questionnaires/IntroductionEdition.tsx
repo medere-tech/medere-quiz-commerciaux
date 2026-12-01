@@ -1,14 +1,15 @@
 'use client';
 
-import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-
 import { Avis } from '@/composants/ds/Avis';
 import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton } from '@/composants/ds/primitives';
 import { HistoriqueTentatives } from '@/composants/questionnaires/HistoriqueTentatives';
+import {
+  cheminPassation,
+  MESSAGE_LANCEMENT_RESEAU,
+  useLancerTentative,
+} from '@/composants/questionnaires/lancer-tentative';
 import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import type { LigneHistorique, RegleIntroduction } from '@/lib/questionnaires/presentation';
 
@@ -20,8 +21,8 @@ import type { LigneHistorique, RegleIntroduction } from '@/lib/questionnaires/pr
  * fixée à la fenêtre, jamais collante dans son conteneur (CLAUDE.md).
  *
  * **Commencer et Refaire passent par le serveur** (`/commencer`), qui crée la
- * tentative ; le bouton se désactive pendant la demande, et un double clic n'en
- * crée qu'une — la transaction du serveur le garantit, le bouton l'épargne.
+ * tentative, par `useLancerTentative` : le bouton se désactive pendant la
+ * demande, et un double clic n'en crée qu'une.
  * **Reprendre est un lien** : la tentative existe, il n'y a rien à créer, et un
  * lien se précharge.
  *
@@ -30,12 +31,8 @@ import type { LigneHistorique, RegleIntroduction } from '@/lib/questionnaires/pr
  * elle, laisse réessayer.
  */
 
-/** La passation (A3), livrée à la tâche 5. */
-export function cheminPassation(editionId: string): Route {
-  return `/questionnaires/${editionId}/passation` as Route;
-}
-
-const MESSAGE_RESEAU = 'La tentative n’a pas pu être lancée. Vérifiez votre connexion, puis réessayez.';
+/** Réexporté : les écrans et les tests le prennent ici depuis la tâche 4. */
+export { cheminPassation };
 
 export function IntroductionEdition({
   editionId,
@@ -62,54 +59,8 @@ export function IntroductionEdition({
   /** Le numéro de la tentative que l'action va commencer ou reprendre. */
   tentativeLancee: number;
 }) {
-  const routeur = useRouter();
-  const [enCours, setEnCours] = useState(false);
-  const [refus, setRefus] = useState<string | null>(null);
-  const [panneReseau, setPanneReseau] = useState(false);
-  const abandon = useRef<AbortController | null>(null);
-  /*
-   * La garde tenue hors du rendu. `disabled` ne suffit pas : deux clics dans la
-   * même tâche du navigateur passent tous deux avant que le bouton soit redessiné.
-   * Mesuré en recette : le second `/commencer`, retardé par le conflit de
-   * transaction, arrivait après la fin de la première tentative et en ouvrait
-   * une seconde.
-   */
-  const demandee = useRef(false);
+  const { lancer, enCours, refus, panneReseau } = useLancerTentative(editionId);
   const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
-
-  // Une demande en vol ne doit pas écrire dans un écran parti (CLAUDE.md).
-  useEffect(() => () => abandon.current?.abort(), []);
-
-  async function lancer() {
-    if (demandee.current) return;
-    demandee.current = true;
-    setEnCours(true);
-    setRefus(null);
-    setPanneReseau(false);
-    const controleur = new AbortController();
-    abandon.current = controleur;
-    try {
-      const reponse = await fetch(`/api/questionnaires/${encodeURIComponent(editionId)}/commencer`, {
-        method: 'POST',
-        signal: controleur.signal,
-      });
-      if (reponse.ok) {
-        // Le bouton reste désactivé : la navigation est partie.
-        routeur.push(cheminPassation(editionId));
-        return;
-      }
-      const corps = (await reponse.json().catch(() => ({}))) as { erreur?: unknown };
-      // Un refus fige le bouton : la garde reste levée.
-      setRefus(typeof corps.erreur === 'string' ? corps.erreur : MESSAGE_RESEAU);
-      setEnCours(false);
-    } catch (probleme) {
-      if (controleur.signal.aborted) return;
-      console.error('Lancement de la tentative impossible', probleme);
-      setPanneReseau(true);
-      setEnCours(false);
-      demandee.current = false;
-    }
-  }
 
   const libelle = action === 'commencer' ? 'Commencer' : action === 'reprendre' ? 'Reprendre' : 'Refaire le quiz';
   const icone = action === 'refaire' ? 'refresh' : 'play';
@@ -163,7 +114,7 @@ export function IntroductionEdition({
           {(refus || panneReseau) && (
             <div className="focus-q-pied-avis">
               <Avis ton="neutre" compact>
-                {refus ?? MESSAGE_RESEAU}
+                {refus ?? MESSAGE_LANCEMENT_RESEAU}
               </Avis>
             </div>
           )}

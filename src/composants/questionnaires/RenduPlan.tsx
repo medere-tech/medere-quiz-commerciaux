@@ -34,7 +34,17 @@ export function RenduPlan({
     }
     return bloc.texte.trim().length > 0 ? [bloc] : [];
   });
-  const corps = compact ? 'var(--body-sm-size)' : 'var(--body-md-size)';
+  /*
+   * Hors `compact`, chaque valeur passe par une propriété personnalisée dont la
+   * valeur par défaut est celle d'avant : rien ne change tant qu'un ancêtre ne
+   * la pose pas. Un écran rendu côté serveur, qui ignore la largeur, la pose
+   * dans une règle de média — c'est ce que fait la fin d'une tentative (A5, A6)
+   * au téléphone, où la maquette veut le corps compact.
+   */
+  const corps = compact ? 'var(--body-sm-size)' : 'var(--plan-q-corps, var(--body-md-size))';
+  const avantIntertitre = compact ? '28px' : 'var(--plan-q-avant-intertitre, 34px)';
+  const apresIntertitre = compact ? '8px' : 'var(--plan-q-apres-intertitre, 10px)';
+  const tailleIntertitre = compact ? '20px' : 'var(--plan-q-intertitre, 23px)';
   const Intertitre = niveauIntertitre === 4 ? 'h4' : 'h3';
 
   return (
@@ -43,26 +53,22 @@ export function RenduPlan({
         const precedent = visibles[index - 1];
         const haut =
           index === 0
-            ? 0
+            ? '0px'
             : bloc.type === 'intertitre'
-              ? compact
-                ? 28
-                : 34
+              ? avantIntertitre
               : precedent?.type === 'intertitre'
-                ? compact
-                  ? 8
-                  : 10
-                : 12;
+                ? apresIntertitre
+                : '12px';
 
         if (bloc.type === 'intertitre') {
           return (
             <Intertitre
               key={index}
               style={{
-                margin: `${haut}px 0 0`,
+                margin: `${haut} 0 0`,
                 fontFamily: 'var(--font-display)',
                 fontWeight: 400,
-                fontSize: compact ? 20 : 23,
+                fontSize: tailleIntertitre,
                 lineHeight: 1.2,
                 color: 'var(--text-heading)',
                 textWrap: 'pretty',
@@ -77,7 +83,7 @@ export function RenduPlan({
             <p
               key={index}
               style={{
-                margin: `${haut}px 0 0`,
+                margin: `${haut} 0 0`,
                 fontSize: corps,
                 lineHeight: 1.7,
                 color: 'var(--neutral-80)',
@@ -92,7 +98,7 @@ export function RenduPlan({
           <ul
             key={index}
             style={{
-              margin: `${haut}px 0 0`,
+              margin: `${haut} 0 0`,
               padding: '0 0 0 1.2em',
               display: 'flex',
               flexDirection: 'column',

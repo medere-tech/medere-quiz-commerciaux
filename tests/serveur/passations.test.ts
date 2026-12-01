@@ -332,8 +332,10 @@ function sansCorrection(json: string): void {
   for (const interdite of ['bonnesReponses', 'explication', 'optionsChoisies', 'correcte', 'correction', 'reponses']) {
     expect(cles, `la clé « ${interdite} » est sortie`).not.toContain(interdite);
   }
-  expect(json).not.toContain('Des mains souillées se lavent');
-  expect(json).not.toContain('Avant et après chaque contact');
+  // Le texte de **chaque** explication, sous quelque nom qu'il sorte — pas seulement deux d'entre elles.
+  for (const question of contenuComplet().questions) {
+    expect(json, `l'explication de ${question.id} est sortie`).not.toContain(question.explication);
+  }
 }
 
 async function rejet(promesse: Promise<unknown>): Promise<unknown> {

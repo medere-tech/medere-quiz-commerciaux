@@ -21,14 +21,13 @@ import {
 } from '@/lib/questionnaires/envoi';
 import { dateDuMail, identiteDuSalarie, pourcentageDuMail, rendreMail } from '@/lib/questionnaires/mail';
 import {
-  corriger,
   type ContenuEdition,
   type CorrectionQuestion,
   type QuestionQuestionnaire,
   type ResultatCorrection,
   type VariableMail,
 } from '@/lib/questionnaires/modele';
-import { blocsDuPlan, natureDuPlan, planRemisVerifie, type BlocPlan, type NaturePlan } from '@/lib/questionnaires/plan';
+import { planRemisVerifie } from '@/lib/questionnaires/plan';
 import {
   derniereTentative,
   echeanceRattrapage,
@@ -37,6 +36,11 @@ import {
   type ReglagesRattrapage,
   type TentativeResumee,
 } from '@/lib/questionnaires/rattrapage';
+import {
+  intituleEtContexte,
+  resultatAffiche,
+  type ResultatPassation,
+} from '@/lib/questionnaires/resultat';
 import {
   ErreurDejaTerminee,
   ErreurEnvoiResiduel,
@@ -60,6 +64,7 @@ import {
   statutDe,
   type StatutEdition,
 } from '@/lib/serveur/lecture-edition';
+import { documentTentativeNeuve, finDeTentative } from '@/lib/serveur/tentative-ecrite';
 
 /**
  * La passation d'un questionnaire, côté serveur, pour **tout salarié du
@@ -114,74 +119,17 @@ export type QuestionPosee = Pick<
   'id' | 'type' | 'intitule' | 'contexte' | 'enonce' | 'options'
 >;
 
-/** Une ligne de la correction d'une réussite : la question entière, et ce qui a été choisi. */
-export type LigneResultat = QuestionQuestionnaire & { optionsChoisies: string[]; correcte: boolean };
-
-/**
- * Une question ratée, telle qu'un échec la montre : ce que le salarié a lu, et
- * rien de ce qu'il a répondu. Son intitulé et sa mise en situation y sont,
- * parce que l'énoncé seul ne dit plus rien quand il se réduit à « Que
- * conclure ? » ; ni ses options, ni sa bonne réponse, ni son explication.
- */
-export type QuestionRatee = Pick<QuestionQuestionnaire, 'id' | 'intitule' | 'contexte' | 'enonce'>;
-
-/**
- * Le plan remis à la fin d'une tentative (§13.11), déjà découpé en blocs
- * (`blocsDuPlan`) : l'écran les dessine sans rien interpréter, et échappe
- * leur texte.
- */
-export type PlanRemis<Nature extends NaturePlan = NaturePlan> = {
-  nature: Nature;
-  blocs: BlocPlan[];
-};
-
-type ResultatCommun = {
-  /** Le numéro de la tentative, à partir de 1. */
-  numero: number;
-  bonnes: number;
-  total: number;
-  /**
-   * **Tronqué** à l'entier inférieur, jamais arrondi (§13.11) : 26 sur 29 font
-   * 89 %. Ainsi `pourcentage >= seuil` équivaut à `reussi` ; un arrondi
-   * afficherait 90 % sur un échec au seuil 90.
-   */
-  pourcentage: number;
-  seuil: number;
-  termineLeMs: number;
-};
-
-/**
- * Le résultat d'une tentative échouée. **Aucune** bonne réponse, explication,
- * option choisie ni indication de ce qui était juste : la liste des questions
- * ratées, par leur énoncé, et le plan de consolidation.
- */
-export type ResultatEchec = ResultatCommun & {
-  reussi: false;
-  questionsRatees: QuestionRatee[];
-  /**
-   * L'échéance du rattrapage, par `echeanceRattrapage` : la même règle, sur
-   * les mêmes tentatives, que `VuePassation.echeanceMs`. **Rendue par
-   * `terminer` elle-même**, au même instant que le résultat : l'écran de fin
-   * ne relit rien pour la dire. `null` sur une édition close, où il n'y a plus
-   * rien à rattraper.
-   */
-  echeanceMs: number | null;
-  plan: PlanRemis<'consolidation'>;
-};
-
-/** Le résultat d'une tentative réussie : la correction complète, puis le plan de réussite. */
-export type ResultatReussite = ResultatCommun & {
-  reussi: true;
-  correction: LigneResultat[];
-  plan: PlanRemis<'reussite'>;
-};
-
-export type ResultatPassation = ResultatEchec | ResultatReussite;
-
+export type {
+  LigneResultat,
+  PlanRemis,
+  QuestionRatee,
+  ResultatEchec,
+  ResultatPassation,
+  ResultatReussite,
+} from '@/lib/questionnaires/resultat';
 export type { EtatMail, StatutEnvoi } from '@/lib/questionnaires/envoi';
 export type { EtatSalarie } from '@/lib/questionnaires/rattrapage';
 
-/** Une tentative terminée, dans l'historique : son score, sans aucun détail. */
 /**
  * Une tentative terminée, dans l'historique : son score, sans aucun détail. **Le nombre de bonnes
  * réponses y est, pas seulement le pourcentage** : la règle se lit « 14 ou 15 bonnes réponses »,
@@ -369,20 +317,9 @@ function posee(question: QuestionQuestionnaire): QuestionPosee {
   return {
     id: question.id,
     type: question.type,
-    ...lu(question),
+    ...intituleEtContexte(question),
     enonce: question.enonce,
     options: question.options.map((option) => ({ id: option.id, libelle: option.libelle })),
-  };
-}
-
-/**
- * L'intitulé et la mise en situation d'une question, quand elle en a : ce que
- * le salarié lit au-dessus de l'énoncé. Absents, la clé ne sort pas.
- */
-function lu(question: QuestionQuestionnaire): Pick<QuestionQuestionnaire, 'intitule' | 'contexte'> {
-  return {
-    ...(question.intitule === undefined ? {} : { intitule: question.intitule }),
-    ...(question.contexte === undefined ? {} : { contexte: question.contexte }),
   };
 }
 
@@ -395,61 +332,6 @@ function editionDiffusee(document: DocumentSnapshot<DocumentData>): Exclude<Stat
   const statut = statutDe(document.get('statut'));
   if (statut === 'brouillon') throw new ErreurEtat(MESSAGE_PAS_ENCORE_OUVERT);
   return statut;
-}
-
-function questionDe(parId: Map<string, QuestionQuestionnaire>, questionId: string): QuestionQuestionnaire {
-  const question = parId.get(questionId);
-  if (!question) throw new Error(`Correction d'une question absente de l'édition : ${questionId}.`);
-  return question;
-}
-
-/**
- * Le résultat tel que l'écran le reçoit, à partir de la correction figée. **Le
- * seul endroit qui choisit ce qui sort** : un échec n'emporte des questions
- * ratées que ce que le salarié a lu — identifiant, intitulé, mise en situation,
- * énoncé —, construit champ par champ, et son échéance ; une réussite, la
- * question entière avec ce qui a été choisi.
- */
-function resultatAffiche(
-  contenu: ContenuEdition,
-  numero: number,
-  corrige: ResultatCorrection,
-  termineLeMs: number,
-  echeanceMs: number | null,
-): ResultatPassation {
-  const parId = new Map(contenu.questions.map((question) => [question.id, question]));
-  const commun = {
-    numero,
-    bonnes: corrige.bonnes,
-    total: corrige.total,
-    pourcentage: corrige.pourcentage,
-    seuil: contenu.seuil,
-    termineLeMs,
-  };
-  if (!corrige.reussi) {
-    return {
-      ...commun,
-      reussi: false,
-      questionsRatees: corrige.correction
-        .filter((ligne) => !ligne.correcte)
-        .map((ligne) => {
-          const question = questionDe(parId, ligne.questionId);
-          return { id: question.id, ...lu(question), enonce: question.enonce };
-        }),
-      plan: { nature: 'consolidation', blocs: blocsDuPlan(contenu.plansAction.consolidation) },
-      echeanceMs,
-    };
-  }
-  return {
-    ...commun,
-    reussi: true,
-    correction: corrige.correction.map((ligne) => ({
-      ...questionDe(parId, ligne.questionId),
-      optionsChoisies: [...ligne.optionsChoisies],
-      correcte: ligne.correcte,
-    })),
-    plan: { nature: 'reussite', blocs: blocsDuPlan(contenu.plansAction.reussite) },
-  };
 }
 
 /**
@@ -732,16 +614,10 @@ export async function commencer(editionId: string): Promise<void> {
     if (statut !== 'ouverte') throw new ErreurEtat(MESSAGE_CLOS_COMMENCER);
 
     const numero = (derniere?.numero ?? 0) + 1;
-    // Copiés de la session : la trace survit à la suppression du compte.
-    transaction.create(reference.collection('passations').doc(identifiantTentative(session.uid, numero)), {
-      uid: session.uid,
-      numero,
-      email: session.email,
-      nom: identiteDuSalarie(session.nom, session.email).nom,
-      statut: 'enCours',
-      reponses: {},
-      commenceLe: FieldValue.serverTimestamp(),
-    });
+    transaction.create(
+      reference.collection('passations').doc(identifiantTentative(session.uid, numero)),
+      documentTentativeNeuve(session, numero),
+    );
   });
 }
 
@@ -862,8 +738,8 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
     const empreinte: unknown = edition.get('empreinte');
     if (typeof empreinte !== 'string') throw new Error(`Édition ${edition.id} ouverte sans empreinte.`);
 
-    const corrige = corriger(contenu.questions, reponsesDe(derniere.document), contenu.seuil);
     const fin = Timestamp.now();
+    const { corrige, champs } = finDeTentative(contenu, reponsesDe(derniere.document), empreinte, fin);
     // L'échéance par la règle même de la lecture, sur les tentatives telles
     // qu'elles seront au sortir de cette transaction : celle-ci terminée, à
     // l'instant `fin`. Une réussite n'en a pas : ses réglages ne sont pas relus.
@@ -891,19 +767,7 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
     };
     const mail = rendreMail(contenu.mail, variables);
 
-    transaction.update(derniere.document.ref, {
-      statut: 'terminee',
-      correction: corrige.correction,
-      bonnes: corrige.bonnes,
-      total: corrige.total,
-      pourcentage: corrige.pourcentage,
-      reussi: corrige.reussi,
-      // Remis à l'écran, dans le résultat renvoyé : le mail n'en porte aucune trace (§13.11).
-      planRemis: natureDuPlan(corrige.reussi),
-      empreinteEdition: empreinte,
-      termineLe: fin,
-      majLe: FieldValue.serverTimestamp(),
-    });
+    transaction.update(derniere.document.ref, { ...champs, majLe: FieldValue.serverTimestamp() });
     transaction.create(refEnvoi, {
       questionnaireId: questionnaireDu(edition),
       editionId: id,

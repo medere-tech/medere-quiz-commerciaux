@@ -5217,6 +5217,10 @@ button.focus-q-quitter {
   min-width: 0;
 }
 
+.recap-q-aller-telephone {
+  display: none !important;
+}
+
 .recap-q-confirmation {
   margin-top: 20px;
   display: flex;
@@ -5297,5 +5301,539 @@ button.focus-q-quitter {
   .recap-q-commandes .recap-q-aller {
     order: 2;
     width: 100%;
+  }
+
+  /* Au téléphone, la maquette dessine « Aller à la question » en bouton discret. */
+  .recap-q-aller-bureau {
+    display: none !important;
+  }
+
+  .recap-q-aller-telephone {
+    display: inline-flex !important;
+  }
+}
+
+/* ------------------------------------------------- la fin d'une tentative (A5 à A9)
+ *
+ * Le score dans une grande carte, puis les sections espacées de 52 px (36 au
+ * téléphone). Aucun rouge, aucun vert : une réussite se dit sans célébration,
+ * un échec sans ton de faute — l'échéance et l'action sur un fond doux.
+ */
+
+.resultat-q-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-section {
+  margin-top: 52px;
+}
+
+.resultat-q-h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.resultat-q-titre-section {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Le score. */
+
+.resultat-q-score {
+  padding: 34px 40px 30px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.resultat-q-score-entete {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-score-chiffres {
+  margin: 16px 0 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.resultat-q-score-pourcentage {
+  font-family: var(--font-display);
+  font-size: 72px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.resultat-q-score-bonnes {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultat-q-score-seuil {
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.resultat-q-score-barre {
+  margin-top: 22px;
+}
+
+.resultat-q-score-phrase {
+  margin: 16px 0 0;
+  max-width: 620px;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+/* L'échéance et l'action : une proposition, jamais une alerte. */
+
+.resultat-q-apres-score {
+  margin-top: 16px;
+}
+
+.resultat-q-refaire {
+  padding: 22px 26px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-chip);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resultat-q-refaire-rangee {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.resultat-q-refaire-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.resultat-q-refaire-titre {
+  display: block;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultat-q-refaire-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-refaire-bouton {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Le rappel du bouton après le plan : la maquette ne le dessine qu'au téléphone. */
+.resultat-q-rappel {
+  display: none;
+}
+
+.resultat-q-refaire-rappel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* La correction (A5). */
+
+.resultat-q-correction,
+.resultat-q-retravailler {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.correction-q-carte {
+  padding: 26px 28px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.correction-q-entete {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.correction-q-numero {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.correction-q-etiquette {
+  margin-left: auto;
+}
+
+.correction-q-intitule {
+  margin: 14px 0 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.correction-q-contexte {
+  margin: 8px 0 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.correction-q-enonce {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.correction-q-options {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.correction-q-explication {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+}
+
+.correction-q-explication-titre {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.correction-q-explication-texte {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+/* Une question juste, repliée : une ligne qui se déplie d'un clic. */
+
+.correction-q-resume {
+  box-sizing: border-box;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.correction-q-resume::-webkit-details-marker {
+  display: none;
+}
+
+.correction-q-resume:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.correction-q-resume-texte {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+}
+
+.correction-q-chevron {
+  flex: none;
+  display: flex;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.correction-q-repliee[open] .correction-q-chevron {
+  transform: rotate(180deg);
+}
+
+.correction-q-repliee[open] > .correction-q-carte {
+  margin-top: 8px;
+}
+
+/* Les questions à retravailler (A6) : ce que le salarié avait lu, rien d'autre. */
+
+.resultat-q-retravailler {
+  margin-top: 18px;
+  gap: 8px;
+}
+
+.retravailler-q-ligne {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.retravailler-q-numero {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neutral-80);
+}
+
+.retravailler-q-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.retravailler-q-intitule {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.retravailler-q-contexte {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.retravailler-q-intitule + .retravailler-q-enonce,
+.retravailler-q-contexte + .retravailler-q-enonce {
+  margin-top: 6px;
+}
+
+.retravailler-q-enonce {
+  display: block;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--text-body);
+  text-wrap: pretty;
+}
+
+/* Le plan remis. */
+
+.resultat-q-plan {
+  padding: 36px 40px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.resultat-q-plan-titre {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1.14;
+  color: var(--text-heading);
+}
+
+.resultat-q-plan-corps {
+  margin-top: 22px;
+}
+
+/* Le mail (A7) : une ligne discrète. */
+
+.resultat-q-mail {
+  margin-top: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  font-size: var(--body-sm-size);
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.resultat-q-mail > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.resultat-q-mail-adresse {
+  color: var(--text-heading);
+  word-break: break-all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .correction-q-chevron {
+    transition: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .resultat-q {
+    padding: 20px 16px 32px;
+  }
+
+  .resultat-q-section {
+    margin-top: 36px;
+  }
+
+  .resultat-q-h2 {
+    font-size: 23px;
+  }
+
+  .resultat-q-score {
+    padding: 22px 20px 20px;
+  }
+
+  .resultat-q-score-chiffres {
+    margin-top: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .resultat-q-score-pourcentage {
+    font-size: 54px;
+  }
+
+  .resultat-q-score-bonnes {
+    font-size: var(--body-md-size);
+  }
+
+  .resultat-q-score-barre {
+    margin-top: 16px;
+  }
+
+  .resultat-q-score-phrase {
+    margin-top: 12px;
+    font-size: var(--body-sm-size);
+  }
+
+  .resultat-q-apres-score {
+    margin-top: 12px;
+  }
+
+  .resultat-q-refaire {
+    padding: 18px;
+  }
+
+  .resultat-q-refaire-rangee {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .resultat-q-refaire-bouton {
+    width: 100%;
+  }
+
+  .resultat-q-rappel {
+    display: block;
+    margin-top: 16px;
+  }
+
+  .resultat-q-correction {
+    margin-top: 14px;
+    gap: 10px;
+  }
+
+  .correction-q-carte {
+    padding: 18px 16px;
+  }
+
+  .correction-q-enonce {
+    font-size: 19px;
+  }
+
+  .correction-q-explication {
+    padding: 14px;
+  }
+
+  .correction-q-resume {
+    padding: 10px 14px;
+  }
+
+  .resultat-q-retravailler {
+    margin-top: 14px;
+  }
+
+  .retravailler-q-ligne {
+    padding: 14px 16px;
+  }
+
+  .retravailler-q-enonce {
+    font-size: var(--body-sm-size);
+  }
+
+  /* La maquette veut le plan compact au téléphone : `RenduPlan` lit ces propriétés. */
+  .resultat-q-plan {
+    padding: 24px 20px;
+    --plan-q-corps: var(--body-sm-size);
+    --plan-q-intertitre: 20px;
+    --plan-q-avant-intertitre: 28px;
+    --plan-q-apres-intertitre: 8px;
+  }
+
+  .resultat-q-plan-titre {
+    font-size: 25px;
+  }
+
+  .resultat-q-plan-corps {
+    margin-top: 18px;
+  }
+
+  .resultat-q-mail {
+    margin-top: 16px;
+    padding: 12px 14px;
   }
 }

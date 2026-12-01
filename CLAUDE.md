@@ -182,6 +182,22 @@ Corollaire : **un collant se vérifie en défilant, pas en lisant la règle qui 
 déclare.** Mesurer sa position avant et après un défilement complet, à chaque
 largeur de la maquette.
 
+**Le quatrième cas est d'une autre nature : la barre tient, c'est ce qu'elle
+couvre qui disparaît.** Le pied fixe des questionnaires (`.focus-q-pied`)
+restait bien au bas de la fenêtre, mais la page lui réservait 150 px fixes. Un
+avis — « Réessayer », un refus du serveur — le faisait monter à 214, puis
+291 px à 375 : en fin de défilement, les dernières options d'une question et la
+dernière ligne du récapitulatif passaient **sous** le pied, hors d'atteinte, au
+moment même où l'écran demandait d'agir. La mesure de la tâche 5 avait conclu
+« rien de caché » : elle portait sur une question trop courte pour le voir.
+Trouvé le 1er décembre 2026, à la recette du récapitulatif ; la réserve suit
+désormais la hauteur mesurée du pied (`reserve-pied.ts`).
+
+La leçon : **une réserve se calcule sur la hauteur réelle, pas sur la hauteur du
+cas qu'on a mesuré.** Et la mesure qui le vérifie se fait dans l'état où le pied
+est le plus haut — avis ouvert, au téléphone, contenu le plus long —, pas dans
+l'état de repos.
+
 **Un nœud qui existe ne dit rien de ce qu'on voit — et c'est la troisième fois
 que ce piège se referme.** Après les deux collants ci-dessus, la confirmation
 de suppression : trois libellés écrits dans une colonne large de deux icônes,

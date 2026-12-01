@@ -108,9 +108,16 @@ describe('A4 · le récapitulatif', () => {
     expect(document.body.textContent).toContain(
       'Vous avez répondu à 2 questions sur 4. 2 questions sans réponse : elles compteront comme fausses.',
     );
-    expect(screen.getByRole('link', { name: 'Aller à la question 2' }).getAttribute('href')).toBe(
+    // Deux liens, un par largeur : happy-dom n'applique pas les règles de média, le CSS n'en peint qu'un.
+    const aller = screen.getAllByRole('link', { name: 'Aller à la question 2' });
+    expect(aller.map((lien) => lien.getAttribute('href'))).toEqual([
       '/questionnaires/e1/passation?question=2',
-    );
+      '/questionnaires/e1/passation?question=2',
+    ]);
+    expect(aller.map((lien) => lien.className)).toEqual([
+      'recap-q-aller recap-q-aller-bureau',
+      'recap-q-aller recap-q-aller-telephone',
+    ]);
   });
 
   it('sans question vide, pas d’« Aller à la question »', () => {
@@ -149,7 +156,7 @@ describe('A4 · la confirmation', () => {
   it('Terminer termine, puis mène au résultat', async () => {
     rendre();
     fireEvent.click(within(ouvrirConfirmation()).getByRole('button', { name: 'Terminer' }));
-    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1'));
+    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1/resultat'));
     expect(appels).toEqual(['/api/questionnaires/e1/terminer']);
   });
 
@@ -172,7 +179,7 @@ describe('A4 · la confirmation', () => {
       );
     rendre();
     fireEvent.click(within(ouvrirConfirmation()).getByRole('button', { name: 'Terminer' }));
-    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1'));
+    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1/resultat'));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -205,7 +212,7 @@ describe('A4 · la confirmation', () => {
     expect(bouton.disabled).toBe(false);
     reponse = async () => new Response(JSON.stringify(RESULTAT), { status: 200 });
     fireEvent.click(bouton);
-    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1'));
+    await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1/resultat'));
     expect(appels).toHaveLength(2);
   });
 });

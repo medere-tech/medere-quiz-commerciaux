@@ -2,6 +2,7 @@ import type { EtatMail } from '@/lib/questionnaires/envoi';
 import { dateDuMail, dateSansAnneeDuMail } from '@/lib/questionnaires/mail';
 import type { QuestionQuestionnaire } from '@/lib/questionnaires/modele';
 import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
+import type { LigneResultat, QuestionRatee } from '@/lib/questionnaires/resultat';
 
 /**
  * Ce que les écrans du salarié disent de ce que le serveur leur rend : les
@@ -574,4 +575,201 @@ export function enjeuxDeTerminer({
       'Une question à plusieurs réponses n’est comptée juste que si toutes les bonnes réponses sont cochées, et elles seules : une réponse incomplète est fausse.',
     );
   return enjeux;
+}
+
+/* ------------------------------------------------- la fin d'une tentative (A5 à A9) */
+
+/** Le type d'une question, dit comme la consigne de la passation le dit. */
+export const LIBELLE_TYPE_QUESTION: Readonly<Record<QuestionQuestionnaire['type'], string>> = {
+  vf: 'Vrai ou faux',
+  choixUnique: 'Une seule réponse',
+  choixMultiple: 'Plusieurs réponses possibles',
+};
+
+/** Ce qu'il est advenu d'une question, à la correction d'une réussite. */
+export type IssueQuestion = 'juste' | 'incomplete' | 'inexacte' | 'sansReponse';
+
+/**
+ * L'issue d'une question corrigée. **Une réponse n'est juste que si l'ensemble
+ * choisi est exactement l'ensemble attendu** : la décision est celle du serveur
+ * (`correcte`), l'écran ne la refait pas. Pour une question fausse, il dit
+ * seulement pourquoi : rien de coché, une option de trop, ou une option qui
+ * manquait — un QCM incomplet.
+ */
+export function issueQuestion(
+  ligne: Pick<LigneResultat, 'correcte' | 'optionsChoisies' | 'bonnesReponses'>,
+): IssueQuestion {
+  if (ligne.correcte) return 'juste';
+  if (estSansReponse(ligne)) return 'sansReponse';
+  const attendues = new Set(ligne.bonnesReponses);
+  return ligne.optionsChoisies.some((id) => !attendues.has(id)) ? 'inexacte' : 'incomplete';
+}
+
+/**
+ * L'étiquette de chaque issue, et son ton — côté salarié : la bonne réponse en
+ * accent, comme « Réussi » ; le reste en neutre. Ni rouge, ni vert.
+ */
+export const ETIQUETTE_ISSUE: Readonly<Record<IssueQuestion, { texte: string; ton: 'accent' | 'neutre' }>> = {
+  juste: { texte: 'Bonne réponse', ton: 'accent' },
+  incomplete: { texte: 'Réponse incomplète', ton: 'neutre' },
+  inexacte: { texte: 'Réponse inexacte', ton: 'neutre' },
+  sansReponse: { texte: 'Sans réponse', ton: 'neutre' },
+};
+
+/** Une option d'une question corrigée, telle que la correction la montre. */
+export type OptionCorrigee = {
+  id: string;
+  libelle: string;
+  etat: 'juste' | 'inexacte' | 'manquee' | 'inerte';
+  /** Ce que dit la ligne sous l'option ; `null` pour une option ni choisie ni attendue. */
+  note: string | null;
+};
+
+/**
+ * Les options d'une question corrigée, dans leur ordre. Une option attendue et
+ * non cochée — **ce qui manquait** à un QCM incomplet, ou la bonne réponse d'une
+ * question laissée vide — vient d'`optionsManquees`, la règle écrite à la
+ * tâche 1.
+ */
+export function optionsCorrigees(
+  ligne: Pick<LigneResultat, 'type' | 'options' | 'bonnesReponses' | 'optionsChoisies'>,
+): OptionCorrigee[] {
+  const choisies = new Set(ligne.optionsChoisies);
+  const attendues = new Set(ligne.bonnesReponses);
+  const manquees = new Set(optionsManquees(ligne));
+  return ligne.options.map((option): OptionCorrigee => {
+    const base = { id: option.id, libelle: option.libelle };
+    if (choisies.has(option.id)) {
+      return attendues.has(option.id)
+        ? { ...base, etat: 'juste', note: 'Votre réponse, juste' }
+        : { ...base, etat: 'inexacte', note: 'Votre réponse' };
+    }
+    if (manquees.has(option.id)) {
+      return {
+        ...base,
+        etat: 'manquee',
+        note: ligne.type === 'choixMultiple' ? 'Bonne réponse, non cochée' : 'Bonne réponse',
+      };
+    }
+    return { ...base, etat: 'inerte', note: null };
+  });
+}
+
+/** Une question à retravailler, après un échec : son numéro dans l'édition et ce que le salarié avait lu. */
+export type QuestionARetravailler = QuestionRatee & { numero: number };
+
+/**
+ * Les questions ratées d'un échec, numérotées par leur place dans l'édition —
+ * la liste du serveur ne porte pas de numéro, l'ordre des questions posées si.
+ * Rien d'autre ne s'y ajoute : ni option, ni réponse, ni explication.
+ */
+export function questionsARetravailler(
+  ratees: readonly QuestionRatee[],
+  ordre: readonly { id: string }[],
+): QuestionARetravailler[] {
+  const position = new Map(ordre.map((question, rang) => [question.id, rang + 1]));
+  return ratees.map((question) => {
+    const numero = position.get(question.id);
+    if (numero === undefined) throw new Error(`Question ratée absente de l'édition : ${question.id}.`);
+    return { ...question, numero };
+  });
+}
+
+/** « Tentative 2 », « terminée le 3 décembre à 10 h 42 » : l'en-tête de la carte de score. */
+export function enTeteScore(
+  numero: number,
+  termineLeMs: number,
+  maintenantMs: number,
+): { tentative: string; fin: string } {
+  return { tentative: `Tentative ${numero}`, fin: `terminée le ${instantParis(termineLeMs, maintenantMs)}` };
+}
+
+/**
+ * La phrase sous le score. Une réussite clôt le questionnaire ; un échec
+ * propose de refaire le quiz, sauf si l'édition est close.
+ */
+export function phraseIssue(reussi: boolean, refaisable: boolean): string {
+  if (reussi) return 'Vous avez atteint le seuil de réussite. Ce questionnaire est terminé pour vous.';
+  if (!refaisable) return 'Ce questionnaire est clos : il ne peut plus être refait.';
+  return 'Le seuil n’est pas atteint cette fois. Un plan de consolidation vous est remis ci-dessous, et vous pouvez refaire le quiz.';
+}
+
+/**
+ * L'invitation à refaire le quiz, après un échec sur une édition ouverte :
+ * **une proposition, jamais une alerte**, même échéance passée — le
+ * questionnaire se refait tant que l'édition est ouverte.
+ */
+export function invitationARefaire(
+  echeanceMs: number | null,
+  maintenantMs: number,
+  tentativeSuivante: number,
+  total: number,
+): { titre: string; detail: string } {
+  const questions = pluriel(total, 'question');
+  const reprise = `La tentative ${tentativeSuivante} reprend les ${questions}.`;
+  if (echeanceMs === null) return { titre: 'Vous pouvez refaire le quiz.', detail: reprise };
+  const jour = jourParis(echeanceMs, maintenantMs);
+  if (echeanceMs > maintenantMs) return { titre: `Refaites le quiz avant le ${jour}.`, detail: reprise };
+  return {
+    titre: `L’échéance du ${jour} est dépassée.`,
+    detail: `Vous pouvez toujours refaire le quiz : la tentative ${tentativeSuivante} reprend les ${questions}.`,
+  };
+}
+
+/**
+ * La ligne du mail de fin (A7), découpée pour que l'écran graisse l'adresse,
+ * avec son icône ; `null` quand l'écran n'en dit rien. Le texte est celui de
+ * `phraseMail`, mot pour mot.
+ */
+export function ligneMail(
+  mail: EtatMail | null,
+): { icone: 'mail' | 'refresh' | 'clock'; avant: string; destinataire: string | null; apres: string } | null {
+  const phrase = phraseMail(mail);
+  if (!mail || phrase === null) return null;
+  if (mail.statut === 'envoye') {
+    const debut = phrase.indexOf(mail.destinataire);
+    return {
+      icone: 'mail',
+      avant: phrase.slice(0, debut),
+      destinataire: mail.destinataire,
+      apres: phrase.slice(debut + mail.destinataire.length),
+    };
+  }
+  return { icone: mail.statut === 'echec' ? 'clock' : 'refresh', avant: phrase, destinataire: null, apres: '' };
+}
+
+/** Une question de la correction d'une réussite, prête à dessiner. */
+export type QuestionCorrigee = {
+  numero: number;
+  /** Le repère de la ligne repliée : l'intitulé, sinon l'énoncé tronqué (`repereQuestion`). */
+  repere: string;
+  libelleType: string;
+  multiple: boolean;
+  intitule?: string;
+  contexte?: string;
+  enonce: string;
+  issue: IssueQuestion;
+  options: OptionCorrigee[];
+  /** `null` quand l'équipe qualité n'en a pas écrit. */
+  explication: string | null;
+};
+
+/**
+ * La correction d'une réussite, question par question **dans l'ordre de
+ * l'édition**, telle que le serveur la rend : chaque question entière, ce qui a
+ * été choisi, et si c'était juste.
+ */
+export function correctionAffichee(correction: readonly LigneResultat[]): QuestionCorrigee[] {
+  return correction.map((ligne, rang) => ({
+    numero: rang + 1,
+    repere: repereQuestion(ligne),
+    libelleType: LIBELLE_TYPE_QUESTION[ligne.type],
+    multiple: ligne.type === 'choixMultiple',
+    ...(ligne.intitule === undefined ? {} : { intitule: ligne.intitule }),
+    ...(ligne.contexte === undefined ? {} : { contexte: ligne.contexte }),
+    enonce: ligne.enonce,
+    issue: issueQuestion(ligne),
+    options: optionsCorrigees(ligne),
+    explication: ligne.explication.trim() ? ligne.explication : null,
+  }));
 }
