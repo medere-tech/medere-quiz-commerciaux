@@ -6118,3 +6118,287 @@ button.focus-q-quitter {
     display: none;
   }
 }
+
+
+/* ------------------------------------------------- l'espace qualité (B2)
+ *
+ * Un questionnaire : ses éditions, et les destinataires de son rapport d'état
+ * (maquette 10, `q-qual-list.jsx`, `B2Page`). À partir de 1200 px, les
+ * éditions à gauche et les destinataires à droite, dans une colonne de 420 ;
+ * en dessous, une seule colonne. Chaque édition est une carte : aucun trait
+ * sous les lignes.
+ */
+
+.page-qualite {
+  --qualite-q-carte-rembourrage: 26px 28px;
+}
+
+.qualite-q-entete {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qualite-q-colonnes {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 48px;
+  align-items: start;
+}
+
+.qualite-q-section-titre {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qualite-q-section-titre h2,
+.qualite-q-carte-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.qualite-q-indice {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.qualite-q-section-action {
+  margin-left: auto;
+}
+
+/* « Nouvelle édition » : petit à côté du titre, en pleine largeur dessous au téléphone. */
+.qualite-q-action-etroite {
+  display: none !important;
+}
+
+.qualite-q-avis {
+  margin-top: 16px;
+}
+
+.qualite-q-vide {
+  margin: 16px 0 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-q-liste-editions {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qualite-edition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 6px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.qualite-edition-nom {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qualite-edition-numero {
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.qualite-edition-dates {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-edition-termines {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-body);
+}
+
+.qualite-edition-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Les destinataires : une carte. */
+.qualite-q-aide {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-q-formulaire {
+  margin-top: 16px;
+}
+
+.qualite-q-enregistrer {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.qualite-q-enregistre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.qualite-q-historique {
+  margin-top: 24px;
+}
+
+.qualite-q-historique-bascule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.qualite-q-historique-bascule:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.qualite-q-historique-vide {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-q-historique-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qualite-q-modification {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-page);
+}
+
+.qualite-q-modification-entete {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.qualite-q-modification-avant,
+.qualite-q-modification-apres {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+  overflow-wrap: anywhere;
+}
+
+.qualite-q-modification-avant {
+  margin-top: 6px;
+}
+
+.qualite-q-modification-apres {
+  color: var(--neutral-80);
+}
+
+/* 1024 : une seule colonne, les destinataires sous les éditions. */
+@media (max-width: 1199px) {
+  .qualite-q-colonnes {
+    margin-top: 40px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+  }
+}
+
+/* Au téléphone : les éditions en cartes empilées, « Nouvelle édition » en pleine largeur. */
+@media (max-width: 719px) {
+  .page-qualite {
+    --qualite-q-carte-rembourrage: 20px 18px;
+  }
+
+  .qualite-q-entete {
+    gap: 12px;
+  }
+
+  .qualite-retour {
+    font-size: 13px;
+  }
+
+  .qualite-q-colonnes {
+    margin-top: 28px;
+    gap: 36px;
+  }
+
+  .qualite-q-action-large {
+    display: none !important;
+  }
+
+  .qualite-q-action-etroite {
+    display: inline-flex !important;
+    margin-top: 14px;
+  }
+
+  .qualite-edition {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 16px;
+  }
+
+  .qualite-edition-dates {
+    flex: none;
+  }
+
+  .qualite-edition-actions {
+    margin-left: 0;
+  }
+}

@@ -34,6 +34,7 @@ import {
   type ContenuEdition,
 } from '@/lib/questionnaires/modele';
 import { planRemisVerifie, type NaturePlan } from '@/lib/questionnaires/plan';
+import { messageSuppressionRefusee } from '@/lib/qualite/questionnaire';
 import { pasCommence, tauxDesSalaries, type Taux } from '@/lib/questionnaires/rapport';
 import {
   derniereTentative,
@@ -213,6 +214,35 @@ export type RapportFinalProduit = { rapportCloture: string };
 /** Les destinataires du rapport d'état après le geste, qu'il ait écrit ou non. */
 export type DestinatairesEnPlace = { destinatairesRapport: string[] };
 
+/** Une édition sur la page de son questionnaire (B2) : sans contenu, sans bonnes réponses. */
+export type EditionDuQuestionnaire = {
+  id: string;
+  numero: number;
+  statut: StatutEdition;
+  ouverteLeMs: number | null;
+  closeLeMs: number | null;
+  /**
+   * **Des salariés, pas des tentatives**, comme dans la liste : ceux qui ont
+   * terminé au moins une tentative de cette édition. Zéro pour un brouillon,
+   * sans lecture : personne n'a pu y répondre.
+   */
+  salariesAyantTermine: number;
+};
+
+/**
+ * Un questionnaire tel que sa page le lit (B2) : ses éditions, de la plus
+ * récente à la plus ancienne, et les destinataires de son rapport d'état avec
+ * leur historique — `null` pour l'un ou l'autre quand il est illisible en
+ * base, comme dans `ResumeQuestionnaire` : l'écran le dit, sans tomber.
+ */
+export type DetailQuestionnaire = {
+  id: string;
+  titre: string;
+  editions: EditionDuQuestionnaire[];
+  destinatairesRapport: string[] | null;
+  historiqueDestinataires: ModificationDestinataires[] | null;
+};
+
 const MESSAGE_EFFECTIF_INVALIDE =
   "L'effectif concerné est un nombre entier d'au moins 1 : celui des salariés à qui s'adresse le questionnaire.";
 
@@ -310,25 +340,7 @@ export async function listerQuestionnaires(): Promise<ResumeQuestionnaire[]> {
     base.collection('journalAudit').where('action', '==', 'destinatairesRapport').get(),
   ]);
 
-  // Une entrée illisible rend l'historique de son questionnaire illisible
-  // (`null`), journalisée ; les autres questionnaires n'en souffrent pas.
-  const historiques = new Map<string, ModificationDestinataires[] | null>();
-  for (const entree of lesDestinataires.docs) {
-    const questionnaireId = texteOuNull(entree.get('questionnaireId'));
-    if (questionnaireId === null) {
-      console.error(`Entrée de journal ${entree.id} sans questionnaire : modification des destinataires ignorée.`);
-      continue;
-    }
-    const courant = historiques.get(questionnaireId);
-    if (courant === null) continue;
-    const modification = modificationDestinatairesDe(entree);
-    if (modification === null) {
-      console.error(`Entrée de journal ${entree.id} illisible : historique des destinataires de ${questionnaireId}.`);
-      historiques.set(questionnaireId, null);
-      continue;
-    }
-    historiques.set(questionnaireId, [...(courant ?? []), modification]);
-  }
+  const historiques = historiquesParQuestionnaire(lesDestinataires.docs);
 
   type Courante = NonNullable<ResumeQuestionnaire['editionCourante']>;
   const parQuestionnaire = new Map<string, Courante[]>();
@@ -361,11 +373,9 @@ export async function listerQuestionnaires(): Promise<ResumeQuestionnaire[]> {
         // Deux égalités : servies par les index d'un seul champ, sans index
         // composite. Les échecs sont lus, réduits à leurs tentatives, et
         // départagés en mémoire : filtrer sur `tentatives` exigerait un index
-        // composite, pour une poignée de documents. Les tentatives terminées
-        // sont lues réduites à leur `uid` : un `count()` compterait des
-        // tentatives, et le libellé parle de personnes.
+        // composite, pour une poignée de documents.
         const [terminees, enEchec] = await Promise.all([
-          editions(base).doc(courante.id).collection('passations').where('statut', '==', 'terminee').select('uid').get(),
+          salariesAyantTermineDe(base, courante.id),
           base
             .collection('envois')
             .where('editionId', '==', courante.id)
@@ -373,7 +383,7 @@ export async function listerQuestionnaires(): Promise<ResumeQuestionnaire[]> {
             .select('tentatives')
             .get(),
         ]);
-        salariesAyantTermine = new Set(terminees.docs.map((tentative) => texteRequis(tentative, 'uid'))).size;
+        salariesAyantTermine = terminees;
         for (const envoi of enEchec.docs) {
           if (echecDefinitif('echec', tentativesDe(envoi))) envoisEnEchec += 1;
           else envoisEnAttenteDeReprise += 1;
@@ -392,6 +402,102 @@ export async function listerQuestionnaires(): Promise<ResumeQuestionnaire[]> {
       };
     }),
   );
+}
+
+/**
+ * Les salariés qui ont terminé au moins une tentative de l'édition. Les
+ * tentatives terminées sont lues réduites à leur `uid` : un `count()`
+ * compterait des tentatives, et le libellé parle de personnes.
+ */
+async function salariesAyantTermineDe(base: Firestore, editionId: string): Promise<number> {
+  const terminees = await editions(base)
+    .doc(editionId)
+    .collection('passations')
+    .where('statut', '==', 'terminee')
+    .select('uid')
+    .get();
+  return new Set(terminees.docs.map((tentative) => texteRequis(tentative, 'uid'))).size;
+}
+
+/**
+ * Les modifications des destinataires, regroupées par questionnaire, dans
+ * l'ordre du journal lu. Une entrée illisible rend l'historique de son
+ * questionnaire illisible (`null`), journalisée ; les autres questionnaires
+ * n'en souffrent pas.
+ */
+function historiquesParQuestionnaire(
+  entrees: readonly DocumentSnapshot<DocumentData>[],
+): Map<string, ModificationDestinataires[] | null> {
+  const historiques = new Map<string, ModificationDestinataires[] | null>();
+  for (const entree of entrees) {
+    const questionnaireId = texteOuNull(entree.get('questionnaireId'));
+    if (questionnaireId === null) {
+      console.error(`Entrée de journal ${entree.id} sans questionnaire : modification des destinataires ignorée.`);
+      continue;
+    }
+    const courant = historiques.get(questionnaireId);
+    if (courant === null) continue;
+    const modification = modificationDestinatairesDe(entree);
+    if (modification === null) {
+      console.error(`Entrée de journal ${entree.id} illisible : historique des destinataires de ${questionnaireId}.`);
+      historiques.set(questionnaireId, null);
+      continue;
+    }
+    historiques.set(questionnaireId, [...(courant ?? []), modification]);
+  }
+  return historiques;
+}
+
+/**
+ * B2 · Un questionnaire : ses éditions, de la plus récente à la plus
+ * ancienne, et les destinataires de son rapport d'état avec leur historique.
+ * `null` s'il n'existe pas — un identifiant qui ne peut pas en être un compris.
+ *
+ * **Rien du contenu des éditions** : une projection, comme la liste. Les
+ * questions portent les bonnes réponses et l'essentiel du poids, et cette page
+ * n'en montre rien.
+ */
+export async function lireQuestionnaire(questionnaireId: string): Promise<DetailQuestionnaire | null> {
+  await exigerQualite();
+  const id = identifiant(questionnaireId);
+  if (!id) return null;
+  const base = firestoreAdmin();
+
+  // L'historique : deux égalités, servies par les index d'un seul champ.
+  const [document, siennes, entrees] = await Promise.all([
+    questionnaires(base).doc(id).get(),
+    editions(base).where('questionnaireId', '==', id).select('numero', 'statut', 'ouverteLe', 'closeLe').get(),
+    base
+      .collection('journalAudit')
+      .where('action', '==', 'destinatairesRapport')
+      .where('questionnaireId', '==', id)
+      .get(),
+  ]);
+  if (!document.exists) return null;
+
+  const lesEditions = await Promise.all(
+    siennes.docs.map(async (edition): Promise<EditionDuQuestionnaire> => {
+      const statut = statutDe(edition.get('statut'));
+      return {
+        id: edition.id,
+        numero: numeroDu(edition),
+        statut,
+        ouverteLeMs: millisecondes(edition.get('ouverteLe')),
+        closeLeMs: millisecondes(edition.get('closeLe')),
+        // Un brouillon n'a jamais été diffusé : rien à lire.
+        salariesAyantTermine: statut === 'brouillon' ? 0 : await salariesAyantTermineDe(base, edition.id),
+      };
+    }),
+  );
+  lesEditions.sort((a, b) => b.numero - a.numero);
+
+  return {
+    id: document.id,
+    titre: String(document.get('titre') ?? ''),
+    editions: lesEditions,
+    destinatairesRapport: destinatairesLisibles(document),
+    historiqueDestinataires: historiqueTrie(historiquesParQuestionnaire(entrees.docs).get(id)),
+  };
 }
 
 /** Les destinataires d'un questionnaire pour la liste, ou `null` (journalisé) s'ils sont illisibles. */
@@ -1070,6 +1176,68 @@ export async function supprimerBrouillon(editionId: string): Promise<void> {
       );
     }
     transaction.delete(reference);
+  });
+}
+
+/**
+ * Une édition a-t-elle jamais été ouverte ? Le statut le dit, et l'ouverture
+ * laisse deux autres traces, `ouverteLe` et `empreinte`, qu'aucun geste ne
+ * retire : **une seule suffit**. Un brouillon qui en porterait une a été
+ * touché hors de l'outil, et on ne parie pas qu'il n'a rien diffusé. Un statut
+ * illisible lève (`statutDe`) : la suppression tombe en panne, elle ne passe
+ * pas.
+ */
+function aEteOuverte(edition: DocumentSnapshot<DocumentData>): boolean {
+  return (
+    statutDe(edition.get('statut')) !== 'brouillon' ||
+    edition.get('ouverteLe') != null ||
+    edition.get('empreinte') != null
+  );
+}
+
+/**
+ * Supprime un questionnaire **qu'aucune de ses éditions n'a jamais été
+ * ouverte**, avec ses brouillons : le seul geste irréversible de sa page (B2).
+ *
+ * Une édition ouverte, même close, porte les résultats de salariés réels — le
+ * plan remis, le score, l'échange avec Vanessa — et elle est la trace de ce
+ * qui a été diffusé. Dès qu'une seule l'a été, le refus (`ErreurEtat`, 409)
+ * dit pourquoi et compte les éditions en cause, **sans proposer de
+ * contournement** (`messageSuppressionRefusee`) : il n'y en a pas.
+ *
+ * **Dans une transaction**, le questionnaire et toutes ses éditions lus avant
+ * toute écriture : une ouverture concurrente écrit une édition que celle-ci a
+ * lue, et l'une des deux se rejoue après l'autre. Rien ne s'ouvre donc entre
+ * le jugement et la suppression. La suppression s'inscrit au journal, avec le
+ * titre et le nombre de brouillons emportés.
+ *
+ * Les modifications des destinataires restent au journal : c'est un journal.
+ */
+export async function supprimerQuestionnaire(questionnaireId: string): Promise<void> {
+  const session = await exigerQualite();
+  const id = identifiantOuIntrouvable(questionnaireId, MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+  const base = firestoreAdmin();
+  const reference = questionnaires(base).doc(id);
+
+  await base.runTransaction(async (transaction) => {
+    const [document, siennes] = await Promise.all([
+      transaction.get(reference),
+      transaction.get(editions(base).where('questionnaireId', '==', id)),
+    ]);
+    if (!document.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+
+    const ouvertes = siennes.docs.filter(aEteOuverte).length;
+    if (ouvertes > 0) throw new ErreurEtat(messageSuppressionRefusee(ouvertes));
+
+    for (const brouillon of siennes.docs) transaction.delete(brouillon.ref);
+    transaction.delete(reference);
+    transaction.create(base.collection('journalAudit').doc(), {
+      action: 'suppressionQuestionnaire',
+      questionnaireId: id,
+      par: session.email,
+      le: FieldValue.serverTimestamp(),
+      details: { titre: String(document.get('titre') ?? ''), brouillonsSupprimes: siennes.size },
+    });
   });
 }
 

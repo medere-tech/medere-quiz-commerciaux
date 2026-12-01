@@ -19,6 +19,7 @@ const CODE = SOURCE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 const FONCTIONS = [
   'listerQuestionnaires',
+  'lireQuestionnaire',
   'creerQuestionnaire',
   'lireEdition',
   'enregistrerBrouillon',
@@ -29,6 +30,7 @@ const FONCTIONS = [
   'produireRapportFinal',
   'nouvelleEdition',
   'supprimerBrouillon',
+  'supprimerQuestionnaire',
   'resultatsEdition',
   'exporterCsv',
   'donneesAttestation',
@@ -160,6 +162,7 @@ describe('Avec une session administrateur sans la qualité', () => {
   it('chaque fonction lève un 403, et la base n’est jamais atteinte', async () => {
     const appels: [string, () => Promise<unknown>][] = [
       ['listerQuestionnaires', () => editeur.listerQuestionnaires()],
+      ['lireQuestionnaire', () => editeur.lireQuestionnaire('q1')],
       ['creerQuestionnaire', () => editeur.creerQuestionnaire('Hygiène')],
       ['lireEdition', () => editeur.lireEdition('e1')],
       ['enregistrerBrouillon', () => editeur.enregistrerBrouillon('e1', CONTENU, 1)],
@@ -170,6 +173,7 @@ describe('Avec une session administrateur sans la qualité', () => {
       ['produireRapportFinal', () => editeur.produireRapportFinal('e1')],
       ['nouvelleEdition', () => editeur.nouvelleEdition('q1')],
       ['supprimerBrouillon', () => editeur.supprimerBrouillon('e1')],
+      ['supprimerQuestionnaire', () => editeur.supprimerQuestionnaire('q1')],
       ['resultatsEdition', () => editeur.resultatsEdition('e1')],
       ['exporterCsv', () => editeur.exporterCsv('e1')],
       ['donneesAttestation', () => editeur.donneesAttestation('e1')],
@@ -203,6 +207,8 @@ describe('Avec une session administrateur sans la qualité', () => {
       () => editeur.produireRapportFinal('a/b'),
       () => editeur.nouvelleEdition(''),
       () => editeur.supprimerBrouillon('a/b'),
+      () => editeur.lireQuestionnaire('a/b'),
+      () => editeur.supprimerQuestionnaire('a/b'),
       () => editeur.resultatsEdition('a/b'),
       () => editeur.exporterCsv(''),
       () => editeur.donneesAttestation('a/b'),

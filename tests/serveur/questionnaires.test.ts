@@ -87,6 +87,7 @@ const {
   exporterCsv,
   listerQuestionnaires,
   lireEdition,
+  lireQuestionnaire,
   marquerEchange,
   modifierDestinatairesRapport,
   modifierEffectif,
@@ -95,7 +96,9 @@ const {
   produireRapportFinal,
   resultatsEdition,
   supprimerBrouillon,
+  supprimerQuestionnaire,
 } = await import('@/lib/serveur/questionnaires');
+const { messageSuppressionRefusee } = await import('@/lib/qualite/questionnaire');
 const { ErreurConflit, ErreurEtat, MESSAGE_GRAINE_REFUSEE, ErreurIntrouvable, ErreurReglagesRattrapage, ErreurRequete, ErreurValidation } =
   await import('@/lib/serveur/erreurs-questionnaires');
 // La passation, pour vérifier ce qu'un salarié peut encore faire après la clôture.
@@ -563,6 +566,73 @@ describe('Nouvelle édition', () => {
       ouverteLeMs: null,
       ouvertePar: null,
     });
+  });
+
+  it('reprend chaque champ du contenu, réglages hors défaut et effectif modifié compris, et remet le reste à zéro', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    // Rien ici ne vaut sa valeur par défaut : une copie qui y reviendrait se verrait.
+    const contenu: ContenuEdition = {
+      ...contenuComplet('Hygiène des mains, édition de printemps'),
+      seuil: 80,
+      delaiRattrapageJours: 30,
+      rappelAvantEcheanceJours: 7,
+      effectifConcerne: 40,
+      cloturePrevueLe: '2027-03-31',
+    };
+    await enregistrerBrouillon(editionId, contenu, 1);
+    await ouvrir(editionId);
+    // Modifié après l'ouverture (§13.9) : la copie prend la valeur en place, pas celle de l'ouverture.
+    await modifierEffectif(editionId, 42);
+    await cloreEdition(editionId);
+
+    const { editionId: copie } = await nouvelleEdition(questionnaireId);
+    const lue = await lireEdition(copie);
+
+    const champsDuContenu: (keyof ContenuEdition)[] = [
+      'titre',
+      'description',
+      'questions',
+      'seuil',
+      'plansAction',
+      'mail',
+      'mailRappel',
+      'mailRapport',
+      'effectifConcerne',
+      'cloturePrevueLe',
+      'delaiRattrapageJours',
+      'rappelAvantEcheanceJours',
+    ];
+    // La liste est complète : un champ ajouté au contenu sans être ajouté ici fait tomber ce test.
+    expect(Object.keys(contenuComplet()).sort()).toEqual([...champsDuContenu].sort());
+    for (const champ of champsDuContenu) {
+      expect(lue?.[champ], champ).toEqual(champ === 'effectifConcerne' ? 42 : contenu[champ]);
+    }
+    expect(lue).toMatchObject({
+      numero: 2,
+      statut: 'brouillon',
+      empreinte: null,
+      version: 1,
+      ouverteLeMs: null,
+      closeLeMs: null,
+      ouvertePar: null,
+      closePar: null,
+    });
+    expect(lue?.creeLeMs).toEqual(expect.any(Number));
+    // Rien de ce que l'édition copiée a vécu : ni tentative, ni marque d'un rapport de clôture en échec.
+    const document = await etat.base!.collection('editions').doc(copie).get();
+    expect(document.get('rapportClotureEnEchec')).toBeUndefined();
+    expect((await document.ref.collection('passations').get()).size).toBe(0);
+  });
+
+  it('copie la plus récente par son numéro, même si c’est un brouillon jamais ouvert', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    await enregistrerBrouillon(editionId, contenuComplet(), 1);
+    await ouvrir(editionId);
+    const { editionId: deuxieme } = await nouvelleEdition(questionnaireId);
+    await enregistrerBrouillon(deuxieme, { ...contenuComplet(), seuil: 75 }, 1);
+
+    const { editionId: troisieme } = await nouvelleEdition(questionnaireId);
+    expect((await lireEdition(troisieme))?.seuil).toBe(75);
   });
 
   it('refuse un questionnaire qui n’existe pas', async () => {
@@ -2695,5 +2765,224 @@ describe('L’attestation, par tentative', () => {
     expect(attestation.notes).toHaveLength(2);
     expect(attestation.notes.join(' ')).toMatch(/horloge du serveur applicatif/);
     expect(attestation.notes.join(' ')).toMatch(/Chaque ligne est une tentative/);
+  });
+});
+
+/* ------------------------------------------------- la page d'un questionnaire (B2) */
+
+describe('La page d’un questionnaire (B2)', () => {
+  it('rend ses éditions de la plus récente à la plus ancienne, avec leurs dates et les salariés qui les ont terminées', async () => {
+    const { questionnaireId, editionId: premiere } = await creerQuestionnaire('Hygiène des mains');
+    await enregistrerBrouillon(premiere, contenuComplet(), 1);
+    await ouvrir(premiere);
+    // uid-a a échoué puis réussi : deux tentatives terminées, **un** salarié.
+    await poserTentative(premiere, 'uid-a', 1, terminee('empreinte-de-fixture', T0, false));
+    await poserTentative(premiere, 'uid-a', 2, terminee('empreinte-de-fixture', T0 + JOUR_MS, true));
+    await poserTentative(premiere, 'uid-b', 1, {});
+    await poserTentative(premiere, 'uid-c', 1, EN_COURS);
+    await cloreEdition(premiere);
+    const { editionId: deuxieme } = await nouvelleEdition(questionnaireId);
+    await ouvrir(deuxieme);
+    const { editionId: troisieme } = await nouvelleEdition(questionnaireId);
+    await modifierDestinatairesRapport(questionnaireId, ['justine@medere.fr', 'harry@medere.fr']);
+
+    const detail = await lireQuestionnaire(questionnaireId);
+
+    expect(detail).toEqual({
+      id: questionnaireId,
+      titre: 'Hygiène des mains',
+      editions: [
+        { id: troisieme, numero: 3, statut: 'brouillon', ouverteLeMs: null, closeLeMs: null, salariesAyantTermine: 0 },
+        {
+          id: deuxieme,
+          numero: 2,
+          statut: 'ouverte',
+          ouverteLeMs: expect.any(Number),
+          closeLeMs: null,
+          salariesAyantTermine: 0,
+        },
+        {
+          id: premiere,
+          numero: 1,
+          statut: 'close',
+          ouverteLeMs: expect.any(Number),
+          closeLeMs: expect.any(Number),
+          salariesAyantTermine: 2,
+        },
+      ],
+      destinatairesRapport: ['justine@medere.fr', 'harry@medere.fr'],
+      historiqueDestinataires: [
+        {
+          par: 'justine@medere.fr',
+          leMs: expect.any(Number),
+          ancien: ['justine@medere.fr'],
+          nouveau: ['justine@medere.fr', 'harry@medere.fr'],
+        },
+      ],
+    });
+  });
+
+  it('ne rend que l’historique de ce questionnaire, et le rend vide quand rien n’a changé', async () => {
+    const { questionnaireId } = await creerQuestionnaire('Hygiène des mains');
+    const { questionnaireId: autre } = await creerQuestionnaire('Gestes et postures');
+    await modifierDestinatairesRapport(autre, ['harry@medere.fr']);
+
+    expect(await lireQuestionnaire(questionnaireId)).toMatchObject({ historiqueDestinataires: [] });
+    expect((await lireQuestionnaire(autre))?.historiqueDestinataires).toHaveLength(1);
+  });
+
+  it('dit illisibles, sans tomber, des destinataires et un historique abîmés en base', async () => {
+    const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { questionnaireId } = await creerQuestionnaire('Hygiène des mains');
+      await etat.base!.collection('questionnaires').doc(questionnaireId).update({ destinatairesRapport: 'justine' });
+      await etat.base!.collection('journalAudit').add({
+        action: 'destinatairesRapport',
+        questionnaireId,
+        par: 'justine@medere.fr',
+        details: { ancien: null, nouveau: 42 },
+      });
+
+      expect(await lireQuestionnaire(questionnaireId)).toMatchObject({
+        destinatairesRapport: null,
+        historiqueDestinataires: null,
+      });
+    } finally {
+      bruit.mockRestore();
+    }
+  });
+
+  it('rend null pour un questionnaire inconnu ou un identifiant impossible', async () => {
+    expect(await lireQuestionnaire('absent')).toBeNull();
+    expect(await lireQuestionnaire('a/b')).toBeNull();
+  });
+});
+
+describe('Supprimer un questionnaire : seulement si aucune édition n’a jamais été ouverte', () => {
+  const compter = async (collection: string) => (await etat.base!.collection(collection).get()).size;
+  const existe = async (questionnaireId: string) =>
+    (await etat.base!.collection('questionnaires').doc(questionnaireId).get()).exists;
+  const suppressionsJournalisees = async () =>
+    (await journal()).filter((entree) => entree.action === 'suppressionQuestionnaire');
+
+  async function refusAttendu(questionnaireId: string, ouvertes: number): Promise<void> {
+    const refus = await rejet(supprimerQuestionnaire(questionnaireId));
+    expect(refus).toBeInstanceOf(ErreurEtat);
+    expect((refus as InstanceType<typeof ErreurEtat>).statut).toBe(409);
+    expect((refus as Error).message).toBe(messageSuppressionRefusee(ouvertes));
+    // Aucun contournement proposé : ni clore, ni supprimer d'abord.
+    expect((refus as Error).message).not.toMatch(/clore|clôtur|d’abord|d'abord|supprimez/i);
+    expect(await suppressionsJournalisees()).toEqual([]);
+  }
+
+  it('jamais ouvert : le questionnaire et tous ses brouillons disparaissent, et la suppression est journalisée', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    const { editionId: copie } = await nouvelleEdition(questionnaireId);
+    const { questionnaireId: voisin } = await creerQuestionnaire('Gestes et postures');
+
+    await supprimerQuestionnaire(questionnaireId);
+
+    expect(await existe(questionnaireId)).toBe(false);
+    expect(await lireEdition(editionId)).toBeNull();
+    expect(await lireEdition(copie)).toBeNull();
+    // Le voisin n'est pas touché.
+    expect(await existe(voisin)).toBe(true);
+    expect(await compter('editions')).toBe(1);
+    expect(await suppressionsJournalisees()).toEqual([
+      {
+        action: 'suppressionQuestionnaire',
+        questionnaireId,
+        par: 'justine@medere.fr',
+        le: expect.any(Timestamp),
+        details: { titre: 'Hygiène des mains', brouillonsSupprimes: 2 },
+      },
+    ]);
+  });
+
+  it('une édition ouverte : refus qui en compte une, et rien n’est supprimé, tentatives comprises', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    await enregistrerBrouillon(editionId, contenuComplet(), 1);
+    await ouvrir(editionId);
+    await poserTentative(editionId, 'uid-a', 1, {});
+    const { editionId: brouillon } = await nouvelleEdition(questionnaireId);
+
+    await refusAttendu(questionnaireId, 1);
+
+    expect(await existe(questionnaireId)).toBe(true);
+    expect((await lireEdition(editionId))?.statut).toBe('ouverte');
+    expect((await lireEdition(brouillon))?.statut).toBe('brouillon');
+    expect((await etat.base!.collection('editions').doc(editionId).collection('passations').get()).size).toBe(1);
+  });
+
+  it('une édition close a été ouverte : elle compte', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    await enregistrerBrouillon(editionId, contenuComplet(), 1);
+    await ouvrir(editionId);
+    await cloreEdition(editionId);
+    await nouvelleEdition(questionnaireId);
+
+    await refusAttendu(questionnaireId, 1);
+    expect(await compter('editions')).toBe(2);
+  });
+
+  it('une close, une ouverte et un brouillon : le refus en compte deux, et nomme ce nombre', async () => {
+    const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+    await enregistrerBrouillon(editionId, contenuComplet(), 1);
+    await ouvrir(editionId);
+    await cloreEdition(editionId);
+    const { editionId: deuxieme } = await nouvelleEdition(questionnaireId);
+    await ouvrir(deuxieme);
+    await nouvelleEdition(questionnaireId);
+
+    await refusAttendu(questionnaireId, 2);
+    expect(messageSuppressionRefusee(2)).toContain('2 de ses éditions ont été ouvertes');
+    expect(await compter('editions')).toBe(3);
+  });
+
+  it('chaque trace d’ouverture suffit seule : le statut, la date d’ouverture, l’empreinte', async () => {
+    // Posées hors de l'outil, une à une : une close ou une ouverte sans date ni
+    // empreinte, un brouillon qui en porte une. Chacune compte comme ouverte.
+    const traces: Record<string, unknown>[] = [
+      { statut: 'close', ouverteLe: null, empreinte: null },
+      { statut: 'ouverte', ouverteLe: null, empreinte: null },
+      { ouverteLe: Timestamp.fromMillis(T0) },
+      { empreinte: 'empreinte-de-fixture' },
+    ];
+    for (const trace of traces) {
+      const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+      await etat.base!.collection('editions').doc(editionId).update(trace);
+
+      await refusAttendu(questionnaireId, 1);
+      expect(await existe(questionnaireId), JSON.stringify(trace)).toBe(true);
+    }
+  });
+
+  it('refuse un questionnaire inconnu et un identifiant impossible (404)', async () => {
+    expect(await rejet(supprimerQuestionnaire('absent'))).toBeInstanceOf(ErreurIntrouvable);
+    expect(await rejet(supprimerQuestionnaire('a/b'))).toBeInstanceOf(ErreurIntrouvable);
+  });
+
+  it('concurrente d’une ouverture : jamais un questionnaire supprimé dont une édition s’est ouverte', async () => {
+    for (let tour = 0; tour < 4; tour += 1) {
+      const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
+      await enregistrerBrouillon(editionId, contenuComplet(), 1);
+
+      const [suppression, ouverture] = await Promise.allSettled([
+        supprimerQuestionnaire(questionnaireId),
+        ouvrirEdition(editionId, 2),
+      ]);
+
+      // Un seul des deux passe : soit tout a disparu, soit l'édition est ouverte et le questionnaire reste.
+      const reussis = [suppression, ouverture].filter((issue) => issue.status === 'fulfilled');
+      expect(reussis, `tour ${tour}`).toHaveLength(1);
+      if (suppression.status === 'fulfilled') {
+        expect(await existe(questionnaireId)).toBe(false);
+        expect(await lireEdition(editionId)).toBeNull();
+      } else {
+        expect(suppression.reason).toBeInstanceOf(ErreurEtat);
+        expect(await existe(questionnaireId)).toBe(true);
+        expect((await lireEdition(editionId))?.statut).toBe('ouverte');
+      }
+    }
   });
 });

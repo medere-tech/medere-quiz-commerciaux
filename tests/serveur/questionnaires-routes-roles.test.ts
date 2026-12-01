@@ -95,6 +95,7 @@ const routeClore = await import('@/app/api/qualite/editions/[editionId]/clore/ro
 const routeEffectif = await import('@/app/api/qualite/editions/[editionId]/effectif/route');
 const routeRapportFinal = await import('@/app/api/qualite/editions/[editionId]/rapport-final/route');
 const routeDestinataires = await import('@/app/api/qualite/questionnaires/[questionnaireId]/destinataires/route');
+const routeQuestionnaire = await import('@/app/api/qualite/questionnaires/[questionnaireId]/route');
 
 let app: App;
 
@@ -304,5 +305,43 @@ describe('La route des destinataires du rapport d’état, jugée par la vraie g
       'harry@medere.fr',
       'dethie@medere.fr',
     ]);
+  });
+});
+
+const supprimer = (questionnaireId: string) =>
+  routeQuestionnaire.DELETE(
+    new Request(`${URL_BASE}/questionnaires/${questionnaireId}`, { method: 'DELETE' }),
+    { params: Promise.resolve({ questionnaireId }) },
+  );
+
+describe('La suppression d’un questionnaire, jugée par la vraie garde', () => {
+  it('Noémie, administratrice seule, reçoit 403, et rien n’est supprimé', async () => {
+    const questionnaireId = await questionnaireCree();
+    connecte(NOEMIE);
+
+    const reponse = await supprimer(questionnaireId);
+    expect(reponse.status).toBe(403);
+    expect((await etat.base!.collection('questionnaires').doc(questionnaireId).get()).exists).toBe(true);
+    expect((await etat.base!.collection('editions').get()).size).toBe(1);
+  });
+
+  it('Harry supprime un questionnaire jamais ouvert (204), et reçoit 409 sur un questionnaire dont une édition est ouverte', async () => {
+    const jamaisOuvert = await questionnaireCree();
+    connecte(HARRY);
+    expect((await supprimer(jamaisOuvert)).status).toBe(204);
+    expect((await etat.base!.collection('questionnaires').doc(jamaisOuvert).get()).exists).toBe(false);
+
+    const editionId = await ouverte();
+    const questionnaireId: unknown = (await etat.base!.collection('editions').doc(editionId).get()).get('questionnaireId');
+    connecte(HARRY);
+    const refus = await supprimer(String(questionnaireId));
+    expect(refus.status).toBe(409);
+    expect(await refus.json()).toEqual({
+      erreur:
+        'Ce questionnaire ne peut pas être supprimé : 1 de ses éditions a été ouverte. Une édition ouverte est la ' +
+        'trace de ce qui a été diffusé, et elle porte les résultats des salariés qui y ont répondu : elle ne ' +
+        's’efface pas.',
+    });
+    expect((await etat.base!.collection('editions').doc(editionId).get()).get('statut')).toBe('ouverte');
   });
 });
