@@ -70,7 +70,6 @@ describe('L’historique des destinataires', () => {
         apres: 'Après : justine@medere.fr',
       },
     ]);
-    expect(lignesHistorique(null)).toBeNull();
   });
 });
 

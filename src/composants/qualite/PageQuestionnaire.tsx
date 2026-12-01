@@ -84,8 +84,7 @@ export function PageQuestionnaire({
   refusDeSuppression: string | null;
   /** `null` : la liste est illisible en base. */
   destinataires: readonly string[] | null;
-  /** `null` : l'historique est illisible. */
-  historique: readonly LigneHistorique[] | null;
+  historique: readonly LigneHistorique[];
   domaine: string;
 }) {
   return (

@@ -280,14 +280,14 @@ describe('B2 · les destinataires du rapport d’état', () => {
     bruit.mockRestore();
   });
 
-  it('deux états de panne qui ne bloquent pas l’écran : liste illisible, historique illisible', () => {
-    page({ ...DETAIL, destinatairesRapport: null, historiqueDestinataires: null });
+  it('une liste illisible ne bloque pas l’écran, et son historique reste lisible', () => {
+    page({ ...DETAIL, destinatairesRapport: null });
     expect(screen.getByRole('alert').textContent).toBe(
       'La liste des destinataires est illisible. Le rapport d’état ne partira pas tant qu’elle n’est pas corrigée : ' +
         'saisissez-la de nouveau, puis enregistrez.',
     );
     expect(champ().value).toBe('');
-    expect(document.body.textContent).toContain('L’historique des modifications n’a pas pu être lu.');
+    expect(document.body.textContent).toContain('Après : justine@medere.fr, harry@medere.fr');
     // L'écran reste utilisable : les éditions et l'enregistrement.
     expect(screen.getByRole('list', { name: 'Éditions' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Enregistrer' }) as HTMLButtonElement).disabled).toBe(false);

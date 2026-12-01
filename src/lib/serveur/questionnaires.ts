@@ -166,10 +166,10 @@ export type ResumeQuestionnaire = {
   destinatairesRapport: string[] | null;
   /**
    * Les modifications de cette liste, de la plus ancienne à la plus récente,
-   * relues dans `journalAudit`. `null` quand une entrée est illisible : les
-   * autres questionnaires s'affichent quand même.
+   * relues dans `journalAudit`. Une entrée illisible est sautée et
+   * journalisée : le reste de l'historique s'affiche.
    */
-  historiqueDestinataires: ModificationDestinataires[] | null;
+  historiqueDestinataires: ModificationDestinataires[];
 };
 
 /** Une modification des destinataires du rapport d'état, relue dans `journalAudit`. */
@@ -232,15 +232,16 @@ export type EditionDuQuestionnaire = {
 /**
  * Un questionnaire tel que sa page le lit (B2) : ses éditions, de la plus
  * récente à la plus ancienne, et les destinataires de son rapport d'état avec
- * leur historique — `null` pour l'un ou l'autre quand il est illisible en
- * base, comme dans `ResumeQuestionnaire` : l'écran le dit, sans tomber.
+ * leur historique — la liste `null` quand elle est illisible en base, comme
+ * dans `ResumeQuestionnaire` : l'écran le dit, sans tomber. Une entrée de
+ * l'historique illisible est sautée et journalisée.
  */
 export type DetailQuestionnaire = {
   id: string;
   titre: string;
   editions: EditionDuQuestionnaire[];
   destinatairesRapport: string[] | null;
-  historiqueDestinataires: ModificationDestinataires[] | null;
+  historiqueDestinataires: ModificationDestinataires[];
 };
 
 const MESSAGE_EFFECTIF_INVALIDE =
@@ -421,29 +422,28 @@ async function salariesAyantTermineDe(base: Firestore, editionId: string): Promi
 
 /**
  * Les modifications des destinataires, regroupées par questionnaire, dans
- * l'ordre du journal lu. Une entrée illisible rend l'historique de son
- * questionnaire illisible (`null`), journalisée ; les autres questionnaires
- * n'en souffrent pas.
+ * l'ordre du journal lu. **Une entrée illisible se saute, journalisée** : elle
+ * ne rend pas le reste illisible. Une seule entrée abîmée ne doit pas cacher
+ * durablement toutes les autres, ni celles qui suivront.
  */
 function historiquesParQuestionnaire(
   entrees: readonly DocumentSnapshot<DocumentData>[],
-): Map<string, ModificationDestinataires[] | null> {
-  const historiques = new Map<string, ModificationDestinataires[] | null>();
+): Map<string, ModificationDestinataires[]> {
+  const historiques = new Map<string, ModificationDestinataires[]>();
   for (const entree of entrees) {
     const questionnaireId = texteOuNull(entree.get('questionnaireId'));
     if (questionnaireId === null) {
       console.error(`Entrée de journal ${entree.id} sans questionnaire : modification des destinataires ignorée.`);
       continue;
     }
-    const courant = historiques.get(questionnaireId);
-    if (courant === null) continue;
     const modification = modificationDestinatairesDe(entree);
     if (modification === null) {
-      console.error(`Entrée de journal ${entree.id} illisible : historique des destinataires de ${questionnaireId}.`);
-      historiques.set(questionnaireId, null);
+      console.error(
+        `Entrée de journal ${entree.id} illisible : sautée dans l'historique des destinataires de ${questionnaireId}.`,
+      );
       continue;
     }
-    historiques.set(questionnaireId, [...(courant ?? []), modification]);
+    historiques.set(questionnaireId, [...(historiques.get(questionnaireId) ?? []), modification]);
   }
   return historiques;
 }
@@ -507,10 +507,7 @@ function destinatairesLisibles(document: DocumentSnapshot<DocumentData>): string
   return lus;
 }
 
-function historiqueTrie(
-  historique: ModificationDestinataires[] | null | undefined,
-): ModificationDestinataires[] | null {
-  if (historique === null) return null;
+function historiqueTrie(historique: ModificationDestinataires[] | undefined): ModificationDestinataires[] {
   return [...(historique ?? [])].sort((a, b) => (a.leMs ?? 0) - (b.leMs ?? 0));
 }
 

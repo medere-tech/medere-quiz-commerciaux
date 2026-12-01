@@ -355,9 +355,9 @@ L'action **« Nouveau questionnaire »** (proposition) demande un titre, puis ou
   Le titre du refus : « Les destinataires du rapport d'état n'ont pas été modifiés. » (serveur)
 - Les adresses sont normalisées (espaces, majuscules, doublons) : la liste affichée après l'enregistrement est celle que rend le serveur. Enregistrer la même liste ne change rien.
 - **L'historique**, sous le champ, du plus ancien au plus récent : chaque modification avec **qui** (l'adresse de la personne de la qualité), **quand**, **l'ancienne liste et la nouvelle**. Sans modification, l'état vide le dit. Proposition : « Jamais modifiée depuis la création du questionnaire. »
-- **Deux états de panne**, qui ne bloquent pas l'écran :
-  - la liste est illisible en base : l'écran le dit, et l'enregistrement d'une nouvelle liste la répare. Proposition : « La liste des destinataires est illisible. Le rapport d'état ne partira pas tant qu'elle n'est pas corrigée : saisissez-la de nouveau, puis enregistrez. » ;
-  - l'historique est illisible : proposition : « L'historique des modifications n'a pas pu être lu. »
+- **Un état de panne**, qui ne bloque pas l'écran : la liste est illisible en base. L'écran le dit, et l'enregistrement d'une nouvelle liste la répare. Proposition : « La liste des destinataires est illisible. Le rapport d'état ne partira pas tant qu'elle n'est pas corrigée : saisissez-la de nouveau, puis enregistrez. »
+- **Une entrée d'historique illisible ne se dessine pas** (décision du 1er décembre 2026) : elle est sautée et journalisée côté serveur, et le reste de l'historique s'affiche. La maquette dessinait un état « L'historique des modifications n'a pas pu être lu » : il n'existe plus, une seule entrée abîmée ne devant pas cacher toutes les autres.
+- **« Supprimer le questionnaire » n'a pas de dessin** (décision du 1er décembre 2026). Il ne se propose que si aucune édition n'a jamais été ouverte ; il est construit avec les composants du système (bouton, dialogue de confirmation), sans aller-retour Claude Design pour un geste qui servira quelques fois.
 
 **Largeurs.** 375 : les éditions en cartes, puis le bloc des destinataires dessous ; l'historique replié par défaut. 1024 : les éditions, puis les destinataires, en une colonne. 1280 : les éditions à gauche, les destinataires à droite, ou en une colonne si le système le préfère.
 

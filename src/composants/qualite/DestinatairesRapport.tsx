@@ -64,7 +64,7 @@ export function DestinatairesRapport({
 }: {
   questionnaireId: string;
   destinataires: readonly string[] | null;
-  historique: readonly LigneHistorique[] | null;
+  historique: readonly LigneHistorique[];
   domaine: string;
 }) {
   const routeur = useRouter();
@@ -205,9 +205,7 @@ export function DestinatairesRapport({
           <Icone nom={historiqueOuvert ? 'up' : 'chevronDown'} taille={16} couleur="var(--neutral-70)" />
         </button>
         <div id={idHistorique} hidden={!historiqueOuvert}>
-          {historique === null ? (
-            <p className="qualite-q-historique-vide">L’historique des modifications n’a pas pu être lu.</p>
-          ) : historique.length === 0 ? (
+          {historique.length === 0 ? (
             <p className="qualite-q-historique-vide">Jamais modifiée depuis la création du questionnaire.</p>
           ) : (
             <ol className="qualite-q-historique-liste">

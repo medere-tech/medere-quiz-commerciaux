@@ -56,9 +56,12 @@ export type DetailPourLaPage = {
     salariesAyantTermine: number;
   }[];
   destinatairesRapport: readonly string[] | null;
-  historiqueDestinataires:
-    | readonly { par: string; leMs: number | null; ancien: readonly string[] | null; nouveau: readonly string[] }[]
-    | null;
+  historiqueDestinataires: readonly {
+    par: string;
+    leMs: number | null;
+    ancien: readonly string[] | null;
+    nouveau: readonly string[];
+  }[];
 };
 
 export type LigneEdition = {
@@ -140,12 +143,8 @@ function liste(adresses: readonly string[] | null): string {
 
 /**
  * L'historique, du plus ancien au plus récent, comme le serveur le trie.
- * `null` : illisible, l'écran le dit.
  */
-export function lignesHistorique(
-  historique: DetailPourLaPage['historiqueDestinataires'],
-): LigneHistorique[] | null {
-  if (historique === null) return null;
+export function lignesHistorique(historique: DetailPourLaPage['historiqueDestinataires']): LigneHistorique[] {
   return historique.map((modification) => {
     const quand =
       modification.leMs === null

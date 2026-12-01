@@ -2196,21 +2196,28 @@ describe('Les destinataires du rapport d’état, réglés dans l’espace quali
     ]);
   });
 
-  it('une entrée de journal illisible rend l’historique de son questionnaire null, sans toucher aux autres', async () => {
+  it('une entrée de journal illisible est sautée et journalisée : le reste de l’historique reste lisible', async () => {
     const { questionnaireId: abime } = await creerQuestionnaire('Hygiène des mains');
     const { questionnaireId: sain } = await creerQuestionnaire('Gestes et postures');
     await modifierDestinatairesRapport(abime, ['harry@medere.fr']);
     await modifierDestinatairesRapport(sain, ['harry@medere.fr']);
-    await etat.base!
+    const illisible = await etat.base!
       .collection('journalAudit')
       .add({ action: 'destinatairesRapport', questionnaireId: abime, par: 'justine@medere.fr', details: { nouveau: 'x' } });
+    // Une modification postérieure à l'entrée abîmée : elle ne doit pas disparaître avec elle.
+    await modifierDestinatairesRapport(abime, ['noemie@medere.fr']);
     const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const parId = new Map((await listerQuestionnaires()).map((resume) => [resume.id, resume]));
-      expect(parId.get(abime)?.historiqueDestinataires).toBeNull();
-      expect(parId.get(abime)?.destinatairesRapport).toEqual(['harry@medere.fr']);
+      expect(parId.get(abime)?.historiqueDestinataires.map((modification) => modification.nouveau)).toEqual([
+        ['harry@medere.fr'],
+        ['noemie@medere.fr'],
+      ]);
+      expect(parId.get(abime)?.destinatairesRapport).toEqual(['noemie@medere.fr']);
       expect(parId.get(sain)?.historiqueDestinataires).toHaveLength(1);
-      expect(bruit).toHaveBeenCalled();
+      expect(bruit).toHaveBeenCalledWith(
+        `Entrée de journal ${illisible.id} illisible : sautée dans l'historique des destinataires de ${abime}.`,
+      );
     } finally {
       bruit.mockRestore();
     }
@@ -2831,22 +2838,27 @@ describe('La page d’un questionnaire (B2)', () => {
     expect((await lireQuestionnaire(autre))?.historiqueDestinataires).toHaveLength(1);
   });
 
-  it('dit illisibles, sans tomber, des destinataires et un historique abîmés en base', async () => {
+  it('dit illisibles des destinataires abîmés en base, et saute une entrée d’historique abîmée, sans tomber', async () => {
     const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const { questionnaireId } = await creerQuestionnaire('Hygiène des mains');
+      await modifierDestinatairesRapport(questionnaireId, ['harry@medere.fr']);
       await etat.base!.collection('questionnaires').doc(questionnaireId).update({ destinatairesRapport: 'justine' });
-      await etat.base!.collection('journalAudit').add({
+      const illisible = await etat.base!.collection('journalAudit').add({
         action: 'destinatairesRapport',
         questionnaireId,
         par: 'justine@medere.fr',
         details: { ancien: null, nouveau: 42 },
       });
 
-      expect(await lireQuestionnaire(questionnaireId)).toMatchObject({
-        destinatairesRapport: null,
-        historiqueDestinataires: null,
-      });
+      const detail = await lireQuestionnaire(questionnaireId);
+      expect(detail?.destinatairesRapport).toBeNull();
+      expect(detail?.historiqueDestinataires.map((modification) => modification.nouveau)).toEqual([
+        ['harry@medere.fr'],
+      ]);
+      expect(bruit).toHaveBeenCalledWith(
+        `Entrée de journal ${illisible.id} illisible : sautée dans l'historique des destinataires de ${questionnaireId}.`,
+      );
     } finally {
       bruit.mockRestore();
     }
