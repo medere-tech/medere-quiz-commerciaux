@@ -223,7 +223,7 @@ Sur A5 et A6, une ligne discrète. Le serveur donne le statut de l'envoi et l'ad
 | Statut | Texte |
 |---|---|
 | Envoyé | « Un récapitulatif vous a été envoyé à prenom.nom@medere.fr. » (fixé) |
-| À envoyer, ou en cours d'envoi | « Le récapitulatif part dans quelques instants. » (fixé le 30 novembre). Une phrase, jamais un indicateur qui tourne. |
+| À envoyer, ou en cours d'envoi | « Un récapitulatif vous est envoyé par e-mail. » (fixé le 1er décembre, remplace « Le récapitulatif part dans quelques instants. »). Une phrase sans horloge : l'écran ne se rafraîchit pas, elle reste donc vraie tant qu'il est ouvert, et l'état réel apparaît au rechargement. Jamais un indicateur qui tourne. |
 | En échec, reprise automatique à venir | « Le récapitulatif n'est pas encore parti : son envoi sera retenté automatiquement. Votre résultat, lui, est enregistré. » |
 | En échec définitif (reprises épuisées) | « Le récapitulatif n'a pas pu partir. Votre résultat, lui, est enregistré ; l'équipe qualité peut relancer l'envoi. » (proposition) : aucune reprise n'est promise, puisqu'il n'y en aura pas. |
 | Caduc | rien. Pour un mail de fin, ce statut est une anomalie, journalisée par le serveur. |
@@ -328,7 +328,7 @@ L'action **« Nouveau questionnaire »** (proposition) demande un titre, puis ou
 - Erreur de lecture.
 - Refus de création :
   - « Le questionnaire ne peut pas être créé sans titre. », avec, sur le champ, « Le titre est obligatoire. » (serveur)
-  - un refus de configuration, qui commence par « Le questionnaire n'a pas été créé : QUALITE_EMAILS, qui donne la liste initiale des destinataires du rapport d'état, est refusée. » (serveur). Il s'adresse à Déthié ; l'afficher en entier.
+  - un refus de configuration : « Le questionnaire n’a pas été créé : la liste initiale des destinataires du rapport d’état, fixée dans la configuration du serveur, contient une adresse refusée. Prévenez l’administrateur technique ; une fois la configuration corrigée, créez de nouveau le questionnaire. » (serveur, `MESSAGE_GRAINE_REFUSEE`). **Ni nom de variable ni adresse à l'écran** (décision du 1er décembre 2026, comme les motifs techniques des rapports) : le détail, `QUALITE_EMAILS` et l'adresse refusée, part dans les journaux du serveur.
 
 **Largeurs.** 375 : des cartes empilées. 1024 et 1280 : un tableau, sans trait sous chaque ligne.
 

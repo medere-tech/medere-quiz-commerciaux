@@ -158,9 +158,9 @@ describe('phraseMail', () => {
     expect(phraseMail(mail({}))).toBe('Un récapitulatif vous a été envoyé à ines.morel@medere.fr.');
   });
 
-  it('à envoyer ou en cours : une phrase, pas un indicateur', () => {
-    expect(phraseMail(mail({ statut: 'aEnvoyer', envoyeLeMs: null }))).toBe("Le récapitulatif part dans quelques instants.");
-    expect(phraseMail(mail({ statut: 'enCours', envoyeLeMs: null }))).toBe("Le récapitulatif part dans quelques instants.");
+  it('à envoyer ou en cours : une phrase sans horloge, qui reste vraie sans rafraîchissement', () => {
+    expect(phraseMail(mail({ statut: 'aEnvoyer', envoyeLeMs: null }))).toBe("Un récapitulatif vous est envoyé par e-mail.");
+    expect(phraseMail(mail({ statut: 'enCours', envoyeLeMs: null }))).toBe("Un récapitulatif vous est envoyé par e-mail.");
   });
 
   it('en échec : la reprise n’est promise que si elle aura lieu', () => {
@@ -643,8 +643,8 @@ describe('A5 à A9 · la fin d’une tentative', () => {
       apres: '.',
     });
     expect(ligneMail({ ...base, statut: 'aEnvoyer' })).toMatchObject({
-      icone: 'refresh',
-      avant: 'Le récapitulatif part dans quelques instants.',
+      icone: 'mail',
+      avant: 'Un récapitulatif vous est envoyé par e-mail.',
       destinataire: null,
     });
     expect(ligneMail({ ...base, statut: 'echec' })?.icone).toBe('clock');

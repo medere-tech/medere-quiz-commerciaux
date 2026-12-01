@@ -429,8 +429,11 @@ export function lignesHistorique(
  * La phrase du mail de fin, sous le résultat (A7), ou `null` quand l'écran
  * n'en dit rien. Sans excuse ni alerte : le résultat ne dépend pas du mail.
  *
- * - **À envoyer ou en cours d'envoi** : une phrase, jamais un indicateur qui
- *   tourne. Le mail part dans `after()`, juste après la réponse de `terminer`.
+ * - **À envoyer ou en cours d'envoi** : une phrase **sans horloge**, vraie
+ *   tant que l'écran reste ouvert. « Part dans quelques instants », qui ne
+ *   bougeait jamais, promettait un mouvement que rien ne montrait ; l'écran ne
+ *   se rafraîchit pas, et l'état réel — échec définitif compris — apparaît au
+ *   rechargement. Le mail part dans `after()`, après la réponse de `terminer`.
  * - **En échec** : la promesse d'une reprise n'est faite que si elle aura lieu.
  *   Un échec définitif (`definitif`) ne repart que par « Relancer », dans
  *   l'espace qualité.
@@ -444,7 +447,7 @@ export function phraseMail(mail: EtatMail | null): string | null {
       return `Un récapitulatif vous a été envoyé à ${mail.destinataire}.`;
     case 'aEnvoyer':
     case 'enCours':
-      return "Le récapitulatif part dans quelques instants.";
+      return "Un récapitulatif vous est envoyé par e-mail.";
     case 'echec':
       return mail.definitif
         ? "Le récapitulatif n'a pas pu partir. Votre résultat, lui, est enregistré ; l'équipe qualité peut " +
@@ -723,7 +726,7 @@ export function invitationARefaire(
  */
 export function ligneMail(
   mail: EtatMail | null,
-): { icone: 'mail' | 'refresh' | 'clock'; avant: string; destinataire: string | null; apres: string } | null {
+): { icone: 'mail' | 'clock'; avant: string; destinataire: string | null; apres: string } | null {
   const phrase = phraseMail(mail);
   if (!mail || phrase === null) return null;
   if (mail.statut === 'envoye') {
@@ -735,7 +738,7 @@ export function ligneMail(
       apres: phrase.slice(debut + mail.destinataire.length),
     };
   }
-  return { icone: mail.statut === 'echec' ? 'clock' : 'refresh', avant: phrase, destinataire: null, apres: '' };
+  return { icone: mail.statut === 'echec' ? 'clock' : 'mail', avant: phrase, destinataire: null, apres: '' };
 }
 
 /** Une question de la correction d'une réussite, prête à dessiner. */

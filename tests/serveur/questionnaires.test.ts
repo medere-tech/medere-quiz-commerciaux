@@ -96,7 +96,7 @@ const {
   resultatsEdition,
   supprimerBrouillon,
 } = await import('@/lib/serveur/questionnaires');
-const { ErreurConflit, ErreurEtat, ErreurIntrouvable, ErreurReglagesRattrapage, ErreurRequete, ErreurValidation } =
+const { ErreurConflit, ErreurEtat, MESSAGE_GRAINE_REFUSEE, ErreurIntrouvable, ErreurReglagesRattrapage, ErreurRequete, ErreurValidation } =
   await import('@/lib/serveur/erreurs-questionnaires');
 // La passation, pour vérifier ce qu'un salarié peut encore faire après la clôture.
 const {
@@ -2036,13 +2036,22 @@ describe('Les destinataires du rapport d’état, réglés dans l’espace quali
     expect(await enBase(questionnaireId)).toEqual(['justine@medere.fr', 'harry@medere.fr']);
   });
 
-  it('une QUALITE_EMAILS invalide fait échouer la création, avec un message qui dit quoi corriger, sans rien écrire', async () => {
-    for (const qualiteEmails of [['justine@medere.fr', 'x@gmail.com'], ['x y@medere.fr'], ['@medere.fr']]) {
-      etat.qualiteEmails = qualiteEmails;
-      const refus = await rejet(creerQuestionnaire('Hygiène des mains'));
-      expect(refus, JSON.stringify(qualiteEmails)).toBeInstanceOf(ErreurEtat);
-      expect((refus as Error).message).toMatch(/^Le questionnaire n'a pas été créé : QUALITE_EMAILS/);
-      expect((refus as Error).message).toContain('Corrigez QUALITE_EMAILS dans la configuration du serveur.');
+  it('une QUALITE_EMAILS invalide fait échouer la création sans rien écrire : un motif fixe à l’écran, le détail aux journaux', async () => {
+    const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const qualiteEmails of [['justine@medere.fr', 'x@gmail.com'], ['x y@medere.fr'], ['@medere.fr']]) {
+        etat.qualiteEmails = qualiteEmails;
+        bruit.mockClear();
+        const refus = await rejet(creerQuestionnaire('Hygiène des mains'));
+        expect(refus, JSON.stringify(qualiteEmails)).toBeInstanceOf(ErreurEtat);
+        // Le motif s'affiche devant la qualité : ni variable, ni adresse.
+        expect((refus as Error).message).toBe(MESSAGE_GRAINE_REFUSEE);
+        expect((refus as Error).message).not.toMatch(/QUALITE_EMAILS|@|gmail/);
+        // Le détail, pour qui corrige la configuration.
+        expect(bruit).toHaveBeenCalledWith(expect.stringContaining('Corrigez QUALITE_EMAILS dans la configuration du serveur.'));
+      }
+    } finally {
+      bruit.mockRestore();
     }
     expect((await etat.base!.collection('questionnaires').get()).size).toBe(0);
     expect((await etat.base!.collection('editions').get()).size).toBe(0);

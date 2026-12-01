@@ -5837,3 +5837,284 @@ button.focus-q-quitter {
     padding: 12px 14px;
   }
 }
+
+
+/* ------------------------------------------------- l'espace qualité (B1)
+ *
+ * La coquille est celle des questionnaires (`.coquille-q`). La page prend la
+ * largeur de la maquette 10 : 1120 px à 1280, la fenêtre moins 96 à 1024.
+ *
+ * B1 : un seul balisage. À partir de 1200 px, un tableau à cinq colonnes, les
+ * envois en échec dans la leur ; de 720 à 1199, quatre colonnes, les envois
+ * sous le titre ; sous 720, des cartes empilées. Aucun trait sous les lignes :
+ * chaque ligne est une carte.
+ */
+
+.page-qualite {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.qualite-entete {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+}
+
+.qualite-entete-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.qualite-entete-action {
+  flex: none;
+  display: flex;
+  gap: 10px;
+}
+
+.qualite-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1.12;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.qualite-sous-titre {
+  margin: 12px 0 0;
+  max-width: 640px;
+  font-size: var(--body-md-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-liste {
+  margin-top: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qualite-lignes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qualite-ligne-entetes,
+.qualite-ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px 190px 240px 24px;
+  gap: 24px;
+}
+
+.qualite-ligne-entetes {
+  padding: 0 22px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.qualite-ligne {
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  text-decoration: none;
+  color: inherit;
+}
+
+.qualite-ligne:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.qualite-ligne-titre {
+  min-width: 0;
+}
+
+.qualite-ligne-nom {
+  display: block;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-heading);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* À 1280, les envois ont leur colonne : pas de copie sous le titre. */
+.qualite-ligne-envois-sous {
+  display: none;
+  margin-top: 6px;
+}
+
+.qualite-ligne-edition {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qualite-ligne-numero {
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+  white-space: nowrap;
+}
+
+.qualite-ligne-numero-long {
+  display: none;
+}
+
+.qualite-ligne-termines {
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+}
+
+.qualite-ligne-discret {
+  color: var(--neutral-60);
+}
+
+.qualite-envois {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.qualite-envois-relancer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.qualite-envois-reprise {
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.qualite-envois-aucun {
+  font-size: 13px;
+  color: var(--neutral-60);
+}
+
+.qualite-ligne-chevron {
+  display: flex;
+}
+
+/* 1024 : quatre colonnes, les envois passent sous le titre. */
+@media (max-width: 1199px) {
+  /* La maquette pose la page à la fenêtre moins 96 : 24 de plus de chaque côté que la coquille. */
+  .page-qualite {
+    max-width: calc(100% - 48px);
+  }
+
+  .qualite-ligne-entetes,
+  .qualite-ligne {
+    grid-template-columns: minmax(0, 1fr) 150px 170px 24px;
+  }
+
+  .qualite-ligne-envois-colonne {
+    display: none;
+  }
+
+  .qualite-ligne-envois-sous {
+    display: block;
+  }
+
+  .qualite-liste {
+    margin-top: 40px;
+  }
+}
+
+/* Au téléphone : des cartes empilées, l'action en pleine largeur sous le titre. */
+@media (max-width: 719px) {
+  .page-qualite {
+    max-width: none;
+  }
+
+  .qualite-entete {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .qualite-entete-action > * {
+    width: 100%;
+  }
+
+  .qualite-titre {
+    font-size: 27px;
+  }
+
+  .qualite-sous-titre {
+    font-size: var(--body-sm-size);
+  }
+
+  .qualite-liste {
+    margin-top: 28px;
+  }
+
+  .qualite-lignes {
+    gap: 10px;
+  }
+
+  .qualite-ligne-entetes {
+    display: none;
+  }
+
+  .qualite-ligne {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 18px;
+    border-radius: var(--radius-xl);
+  }
+
+  .qualite-ligne-edition {
+    order: 1;
+    margin-top: 10px;
+  }
+
+  .qualite-ligne-numero {
+    font-size: 13px;
+    color: var(--neutral-70);
+  }
+
+  .qualite-ligne-numero-long {
+    display: inline;
+  }
+
+  .qualite-ligne-termines {
+    order: 2;
+    margin-top: 8px;
+    color: var(--neutral-80);
+  }
+
+  .qualite-ligne-termines.qualite-ligne-discret {
+    color: var(--neutral-60);
+  }
+
+  .qualite-ligne-envois-sous {
+    order: 3;
+    margin-top: 8px;
+  }
+
+  /* Les envois quittent le titre pour le bas de la carte. */
+  .qualite-ligne-titre {
+    display: contents;
+  }
+
+  .qualite-ligne-chevron {
+    display: none;
+  }
+}

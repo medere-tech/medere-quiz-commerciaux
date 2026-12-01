@@ -42,20 +42,29 @@ describe('basculesDe', () => {
     expect(libelles(CAMILLE, 'entrainement')).toEqual([]);
   });
 
-  it('le back-office : voir le parcours', () => {
+  it('le back-office : voir le parcours, et l’espace qualité pour qui en est', () => {
+    // Noémie n'est pas de la qualité : sa bascule reste celle d'avant.
     expect(libelles(NOEMIE, 'backOffice')).toEqual(['Voir le parcours']);
-    expect(libelles(HARRY, 'backOffice')).toEqual(['Voir le parcours']);
+    expect(libelles(HARRY, 'backOffice')).toEqual(['Voir le parcours', 'Espace qualité']);
+    expect(basculesDe(HARRY, 'backOffice').map((bascule) => bascule.route)).toEqual(['/', '/qualite']);
+  });
+
+  it('l’espace qualité : le back-office pour un administrateur, rien pour Justine', () => {
+    expect(libelles(HARRY, 'qualite')).toEqual(['Back-office pédagogique']);
+    expect(libelles(JUSTINE, 'qualite')).toEqual([]);
+    expect(libelles({ admin: false, qualite: true, commercial: true }, 'qualite')).toEqual(['Entraînement']);
   });
 
   it('les questionnaires : l’entraînement pour un commercial, le back-office pour un administrateur', () => {
     expect(libelles(CAMILLE, 'questionnaires')).toEqual(['Entraînement']);
-    expect(libelles(HARRY, 'questionnaires')).toEqual(['Back-office pédagogique']);
+    expect(libelles(HARRY, 'questionnaires')).toEqual(['Espace qualité', 'Back-office pédagogique']);
     expect(libelles({ admin: true, qualite: false, commercial: true }, 'questionnaires')).toEqual([
       'Entraînement',
       'Back-office pédagogique',
     ]);
     expect(libelles(INES, 'questionnaires')).toEqual([]);
-    expect(libelles(JUSTINE, 'questionnaires')).toEqual([]);
+    // Justine atterrit sur ses questionnaires : l'espace qualité est à un clic.
+    expect(libelles(JUSTINE, 'questionnaires')).toEqual(['Espace qualité']);
     // Inconnu : on ne retire pas à un commercial le chemin de son entraînement.
     expect(libelles(INCONNU, 'questionnaires')).toEqual(['Entraînement']);
   });

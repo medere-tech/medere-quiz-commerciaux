@@ -2,6 +2,7 @@ import { Icone } from '@/composants/ds/Icone';
 import { BarreSeuil } from '@/composants/questionnaires/BarreSeuil';
 import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
 import { HistoriqueTentatives } from '@/composants/questionnaires/HistoriqueTentatives';
+import { LancementPartage } from '@/composants/questionnaires/LancementPartage';
 import { OptionQuestionnaire } from '@/composants/questionnaires/OptionQuestionnaire';
 import { RefaireLeQuiz } from '@/composants/questionnaires/RefaireLeQuiz';
 import { RenduPlan } from '@/composants/questionnaires/RenduPlan';
@@ -123,7 +124,7 @@ export function ResultatTentative({
   mail,
   historique,
 }: ProprietesResultat) {
-  return (
+  const contenu = (
     <div className="focus-q-corps resultat-q">
       <h1 className="visuellement-cache">{score.reussi ? 'Questionnaire réussi' : 'Résultat de votre tentative'}</h1>
       <CarteScore {...score} />
@@ -173,6 +174,9 @@ export function ResultatTentative({
       )}
     </div>
   );
+  // Les deux « Refaire le quiz » — sous le score, et son rappel au téléphone —
+  // partagent un seul lancement, donc une seule garde.
+  return refaire ? <LancementPartage editionId={editionId}>{contenu}</LancementPartage> : contenu;
 }
 
 function CarteScore({

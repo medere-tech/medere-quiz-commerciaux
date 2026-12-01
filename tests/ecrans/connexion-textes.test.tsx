@@ -74,3 +74,25 @@ describe('Sous /questionnaires, le questionnaire', () => {
     );
   });
 });
+
+describe('Sous /qualite, l’espace qualité', () => {
+  for (const chemin of ['/qualite', '/qualite/questionnaires/q1']) {
+    it(`${chemin} : parle de l’espace qualité, ni du questionnaire à remplir ni de la série`, () => {
+      adresse = chemin;
+      const { container } = render(<Connexion motif="anonyme" />);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Espace qualité');
+      expect(container.textContent).toContain('Vous arrivez sur la liste des questionnaires dès la connexion faite.');
+      expect(container.textContent).not.toContain('vous attend');
+      for (const quiz of ['série', 'catalogue', 'dix questions']) {
+        expect(container.textContent?.toLowerCase()).not.toContain(quiz);
+      }
+      expect(screen.getByRole('button', { name: 'Se connecter avec Google' })).toBeTruthy();
+    });
+  }
+
+  it('un chemin qui commence comme /qualite sans en être ne bascule pas', () => {
+    adresse = '/qualites';
+    render(<Connexion motif="anonyme" />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe('Espace qualité');
+  });
+});

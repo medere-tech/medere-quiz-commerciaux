@@ -4,7 +4,8 @@ import { Avis } from '@/composants/ds/Avis';
 import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton } from '@/composants/ds/primitives';
-import { MESSAGE_LANCEMENT_RESEAU, useLancerTentative } from '@/composants/questionnaires/lancer-tentative';
+import { useLancementPartage } from '@/composants/questionnaires/LancementPartage';
+import { MESSAGE_LANCEMENT_RESEAU } from '@/composants/questionnaires/lancer-tentative';
 
 /**
  * « Refaire le quiz », à la fin d'un échec (A6) : l'échéance et l'action, sur
@@ -16,6 +17,13 @@ import { MESSAGE_LANCEMENT_RESEAU, useLancerTentative } from '@/composants/quest
  *
  * `rappel` : au téléphone, la maquette répète le bouton seul après le plan de
  * consolidation, pour qui l'a lu jusqu'au bout. Il est masqué au bureau.
+ *
+ * **Les deux boutons partagent une seule garde** : ils lisent le lancement de
+ * `LancementPartage`, posé une fois autour de l'écran. Une garde par bouton
+ * laisserait passer une tape sur chacun — le second `/commencer`, retardé par
+ * le conflit de transaction, peut arriver après la fin du premier et ouvrir
+ * une seconde tentative (tâche 5). L'état et l'avis s'affichent sous le
+ * bouton touché.
  */
 export function RefaireLeQuiz({
   editionId,
@@ -30,13 +38,14 @@ export function RefaireLeQuiz({
   tentativeSuivante: number;
   rappel?: boolean;
 }) {
-  const { lancer, enCours, refus, panneReseau } = useLancerTentative(editionId);
+  const { lancer, origine, enCours, refus, panneReseau } = useLancementPartage(editionId);
+  const ici = origine === (rappel ? 'rappel' : 'bloc');
 
   const bouton = (
     <Bouton
       taille="lg"
       disabled={enCours || refus !== null}
-      onClick={() => void lancer()}
+      onClick={() => void lancer(rappel ? 'rappel' : 'bloc')}
       iconeGauche={<Icone nom="refresh" taille={16} />}
       className="resultat-q-refaire-bouton"
     >
@@ -46,8 +55,8 @@ export function RefaireLeQuiz({
 
   const suites = (
     <>
-      {enCours && <EtatEnregistrement etat="enCours" libelle={`Lancement de la tentative ${tentativeSuivante}…`} />}
-      {(refus || panneReseau) && (
+      {ici && enCours && <EtatEnregistrement etat="enCours" libelle={`Lancement de la tentative ${tentativeSuivante}…`} />}
+      {ici && (refus || panneReseau) && (
         <Avis ton="neutre" compact>
           {refus ?? MESSAGE_LANCEMENT_RESEAU}
         </Avis>

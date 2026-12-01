@@ -13,7 +13,9 @@ import { initiales } from '@/lib/session/avatar';
 
 /**
  * La coquille des questionnaires : un en-tête horizontal, et rien du parcours
- * commercial (maquettes 9 et 10).
+ * commercial (maquettes 9 et 10). **Elle sert les deux espaces** : celui du
+ * salarié (`/questionnaires`) et l'espace qualité (`/qualite`), qui n'en
+ * changent que les sections, les passages et le contexte de la marque.
  *
  * **Pas `Coquille`.** La barre latérale du parcours et du back-office tire le
  * SDK Firebase — avatar, compteurs, déconnexion — pour des écrans qui lisent
@@ -99,11 +101,14 @@ export function CoquilleQuestionnaires({
   nom,
   entrees,
   bascules,
+  contexte = 'Questionnaires',
   children,
 }: {
   nom: string;
   entrees: readonly EntreeQuestionnaires[];
   bascules: readonly Bascule[];
+  /** Ce que la marque annonce : « Questionnaires » pour le salarié, « Espace qualité » pour la qualité. */
+  contexte?: string;
   children: ReactNode;
 }) {
   const chemin = usePathname();
@@ -189,7 +194,7 @@ export function CoquilleQuestionnaires({
   return (
     <div className="coquille-q">
       <header className="coquille-q-entete">
-        <Marque contexte="Questionnaires" />
+        <Marque contexte={contexte} />
 
         <nav className="coquille-q-nav" aria-label="Sections des questionnaires">
           {liensEntrees()}
@@ -242,7 +247,7 @@ export function CoquilleQuestionnaires({
           <aside ref={tiroir} className="coquille-q-tiroir" aria-label="Menu">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <Marque contexte="Questionnaires" />
+                <Marque contexte={contexte} />
               </span>
               <button
                 type="button"

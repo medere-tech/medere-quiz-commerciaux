@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fauxRouteur } from '../aide/faux';
@@ -264,6 +264,24 @@ describe('A6 · un échec, l’édition ouverte', () => {
     fireEvent.click(boutons[0]!);
     await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1/passation'));
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/api/questionnaires/e1/commencer']);
+  });
+
+  it('les deux « Refaire » partagent une seule garde : une tape sur chacun n’envoie qu’un /commencer', async () => {
+    // Le serveur ne tient pas lieu de garde : un second /commencer retardé par
+    // le conflit de transaction peut arriver après la fin du premier et ouvrir
+    // une seconde tentative (tâche 5). Les deux tapes tombent dans le même lot
+    // de React, avant tout nouveau rendu : `disabled` ne les arrête pas, seule
+    // la garde tenue hors du rendu le fait — à condition d'être unique.
+    rendre(echouee());
+    const [bloc, rappel] = screen.getAllByRole('button', { name: 'Refaire le quiz' });
+    await act(async () => {
+      bloc!.click();
+      rappel!.click();
+    });
+    await waitFor(() => expect(pousser).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    // L'état s'affiche sous le bouton touché, et sous lui seul.
+    expect(screen.getAllByText('Lancement de la tentative 2…')).toHaveLength(1);
   });
 
   it('l’échéance passée reste une proposition', () => {

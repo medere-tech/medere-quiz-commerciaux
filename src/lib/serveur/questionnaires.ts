@@ -49,6 +49,7 @@ import {
   ErreurRequete,
   ErreurValidation,
   MESSAGE_EDITION_INTROUVABLE,
+  MESSAGE_GRAINE_REFUSEE,
   MESSAGE_QUESTIONNAIRE_INTROUVABLE,
 } from '@/lib/serveur/erreurs-questionnaires';
 import {
@@ -414,8 +415,9 @@ function historiqueTrie(
  * de `destinatairesRapport`, que la qualité change ensuite dans son espace.
  * **Elle passe par la même normalisation et la même validation qu'une
  * modification** (`jugerDestinataires`) : une adresse de `QUALITE_EMAILS` qui
- * ne la passe pas fait échouer la création (`ErreurEtat`, 409), avec un
- * message qui dit quoi corriger, avant toute écriture.
+ * ne la passe pas fait échouer la création (`ErreurEtat`, 409), avant toute
+ * écriture : un motif fixe à l'écran (`MESSAGE_GRAINE_REFUSEE`), le détail
+ * dans les journaux.
  */
 export async function creerQuestionnaire(titre: unknown): Promise<QuestionnaireCree> {
   const session = await exigerQualite();
@@ -429,10 +431,12 @@ export async function creerQuestionnaire(titre: unknown): Promise<QuestionnaireC
 
   const graine = jugerDestinataires(envServeur.adressesQualite);
   if ('refus' in graine) {
-    throw new ErreurEtat(
-      `Le questionnaire n'a pas été créé : QUALITE_EMAILS, qui donne la liste initiale des destinataires du ` +
+    // Le détail, pour qui corrige la configuration : les journaux, pas l'écran.
+    console.error(
+      `Création de questionnaire refusée : QUALITE_EMAILS, qui donne la liste initiale des destinataires du ` +
         `rapport d'état, est refusée. ${graine.refus} Corrigez QUALITE_EMAILS dans la configuration du serveur.`,
     );
+    throw new ErreurEtat(MESSAGE_GRAINE_REFUSEE);
   }
 
   const base = firestoreAdmin();

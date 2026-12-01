@@ -25,9 +25,18 @@ export const MESSAGE_LANCEMENT_RESEAU = 'La tentative n’a pas pu être lancée
  *   Une panne de réseau, elle, laisse réessayer.
  *
  * Une demande en vol est abandonnée quand l'écran part (CLAUDE.md).
+ *
+ * **Une garde par écran, pas par bouton.** Quand un écran porte deux boutons
+ * qui lancent la même tentative — A6 au téléphone —, ils partagent un seul
+ * appel de ce crochet (`LancementPartage`) : deux gardes laisseraient passer
+ * une tape sur chacun, et c'est la course de la tâche 5.
+ *
+ * `origine` dit d'où vient le lancement en cours, pour que l'état et l'avis
+ * s'affichent sous le bouton touché, et sous lui seul.
  */
 export function useLancerTentative(editionId: string): {
-  lancer: () => Promise<void>;
+  lancer: (origine?: string) => Promise<void>;
+  origine: string | null;
   enCours: boolean;
   /** Le refus du serveur, mot pour mot ; `null` sans refus. */
   refus: string | null;
@@ -37,14 +46,16 @@ export function useLancerTentative(editionId: string): {
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
   const [panneReseau, setPanneReseau] = useState(false);
+  const [origine, setOrigine] = useState<string | null>(null);
   const abandon = useRef<AbortController | null>(null);
   const demandee = useRef(false);
 
   useEffect(() => () => abandon.current?.abort(), []);
 
-  async function lancer() {
+  async function lancer(depuis?: string) {
     if (demandee.current) return;
     demandee.current = true;
+    setOrigine(depuis ?? null);
     setEnCours(true);
     setRefus(null);
     setPanneReseau(false);
@@ -73,5 +84,5 @@ export function useLancerTentative(editionId: string): {
     }
   }
 
-  return { lancer, enCours, refus, panneReseau };
+  return { lancer, origine, enCours, refus, panneReseau };
 }

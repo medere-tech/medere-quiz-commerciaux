@@ -6,9 +6,10 @@ import type { NomIcone } from '@/composants/ds/Icone';
 /**
  * Les espaces de l'application, et les passages de l'un à l'autre.
  *
- * Trois mondes : l'**entraînement** des commerciaux (`/`), le **back-office**
+ * Quatre mondes : l'**entraînement** des commerciaux (`/`), le **back-office**
  * pédagogique (`/admin`), les **questionnaires** de tous les salariés
- * (`/questionnaires`). Un passage — une bascule — mène d'un monde à un autre ;
+ * (`/questionnaires`) et l'**espace qualité** qui les rédige et en rend compte
+ * (`/qualite`). Un passage — une bascule — mène d'un monde à un autre ;
  * il n'est jamais une section du monde où l'on est.
  *
  * **Une liste, et non plus une bascule.** Harry et Déthié ont plusieurs mondes
@@ -79,6 +80,18 @@ export const VERS_LE_BACK_OFFICE_PEDAGOGIQUE: Bascule = {
 };
 
 /**
+ * Vers l'espace qualité (`/qualite`), pour qui porte le claim `qualite` :
+ * depuis le back-office (Harry, Déthié) et depuis ses propres questionnaires
+ * (Justine, qui y atterrit). Le libellé est celui du rail de la maquette 10.
+ * `shield` : l'espace où se tiennent les preuves.
+ */
+export const VERS_L_ESPACE_QUALITE: Bascule = {
+  route: '/qualite',
+  libelle: 'Espace qualité',
+  icone: 'shield',
+};
+
+/**
  * Les sections de l'entraînement, dans la coquille du parcours.
  *
  * Ici plutôt que dans `Coquille` : le layout du parcours est un composant
@@ -107,7 +120,7 @@ export const NAVIGATION_COMMERCIAL: Entree[] = [
   { libelle: 'Session du jeudi', icone: 'users', chemin: '/session', route: '/session' },
 ];
 
-export type Espace = 'entrainement' | 'backOffice' | 'questionnaires';
+export type Espace = 'entrainement' | 'backOffice' | 'questionnaires' | 'qualite';
 
 /** Les passages à montrer à cette personne, depuis cet espace, dans cet ordre. */
 export function basculesDe(droits: Droits, espace: Espace): Bascule[] {
@@ -116,11 +129,20 @@ export function basculesDe(droits: Droits, espace: Espace): Bascule[] {
       return droits.admin ? [VERS_LE_BACK_OFFICE] : [];
     case 'backOffice':
       // Seuls les administrateurs y entrent : la garde du layout les a déjà filtrés.
-      return [VERS_LE_PARCOURS];
+      // Pour Noémie, administratrice seule, la liste reste exactement celle d'avant.
+      return [VERS_LE_PARCOURS, ...(droits.qualite ? [VERS_L_ESPACE_QUALITE] : [])];
     case 'questionnaires':
       return [
         // `null` compte comme commercial, comme partout : ne jamais retirer à un
         // commercial le chemin de son entraînement faute d'annuaire lu.
+        ...(droits.commercial !== false ? [VERS_L_ENTRAINEMENT] : []),
+        ...(droits.qualite ? [VERS_L_ESPACE_QUALITE] : []),
+        ...(droits.admin ? [VERS_LE_BACK_OFFICE_PEDAGOGIQUE] : []),
+      ];
+    case 'qualite':
+      // Seule l'équipe qualité y entre. « Mes questionnaires » y est une section
+      // (maquette 10), pas un passage : il ne figure pas ici.
+      return [
         ...(droits.commercial !== false ? [VERS_L_ENTRAINEMENT] : []),
         ...(droits.admin ? [VERS_LE_BACK_OFFICE_PEDAGOGIQUE] : []),
       ];

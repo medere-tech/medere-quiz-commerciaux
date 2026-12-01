@@ -20,6 +20,18 @@ export const MESSAGE_REQUETE_ILLISIBLE = 'Requête illisible.';
 export const MESSAGE_EDITION_INTROUVABLE = "Cette édition n'existe pas, ou elle a été supprimée.";
 export const MESSAGE_QUESTIONNAIRE_INTROUVABLE = "Ce questionnaire n'existe pas.";
 
+/**
+ * Le refus de création quand la liste initiale des destinataires est refusée.
+ * **Un motif fixe, sans nom de variable ni adresse** : il s'affiche dans
+ * l'espace qualité, devant Justine, comme celui d'un rapport sans adresse
+ * (`MESSAGE_SANS_ADRESSE`). Le détail technique — la variable, l'adresse
+ * refusée — part dans les journaux du serveur (décision du 1er décembre 2026).
+ */
+export const MESSAGE_GRAINE_REFUSEE =
+  'Le questionnaire n’a pas été créé : la liste initiale des destinataires du rapport d’état, fixée dans la ' +
+  'configuration du serveur, contient une adresse refusée. Prévenez l’administrateur technique ; une fois la ' +
+  'configuration corrigée, créez de nouveau le questionnaire.';
+
 /** 409 : un autre enregistrement est passé entre la lecture et l'écriture. */
 export class ErreurConflit extends Error {
   readonly statut = 409;
