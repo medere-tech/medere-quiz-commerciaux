@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
 import { Bouton, Carte } from '@/composants/ds/primitives';
@@ -24,6 +25,18 @@ import { TAILLE_SERIE } from '@/lib/serie/tirage';
  * carte centrée, ton, hiérarchie.
  */
 export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
+  /*
+   * **Le chemin demandé décide du texte, pas du dessin.** Un salarié qui ouvre
+   * le lien d'une édition reçu par mail arrive ici avant d'avoir vu le
+   * questionnaire ; la moitié n'a jamais ouvert l'outil. Lui annoncer « votre
+   * série du jour » serait incompréhensible. Sous `/questionnaires`, l'écran
+   * parle du questionnaire ; partout ailleurs, le texte du quiz commercial
+   * reste celui d'avant, au caractère près (`tests/ecrans/connexion-textes.test.tsx`).
+   *
+   * Aucune durée, aucun nombre de questions : seule l'édition les connaît, et
+   * cet écran ne la lit pas.
+   */
+  const questionnaire = usePathname()?.startsWith('/questionnaires') ?? false;
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string>();
 
@@ -93,7 +106,12 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
         </span>
 
         <span style={{ position: 'relative' }}>
-          <Marque contexte="Quiz Médéré" taille={34} tailleLibelle="var(--body-md-size)" fond="encre" />
+          <Marque
+            contexte={questionnaire ? 'Questionnaires' : 'Quiz Médéré'}
+            taille={34}
+            tailleLibelle="var(--body-md-size)"
+            fond="encre"
+          />
         </span>
 
         <div className="connexion-promesse-marque">
@@ -108,11 +126,23 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
               textWrap: 'pretty',
             }}
           >
-            Dix minutes par jour, et le catalogue{' '}
-            <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
-              ne vous surprend plus
-            </em>
-            .
+            {questionnaire ? (
+              <>
+                Un questionnaire de{' '}
+                <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
+                  l’équipe qualité
+                </em>
+                .
+              </>
+            ) : (
+              <>
+                Dix minutes par jour, et le catalogue{' '}
+                <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
+                  ne vous surprend plus
+                </em>
+                .
+              </>
+            )}
           </h2>
           <p
             style={{
@@ -127,8 +157,9 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
                 être lu ici : cet écran est le seul qui ne charge pas Firestore,
                 et l'y remettre coûterait 166 ko au premier écran de chaque
                 visite. Un nombre inventé serait pire qu'un nombre absent. */}
-            Des questions écrites par la responsable pédagogique, sur les formations du
-            catalogue et leurs modalités.
+            {questionnaire
+              ? 'Il fait partie de la démarche qualité de Médéré. Vos réponses sont enregistrées au fil de l’eau : vous pouvez vous arrêter et reprendre plus tard.'
+              : 'Des questions écrites par la responsable pédagogique, sur les formations du catalogue et leurs modalités.'}
           </p>
         </div>
       </aside>
@@ -151,7 +182,21 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
             textWrap: 'pretty',
           }}
         >
-          {motif === 'anonyme' ? (
+          {motif === 'anonyme' && questionnaire ? (
+            <>
+              Un questionnaire{' '}
+              <em
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontStyle: 'italic',
+                  fontWeight: 400,
+                }}
+              >
+                vous attend
+              </em>
+              .
+            </>
+          ) : motif === 'anonyme' ? (
             <>
               Le catalogue Médéré,{' '}
               <em
@@ -165,6 +210,8 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
               </em>
               .
             </>
+          ) : questionnaire ? (
+            'Cette adresse n’ouvre pas les questionnaires'
           ) : (
             'Cette adresse n’ouvre pas l’entraînement'
           )}
@@ -179,9 +226,13 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
             textWrap: 'pretty',
           }}
         >
-          {motif === 'anonyme'
-            ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES}. Six minutes suffisent pour une série.`
-            : `L’entraînement est réservé aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`}
+          {questionnaire
+            ? motif === 'anonyme'
+              ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES} pour l’ouvrir.`
+              : `Les questionnaires sont réservés aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`
+            : motif === 'anonyme'
+              ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES}. Six minutes suffisent pour une série.`
+              : `L’entraînement est réservé aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`}
         </p>
 
         {erreur && (
@@ -196,9 +247,13 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
           * pas : l'écran y est large et la promesse est déjà dans le panneau.
           */}
         <p className="connexion-promesse">
-          <Icone nom="clock" taille={17} couleur="var(--neutral-60)" />
+          <Icone nom={questionnaire ? 'mail' : 'clock'} taille={17} couleur="var(--neutral-60)" />
           <span>
-            Votre série du jour vous attend : {TAILLE_SERIE} questions, quelques minutes.
+            {questionnaire ? (
+              'Vous arrivez sur le questionnaire dès la connexion faite.'
+            ) : (
+              <>Votre série du jour vous attend : {TAILLE_SERIE} questions, quelques minutes.</>
+            )}
           </span>
         </p>
 

@@ -4588,3 +4588,338 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
   background: var(--surface-card);
   box-shadow: var(--shadow-raised);
 }
+
+/* ------------------------------------------------- une édition, mode focus (A2, A9)
+ *
+ * Sans coquille : un en-tête, une colonne de lecture de 760 px, et l'action en
+ * bas de l'écran. **L'action est fixée à la fenêtre, à toutes les largeurs** —
+ * la maquette la pose au pied du cadre, et un salarié qui lit une longue
+ * description doit pouvoir commencer sans revenir chercher le bouton. La page
+ * réserve sa hauteur seulement quand elle porte la barre (`.focus-q-avec-pied`).
+ */
+
+.focus-q {
+  min-height: 100vh;
+  background: var(--surface-page);
+}
+
+.focus-q-entete {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 0 40px;
+  background: var(--surface-card);
+}
+
+.focus-q-titre {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.focus-q-quitter {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+  text-decoration: none;
+}
+
+.focus-q-quitter:hover {
+  color: var(--text-heading);
+  text-decoration: none;
+}
+
+.focus-q-corps {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 52px 24px 40px;
+}
+
+/* La hauteur de la barre d'action, et un peu d'air : rien ne reste caché dessous. */
+.focus-q-avec-pied {
+  padding-bottom: 140px;
+}
+
+.intro-q-edition {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.intro-q-titre {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1.12;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.intro-q-chiffres {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.intro-q-chiffre {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.intro-q-chiffre-valeur {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.intro-q-chiffre-libelle {
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.intro-q-description {
+  margin-top: 28px;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.intro-q-description p {
+  margin: 0;
+  font-size: var(--body-md-size);
+  line-height: 1.65;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.intro-q-regles {
+  margin: 32px 0 0;
+  padding: 22px 24px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.intro-q-regle {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.intro-q-regle-icone {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--surface-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.intro-q-regle-titre {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.intro-q-regle-detail {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.intro-q-historique:not(:empty) {
+  margin-top: 40px;
+}
+
+.etat-q-carte {
+  margin-top: 16px;
+}
+
+.etat-q-precision {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+/* A8 · l'historique : des lignes à fond alterné, jamais un trait sous chaque ligne. */
+.historique-q-titre {
+  margin: 0;
+  font-size: var(--heading-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.historique-q-liste {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.historique-q-ligne {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  font-size: var(--body-sm-size);
+}
+
+.historique-q-ligne:nth-child(odd) {
+  background: var(--surface-card);
+}
+
+.historique-q-numero {
+  flex: none;
+  width: 110px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.historique-q-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--neutral-70);
+}
+
+.historique-q-score {
+  color: var(--text-body);
+}
+
+/* La barre d'action, fixée au bas de la fenêtre. */
+.focus-q-pied {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.focus-q-pied-contenu {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  min-height: 88px;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.focus-q-pied-action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 719px) {
+  .focus-q-entete {
+    height: 60px;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+  }
+
+  .focus-q-titre {
+    display: none;
+  }
+
+  .focus-q-corps {
+    padding: 22px 20px 32px;
+  }
+
+  .focus-q-avec-pied {
+    padding-bottom: 150px;
+  }
+
+  .intro-q-titre {
+    font-size: 27px;
+  }
+
+  .intro-q-chiffres {
+    margin-top: 22px;
+    gap: 20px;
+  }
+
+  .intro-q-chiffre-valeur {
+    font-size: 21px;
+  }
+
+  .intro-q-description {
+    margin-top: 22px;
+  }
+
+  .intro-q-description p {
+    font-size: var(--body-sm-size);
+  }
+
+  .intro-q-regles {
+    margin-top: 22px;
+    padding: 16px 18px;
+    gap: 14px;
+  }
+
+  .intro-q-historique:not(:empty) {
+    margin-top: 28px;
+  }
+
+  .historique-q-ligne {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 12px 14px;
+  }
+
+  .historique-q-numero {
+    width: auto;
+  }
+
+  .focus-q-pied-contenu {
+    min-height: 0;
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  /* Au pouce : l'action en pleine largeur, l'état de la demande dessous. */
+  .focus-q-pied-action {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .focus-q-bouton {
+    width: 100%;
+  }
+}

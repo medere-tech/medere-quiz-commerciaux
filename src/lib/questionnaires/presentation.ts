@@ -238,6 +238,182 @@ export function ligneAccueil(edition: EditionALAccueil, maintenantMs: number): L
   }
 }
 
+/* ------------------------------------------------------------- une édition (A2, A9) */
+
+/**
+ * Ce que l'écran d'une édition lit de `lirePassation`, champ à champ — redit
+ * ici pour que ce module reste lisible dans le navigateur.
+ */
+export type VueALEcran = {
+  edition: {
+    id: string;
+    numero: number;
+    titre: string;
+    description: string;
+    nombreQuestions: number;
+    statut: 'ouverte' | 'close';
+    seuil: number;
+    delaiRattrapageJours: number;
+    rappelAvantEcheanceJours: number;
+  };
+  questions: readonly { id: string }[];
+  etat: EtatSalarie;
+  echeanceMs: number | null;
+  historique: readonly { numero: number; pourcentage: number; reussi: boolean; termineLeMs: number }[];
+  tentative:
+    | { numero: number; statut: 'enCours'; reponses: Readonly<Record<string, readonly string[]>> }
+    | { numero: number; statut: 'terminee' }
+    | { numero: number; statut: 'interrompue'; interrompueLeMs: number | null }
+    | null;
+};
+
+export type EcranEdition =
+  | { sorte: 'introuvable' }
+  | { sorte: 'close' }
+  | { sorte: 'interrompue'; numero: number; interrompueLeMs: number | null }
+  /** Une tentative terminée qui n'appelle pas de rattrapage : son résultat (A5, A6 sur une édition close). */
+  | { sorte: 'resultat' }
+  | { sorte: 'introduction'; action: 'commencer' | 'reprendre' | 'refaire' };
+
+/**
+ * Quel écran montrer pour une édition, d'après ce que le serveur en dit.
+ *
+ * - Introuvable : l'édition n'existe pas, ou n'est qu'un brouillon — le
+ *   serveur ne distingue pas, et l'écran non plus (un lien vers un brouillon
+ *   ne révèle rien).
+ * - Close et jamais commencée : rien à faire, et l'écran le dit.
+ * - Interrompue par la clôture : la tentative ne se termine plus.
+ * - Une tentative en cours : la reprendre.
+ * - Sous le seuil, l'édition ouverte : refaire le quiz.
+ * - Aucune tentative, l'édition ouverte : commencer.
+ * - Le reste — une réussite, un rattrapage clos — montre le résultat.
+ */
+export function ecranEdition(vue: VueALEcran | null): EcranEdition {
+  if (!vue) return { sorte: 'introuvable' };
+  const { tentative } = vue;
+  if (!tentative) return vue.edition.statut === 'ouverte' ? { sorte: 'introduction', action: 'commencer' } : { sorte: 'close' };
+  if (tentative.statut === 'interrompue') {
+    return { sorte: 'interrompue', numero: tentative.numero, interrompueLeMs: tentative.interrompueLeMs };
+  }
+  if (tentative.statut === 'enCours') return { sorte: 'introduction', action: 'reprendre' };
+  if (vue.edition.statut === 'ouverte' && (vue.etat === 'rattrapageAttendu' || vue.etat === 'delaiDepasse')) {
+    return { sorte: 'introduction', action: 'refaire' };
+  }
+  return { sorte: 'resultat' };
+}
+
+export type RegleIntroduction = { icone: 'check' | 'refresh' | 'clock' | 'play'; titre: string; detail: string };
+
+/**
+ * La règle chiffrée de l'introduction, avec les valeurs de l'édition — jamais
+ * celles que propose un brouillon neuf. Les pluriels suivent les valeurs.
+ *
+ * Pour une reprise, ce qui est déjà fait vient en tête ; pour un rattrapage,
+ * la tentative qui va commencer et son échéance.
+ */
+export function reglesIntroduction(
+  vue: VueALEcran,
+  action: 'commencer' | 'reprendre' | 'refaire',
+  maintenantMs: number,
+): RegleIntroduction[] {
+  const { seuil, delaiRattrapageJours: delai, rappelAvantEcheanceJours: rappel, nombreQuestions } = vue.edition;
+  const seuilRegle: RegleIntroduction = {
+    icone: 'check',
+    titre: `Le seuil de réussite est de ${seuil} %`,
+    detail: 'Une réussite clôt le questionnaire.',
+  };
+  const consolidation: RegleIntroduction = {
+    icone: 'refresh',
+    titre: 'Sous le seuil, un plan de consolidation',
+    detail: `Vous avez ${pluriel(delai, 'jour')} pour refaire le quiz ; un rappel vous est envoyé ${pluriel(rappel, 'jour')} avant l’échéance.`,
+  };
+  const enregistrement: RegleIntroduction = {
+    icone: 'clock',
+    titre: 'Vos réponses sont enregistrées au fil de l’eau',
+    detail: 'Vous pouvez vous arrêter et reprendre plus tard.',
+  };
+  const echeance = vue.echeanceMs === null ? null : instantParis(vue.echeanceMs, maintenantMs);
+  const echeancePassee = vue.echeanceMs !== null && vue.echeanceMs < maintenantMs;
+
+  if (action === 'reprendre' && vue.tentative?.statut === 'enCours') {
+    const reponses = vue.tentative.reponses;
+    const repondues = vue.questions.length - positionsSansReponse(vue.questions, reponses).length;
+    const suivante = premiereSansReponse(vue.questions, reponses);
+    const ou =
+      suivante === null
+        ? 'vous avez répondu à toutes les questions, il reste à terminer.'
+        : `vous reprenez à la question ${suivante + 1}.`;
+    const reprise: RegleIntroduction = {
+      icone: 'play',
+      titre: `Vous avez répondu à ${pluriel(repondues, 'question')} sur ${nombreQuestions}`,
+      detail: `Vos réponses sont enregistrées : ${ou}`,
+    };
+    // Une tentative de rattrapage en cours garde son échéance en vue.
+    if (echeance) {
+      return [
+        reprise,
+        {
+          icone: 'refresh',
+          titre: `Tentative ${vue.tentative.numero}`,
+          detail: echeancePassee
+            ? `L’échéance du ${echeance} est passée ; vous pouvez encore terminer tant que le questionnaire est ouvert.`
+            : `À terminer avant le ${echeance}.`,
+        },
+        seuilRegle,
+      ];
+    }
+    return [reprise, seuilRegle, consolidation];
+  }
+
+  if (action === 'refaire') {
+    const numero = (vue.tentative?.numero ?? 0) + 1;
+    return [
+      {
+        icone: 'refresh',
+        titre: `Tentative ${numero}`,
+        detail:
+          echeance && !echeancePassee
+            ? `Refaites le quiz avant le ${echeance}. Un rappel vous est envoyé ${pluriel(rappel, 'jour')} avant.`
+            : echeance
+              ? `L’échéance du ${echeance} est passée ; vous pouvez encore refaire le quiz tant que le questionnaire est ouvert.`
+              : 'Vous pouvez refaire le quiz tant que le questionnaire est ouvert.',
+      },
+      seuilRegle,
+      enregistrement,
+    ];
+  }
+
+  return [seuilRegle, consolidation, enregistrement];
+}
+
+/** La description de l'édition en paragraphes : une ligne vide les sépare, un saut simple n'est qu'une espace. */
+export function paragraphesDe(texte: string): string[] {
+  return texte
+    .split(/\r?\n\s*\r?\n/)
+    .map((paragraphe) => paragraphe.replace(/\s*\r?\n\s*/g, ' ').trim())
+    .filter((paragraphe) => paragraphe.length > 0);
+}
+
+export type LigneHistorique = { numero: number; fin: string; score: string; issue: 'réussie' | 'sous le seuil' };
+
+/**
+ * L'historique des tentatives terminées (A8) : le score seul, de la plus
+ * ancienne à la plus récente. Ni correction, ni questions ratées, ni plan.
+ */
+export function lignesHistorique(
+  historique: VueALEcran['historique'],
+  maintenantMs: number,
+): LigneHistorique[] {
+  return [...historique]
+    .sort((a, b) => a.numero - b.numero)
+    .map((tentative) => ({
+      numero: tentative.numero,
+      fin: `terminée le ${jourParis(tentative.termineLeMs, maintenantMs)}`,
+      score: `${tentative.pourcentage} %`,
+      issue: tentative.reussi ? 'réussie' : 'sous le seuil',
+    }));
+}
+
 /* ------------------------------------------------------------- mail de fin */
 
 /**

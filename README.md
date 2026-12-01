@@ -1639,6 +1639,18 @@ La voie retenue, au lot 10, tient en trois pièces :
    Authentication — c'est délibéré, y toucher ferait perdre le rôle
    administrateur —, donc ce ménage-là se fait à la main, et se vérifie.
 
+**Le harnais n'existe plus, et il est à remonter à la tâche 16 des
+questionnaires.** Constaté le 1er décembre 2026 : ni `mesure-cdp.mjs` ni le
+script du compte jetable ne sont dans le dépôt, ni nulle part sur la machine —
+ils vivaient dans un dossier temporaire de session, effacé depuis. Les tâches 3
+et 4 des questionnaires ont été recettées sans lui (émulateurs Firestore et
+Auth, compte jetable, cookie posé par un relais local qui ne l'affiche jamais),
+et **sans comparaison de poids d'un lot à l'autre** : décision de Déthié, la
+mesure d'ensemble se fera à la tâche 16, qui en aura besoin. **À la remontée,
+le versionner dans `scripts/`**, pour que la prochaine session ne le cherche
+pas : un instrument qu'on ne retrouve pas est un instrument qu'on réinvente,
+et rien ne garantit qu'il mesure la même chose.
+
 Un détail qui coûte dix minutes si on ne le sait pas : la clé publique du
 navigateur est **restreinte par référent**, ce qui est la bonne configuration.
 L'appel serveur à Identity Toolkit doit donc porter un `Referer` de

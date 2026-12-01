@@ -2,17 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import type { EtatMail } from '@/lib/questionnaires/envoi';
 import {
+  ecranEdition,
   estSansReponse,
   heureParis,
   instantParis,
   jourParis,
   ligneAccueil,
+  lignesHistorique,
   optionsManquees,
+  paragraphesDe,
   phraseMail,
   pluriel,
   positionsSansReponse,
   premiereSansReponse,
+  reglesIntroduction,
   repereQuestion,
+  type VueALEcran,
 } from '@/lib/questionnaires/presentation';
 
 /**
@@ -261,5 +266,134 @@ describe('ligneAccueil (A1)', () => {
       action: 'Refaire le quiz',
       variante: 'secondaire',
     });
+  });
+});
+
+describe('L’écran d’une édition (A2, A9)', () => {
+  const MAINTENANT = Date.UTC(2026, 11, 10, 9, 0);
+  const vue = (remplacements: Partial<VueALEcran> = {}): VueALEcran => ({
+    edition: {
+      id: 'e1',
+      numero: 2,
+      titre: 'Comportements inappropriés',
+      description: '',
+      nombreQuestions: 4,
+      statut: 'ouverte',
+      seuil: 90,
+      delaiRattrapageJours: 15,
+      rappelAvantEcheanceJours: 5,
+    },
+    questions: [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }, { id: 'q4' }],
+    etat: 'aFaire',
+    echeanceMs: null,
+    historique: [],
+    tentative: null,
+    ...remplacements,
+  });
+  const close = (v: VueALEcran): VueALEcran => ({ ...v, edition: { ...v.edition, statut: 'close' } });
+
+  it('décide quel écran montrer', () => {
+    expect(ecranEdition(null)).toEqual({ sorte: 'introuvable' });
+    expect(ecranEdition(vue())).toEqual({ sorte: 'introduction', action: 'commencer' });
+    expect(ecranEdition(close(vue()))).toEqual({ sorte: 'close' });
+    expect(ecranEdition(vue({ etat: 'enCours', tentative: { numero: 1, statut: 'enCours', reponses: {} } }))).toEqual({
+      sorte: 'introduction',
+      action: 'reprendre',
+    });
+    expect(ecranEdition(vue({ etat: 'rattrapageAttendu', tentative: { numero: 1, statut: 'terminee' } }))).toEqual({
+      sorte: 'introduction',
+      action: 'refaire',
+    });
+    expect(ecranEdition(vue({ etat: 'delaiDepasse', tentative: { numero: 1, statut: 'terminee' } }))).toEqual({
+      sorte: 'introduction',
+      action: 'refaire',
+    });
+    expect(ecranEdition(vue({ etat: 'reussi', tentative: { numero: 1, statut: 'terminee' } }))).toEqual({
+      sorte: 'resultat',
+    });
+    expect(
+      ecranEdition(close(vue({ etat: 'rattrapageClos', tentative: { numero: 1, statut: 'terminee' } }))),
+    ).toEqual({ sorte: 'resultat' });
+    expect(
+      ecranEdition(
+        close(vue({ etat: 'interrompu', tentative: { numero: 2, statut: 'interrompue', interrompueLeMs: 5 } })),
+      ),
+    ).toEqual({ sorte: 'interrompue', numero: 2, interrompueLeMs: 5 });
+  });
+
+  it('commencer : la règle chiffrée de l’édition, pluriels suivis', () => {
+    expect(reglesIntroduction(vue(), 'commencer', MAINTENANT).map((r) => [r.titre, r.detail])).toEqual([
+      ['Le seuil de réussite est de 90 %', 'Une réussite clôt le questionnaire.'],
+      [
+        'Sous le seuil, un plan de consolidation',
+        'Vous avez 15 jours pour refaire le quiz ; un rappel vous est envoyé 5 jours avant l’échéance.',
+      ],
+      ['Vos réponses sont enregistrées au fil de l’eau', 'Vous pouvez vous arrêter et reprendre plus tard.'],
+    ]);
+    const unJour = vue({ edition: { ...vue().edition, delaiRattrapageJours: 2, rappelAvantEcheanceJours: 1 } });
+    expect(reglesIntroduction(unJour, 'commencer', MAINTENANT)[1]?.detail).toBe(
+      'Vous avez 2 jours pour refaire le quiz ; un rappel vous est envoyé 1 jour avant l’échéance.',
+    );
+  });
+
+  it('reprendre : où l’on en est, et la question où l’on reprend', () => {
+    const enCours = vue({
+      etat: 'enCours',
+      tentative: { numero: 1, statut: 'enCours', reponses: { q1: ['a'], q2: ['b'], q4: ['c'] } },
+    });
+    expect(reglesIntroduction(enCours, 'reprendre', MAINTENANT)[0]).toEqual({
+      icone: 'play',
+      titre: 'Vous avez répondu à 3 questions sur 4',
+      detail: 'Vos réponses sont enregistrées : vous reprenez à la question 3.',
+    });
+  });
+
+  it('reprendre un rattrapage : l’échéance reste en vue', () => {
+    const rattrapage = vue({
+      etat: 'enCours',
+      echeanceMs: Date.UTC(2026, 11, 18, 13, 30),
+      tentative: { numero: 2, statut: 'enCours', reponses: {} },
+    });
+    expect(reglesIntroduction(rattrapage, 'reprendre', MAINTENANT)[1]).toEqual({
+      icone: 'refresh',
+      titre: 'Tentative 2',
+      detail: 'À terminer avant le 18 décembre à 14 h 30.',
+    });
+  });
+
+  it('refaire : la tentative qui va commencer, et son échéance', () => {
+    const refaire = vue({
+      etat: 'rattrapageAttendu',
+      echeanceMs: Date.UTC(2026, 11, 18, 13, 30),
+      tentative: { numero: 1, statut: 'terminee' },
+    });
+    expect(reglesIntroduction(refaire, 'refaire', MAINTENANT)[0]).toEqual({
+      icone: 'refresh',
+      titre: 'Tentative 2',
+      detail: 'Refaites le quiz avant le 18 décembre à 14 h 30. Un rappel vous est envoyé 5 jours avant.',
+    });
+    const depasse = { ...refaire, etat: 'delaiDepasse' as const, echeanceMs: Date.UTC(2026, 11, 1, 8, 0) };
+    expect(reglesIntroduction(depasse, 'refaire', MAINTENANT)[0]?.detail).toBe(
+      'L’échéance du 1er décembre à 9 h 00 est passée ; vous pouvez encore refaire le quiz tant que le questionnaire est ouvert.',
+    );
+  });
+
+  it('la description en paragraphes, l’historique par son score seul', () => {
+    expect(paragraphesDe('Premier paragraphe,\nsur deux lignes.\n\n\nSecond.\n')).toEqual([
+      'Premier paragraphe, sur deux lignes.',
+      'Second.',
+    ]);
+    expect(
+      lignesHistorique(
+        [
+          { numero: 2, pourcentage: 91, reussi: true, termineLeMs: Date.UTC(2026, 11, 8, 10, 0) },
+          { numero: 1, pourcentage: 75, reussi: false, termineLeMs: Date.UTC(2026, 11, 3, 10, 0) },
+        ],
+        MAINTENANT,
+      ),
+    ).toEqual([
+      { numero: 1, fin: 'terminée le 3 décembre', score: '75 %', issue: 'sous le seuil' },
+      { numero: 2, fin: 'terminée le 8 décembre', score: '91 %', issue: 'réussie' },
+    ]);
   });
 });
