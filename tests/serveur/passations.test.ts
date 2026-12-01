@@ -596,7 +596,7 @@ describe('lirePassation', () => {
       // Un échec seul : aucune date de réussite.
       reussiLeMs: null,
       echeanceMs: quinzeJoursApres(fin.termineLeMs),
-      historique: [{ numero: 1, pourcentage: 33, reussi: false, termineLeMs: fin.termineLeMs }],
+      historique: [{ numero: 1, bonnes: 1, total: 3, pourcentage: 33, reussi: false, termineLeMs: fin.termineLeMs }],
     });
     expect(vue?.tentative).toEqual({
       numero: 1,
@@ -637,8 +637,16 @@ describe('lirePassation', () => {
     expect(reussite.termineLeMs).not.toBe(echec.termineLeMs);
     expect(vue).toMatchObject({ etat: 'reussi', reussiLeMs: reussite.termineLeMs, echeanceMs: null });
     // La tentative échouée, relue après la réussite, ne montre pas davantage qu'un score.
-    expect(vue?.historique[0]).toEqual({ numero: 1, pourcentage: 33, reussi: false, termineLeMs: echec.termineLeMs });
-    expect(vue?.historique[1]).toMatchObject({ numero: 2, pourcentage: 100, reussi: true });
+    expect(vue?.historique[0]).toEqual({
+      numero: 1,
+      bonnes: 1,
+      total: 3,
+      pourcentage: 33,
+      reussi: false,
+      termineLeMs: echec.termineLeMs,
+    });
+    // Le nombre de bonnes réponses, et non le seul pourcentage : c'est lui que la règle compte.
+    expect(vue?.historique[1]).toMatchObject({ numero: 2, bonnes: 3, total: 3, pourcentage: 100, reussi: true });
     const tentative = vue?.tentative;
     if (tentative?.statut !== 'terminee' || !tentative.resultat.reussi) throw new Error('Une réussite était attendue.');
     expect(tentative.numero).toBe(2);

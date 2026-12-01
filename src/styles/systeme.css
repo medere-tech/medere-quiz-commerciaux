@@ -4923,3 +4923,150 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
     width: 100%;
   }
 }
+
+/* ------------------------------------------------- une question (A3)
+ *
+ * L'intitulé, la mise en situation, puis la question : trois textes distincts,
+ * dans l'ordre du document de Justine. L'intitulé en petit corps gras, la mise
+ * en situation en texte courant, la question en serif — c'est elle qu'on lit
+ * en dernier, et à laquelle on répond.
+ */
+
+.focus-q-progression {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.focus-q-progression + .focus-q-quitter {
+  margin-left: 0;
+}
+
+.focus-q-progression-texte {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.focus-q-progression-sur {
+  font-weight: 400;
+  color: var(--neutral-70);
+}
+
+.focus-q-progression-jauge {
+  width: 220px;
+  flex: none;
+}
+
+button.focus-q-quitter {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.question-q-intitule {
+  margin: 0 0 10px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.question-q-contexte {
+  margin: 0 0 22px;
+  max-width: 68ch;
+  font-size: var(--body-lg-size);
+  line-height: 1.65;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.question-q-enonce {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.2;
+  color: var(--text-heading);
+  text-wrap: pretty;
+  outline: none;
+}
+
+.question-q-enonce-vf {
+  font-size: 32px;
+}
+
+.question-q-options {
+  margin-top: 26px;
+}
+
+.question-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.question-q-statut {
+  flex: 1;
+  min-width: 0;
+}
+
+.question-q-boutons {
+  display: flex;
+  gap: 12px;
+}
+
+@media (max-width: 719px) {
+  .focus-q-progression-jauge {
+    width: 72px;
+  }
+
+  .question-q-contexte {
+    margin-bottom: 16px;
+    font-size: var(--body-sm-size);
+  }
+
+  .question-q-enonce {
+    font-size: 22px;
+  }
+
+  .question-q-enonce-vf {
+    font-size: 24px;
+  }
+
+  .question-q-options {
+    margin-top: 18px;
+  }
+
+  /* Au pouce : l'état au-dessus, les deux actions côte à côte, Suivante plus large. */
+  .question-q-commandes {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .question-q-statut {
+    display: flex;
+    justify-content: center;
+  }
+
+  .question-q-statut:empty {
+    display: none;
+  }
+
+  .question-q-boutons .question-q-precedente {
+    flex: 1;
+  }
+
+  .question-q-boutons .question-q-suivante {
+    flex: 1.4;
+  }
+}
+
+.focus-q-pied-avis {
+  margin-bottom: 10px;
+}

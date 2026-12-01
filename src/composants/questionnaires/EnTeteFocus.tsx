@@ -1,7 +1,9 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Icone } from '@/composants/ds/Icone';
 import { Marque } from '@/composants/ds/Marque';
+import { Jauge } from '@/composants/ds/parcours';
 
 /**
  * L'en-tête du mode focus : la marque, le titre du questionnaire, et
@@ -10,20 +12,46 @@ import { Marque } from '@/composants/ds/Marque';
  *
  * Le titre complet, tronqué s'il ne tient pas (décision du 30 novembre 2026) ;
  * il disparaît à l'étroit, où il est déjà le titre de la page.
+ *
+ * **Pendant la passation (A3)**, une progression sobre — « Question 3 sur 12 »
+ * et une jauge encre — remplace le titre, et l'écran fournit son propre
+ * « Quitter » : il doit d'abord laisser partir les réponses en attente.
  */
-export function EnTeteFocus({ titre }: { titre?: string }) {
+export function EnTeteFocus({
+  titre,
+  progression,
+  quitter,
+}: {
+  titre?: string;
+  progression?: { position: number; total: number };
+  /** Un « Quitter » qui fait autre chose que naviguer : celui de la passation. */
+  quitter?: ReactNode;
+}) {
   return (
     <header className="focus-q-entete">
       <Marque contexte="Questionnaires" />
-      {titre && (
-        <span className="focus-q-titre" title={titre}>
-          {titre}
+      {progression ? (
+        <span className="focus-q-progression">
+          <span className="focus-q-progression-texte">
+            Question {progression.position} <span className="focus-q-progression-sur">sur {progression.total}</span>
+          </span>
+          <span className="focus-q-progression-jauge" aria-hidden="true">
+            <Jauge valeur={(progression.position / progression.total) * 100} hauteur={4} />
+          </span>
         </span>
+      ) : (
+        titre && (
+          <span className="focus-q-titre" title={titre}>
+            {titre}
+          </span>
+        )
       )}
-      <Link href="/questionnaires" className="focus-q-quitter">
-        <Icone nom="close" taille={16} />
-        Quitter
-      </Link>
+      {quitter ?? (
+        <Link href="/questionnaires" className="focus-q-quitter">
+          <Icone nom="close" taille={16} />
+          Quitter
+        </Link>
+      )}
     </header>
   );
 }

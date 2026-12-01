@@ -259,7 +259,14 @@ export type VueALEcran = {
   questions: readonly { id: string }[];
   etat: EtatSalarie;
   echeanceMs: number | null;
-  historique: readonly { numero: number; pourcentage: number; reussi: boolean; termineLeMs: number }[];
+  historique: readonly {
+    numero: number;
+    bonnes: number;
+    total: number;
+    pourcentage: number;
+    reussi: boolean;
+    termineLeMs: number;
+  }[];
   tentative:
     | { numero: number; statut: 'enCours'; reponses: Readonly<Record<string, readonly string[]>> }
     | { numero: number; statut: 'terminee' }
@@ -409,7 +416,8 @@ export function lignesHistorique(
     .map((tentative) => ({
       numero: tentative.numero,
       fin: `terminée le ${jourParis(tentative.termineLeMs, maintenantMs)}`,
-      score: `${tentative.pourcentage} %`,
+      // Le nombre d'abord, comme la maquette (« 9 sur 12 ») : c'est lui que la règle compte.
+      score: `${tentative.bonnes} sur ${tentative.total}, ${tentative.pourcentage} %`,
       issue: tentative.reussi ? 'réussie' : 'sous le seuil',
     }));
 }

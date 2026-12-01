@@ -66,11 +66,21 @@ export function IntroductionEdition({
   const [refus, setRefus] = useState<string | null>(null);
   const [panneReseau, setPanneReseau] = useState(false);
   const abandon = useRef<AbortController | null>(null);
+  /*
+   * La garde tenue hors du rendu. `disabled` ne suffit pas : deux clics dans la
+   * même tâche du navigateur passent tous deux avant que le bouton soit redessiné.
+   * Mesuré en recette : le second `/commencer`, retardé par le conflit de
+   * transaction, arrivait après la fin de la première tentative et en ouvrait
+   * une seconde.
+   */
+  const demandee = useRef(false);
 
   // Une demande en vol ne doit pas écrire dans un écran parti (CLAUDE.md).
   useEffect(() => () => abandon.current?.abort(), []);
 
   async function lancer() {
+    if (demandee.current) return;
+    demandee.current = true;
     setEnCours(true);
     setRefus(null);
     setPanneReseau(false);
@@ -87,6 +97,7 @@ export function IntroductionEdition({
         return;
       }
       const corps = (await reponse.json().catch(() => ({}))) as { erreur?: unknown };
+      // Un refus fige le bouton : la garde reste levée.
       setRefus(typeof corps.erreur === 'string' ? corps.erreur : MESSAGE_RESEAU);
       setEnCours(false);
     } catch (probleme) {
@@ -94,6 +105,7 @@ export function IntroductionEdition({
       console.error('Lancement de la tentative impossible', probleme);
       setPanneReseau(true);
       setEnCours(false);
+      demandee.current = false;
     }
   }
 

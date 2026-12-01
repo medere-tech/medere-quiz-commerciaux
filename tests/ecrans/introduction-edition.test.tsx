@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fauxRouteur } from '../aide/faux';
@@ -54,7 +54,7 @@ function rendre(action: 'commencer' | 'reprendre' | 'refaire') {
       seuil={90}
       regles={[{ icone: 'check', titre: 'Le seuil de réussite est de 90 %', detail: 'Une réussite clôt le questionnaire.' }]}
       historique={
-        action === 'refaire' ? [{ numero: 1, fin: 'terminée le 3 décembre', score: '75 %', issue: 'sous le seuil' }] : []
+        action === 'refaire' ? [{ numero: 1, fin: 'terminée le 3 décembre', score: '9 sur 12, 75 %', issue: 'sous le seuil' }] : []
       }
       action={action}
       tentativeLancee={action === 'refaire' ? 2 : 1}
@@ -85,7 +85,7 @@ describe('A2 · présenter le questionnaire', () => {
     rendre('refaire');
     expect(screen.getByRole('heading', { name: 'Vos tentatives' })).toBeTruthy();
     expect(screen.getByText('Tentative 1')).toBeTruthy();
-    expect(screen.getByText('75 %')).toBeTruthy();
+    expect(screen.getByText('9 sur 12, 75 %')).toBeTruthy();
     expect(screen.getByText('sous le seuil')).toBeTruthy();
   });
 });
@@ -104,6 +104,18 @@ describe('A2 · l’action', () => {
 
     liberer(new Response('{}', { status: 200 }));
     await waitFor(() => expect(pousser).toHaveBeenCalledWith('/questionnaires/e1/passation'));
+  });
+
+  it('deux clics dans la même tâche, avant tout rendu, ne lancent qu’une tentative', () => {
+    repondre(() => new Promise<Response>(() => {}));
+    rendre('commencer');
+    const bouton = screen.getByRole('button', { name: 'Commencer' });
+    // Dans un même act : le bouton n'est pas encore redessiné désactivé entre les deux clics.
+    act(() => {
+      bouton.click();
+      bouton.click();
+    });
+    expect(appels).toEqual(['/api/questionnaires/e1/commencer']);
   });
 
   it('Refaire le quiz lance la tentative suivante', async () => {
@@ -175,7 +187,7 @@ describe('A9 · les écrans sans action', () => {
         titre="Tentative 2 interrompue"
         texte="Votre tentative a été interrompue par la clôture du questionnaire : elle ne peut plus être terminée."
         precision="Interrompue le 19 décembre à 18 h 00."
-        historique={[{ numero: 1, fin: 'terminée le 3 décembre', score: '75 %', issue: 'sous le seuil' }]}
+        historique={[{ numero: 1, fin: 'terminée le 3 décembre', score: '9 sur 12, 75 %', issue: 'sous le seuil' }]}
       />,
     );
     expect(screen.getByText('Interrompue le 19 décembre à 18 h 00.')).toBeTruthy();

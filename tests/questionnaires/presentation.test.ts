@@ -386,14 +386,14 @@ describe('L’écran d’une édition (A2, A9)', () => {
     expect(
       lignesHistorique(
         [
-          { numero: 2, pourcentage: 91, reussi: true, termineLeMs: Date.UTC(2026, 11, 8, 10, 0) },
-          { numero: 1, pourcentage: 75, reussi: false, termineLeMs: Date.UTC(2026, 11, 3, 10, 0) },
+          { numero: 2, bonnes: 11, total: 12, pourcentage: 91, reussi: true, termineLeMs: Date.UTC(2026, 11, 8, 10, 0) },
+          { numero: 1, bonnes: 9, total: 12, pourcentage: 75, reussi: false, termineLeMs: Date.UTC(2026, 11, 3, 10, 0) },
         ],
         MAINTENANT,
       ),
     ).toEqual([
-      { numero: 1, fin: 'terminée le 3 décembre', score: '75 %', issue: 'sous le seuil' },
-      { numero: 2, fin: 'terminée le 8 décembre', score: '91 %', issue: 'réussie' },
+      { numero: 1, fin: 'terminée le 3 décembre', score: '9 sur 12, 75 %', issue: 'sous le seuil' },
+      { numero: 2, fin: 'terminée le 8 décembre', score: '11 sur 12, 91 %', issue: 'réussie' },
     ]);
   });
 });

@@ -673,6 +673,19 @@ async function poserTentative(
   numero: number,
   champs: Record<string, unknown>,
 ): Promise<void> {
+  /*
+   * `terminer` écrit le score en trois champs dans la même transaction —
+   * `bonnes`, `total`, `pourcentage` — et l'historique lit les trois. La fixture
+   * en posait un seul : une tentative terminée qu'aucun vrai chemin ne produit
+   * (CLAUDE.md, « une fixture qui pose ce que le vrai chemin oublie »). Le
+   * nombre de bonnes réponses se déduit ici du pourcentage, sur dix questions ;
+   * sans score (tentative en cours), les trois restent nuls.
+   */
+  const pourcentage = 'pourcentage' in champs ? (champs.pourcentage as number | null) : 100;
+  const score =
+    pourcentage === null
+      ? { bonnes: null, total: null }
+      : { bonnes: Math.round(pourcentage / 10), total: 10 };
   await etat.base!
     .collection('editions')
     .doc(editionId)
@@ -689,6 +702,7 @@ async function poserTentative(
       pourcentage: 100,
       reussi: true,
       planRemis: 'reussite',
+      ...score,
       ...champs,
     });
 }

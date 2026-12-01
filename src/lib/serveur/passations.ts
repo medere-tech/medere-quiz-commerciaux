@@ -182,7 +182,19 @@ export type { EtatMail, StatutEnvoi } from '@/lib/questionnaires/envoi';
 export type { EtatSalarie } from '@/lib/questionnaires/rattrapage';
 
 /** Une tentative terminée, dans l'historique : son score, sans aucun détail. */
-export type HistoriqueTentative = { numero: number; pourcentage: number; reussi: boolean; termineLeMs: number };
+/**
+ * Une tentative terminée, dans l'historique : son score, sans aucun détail. **Le nombre de bonnes
+ * réponses y est, pas seulement le pourcentage** : la règle se lit « 14 ou 15 bonnes réponses »,
+ * et un salarié qui relit « 87 % » ne doit pas avoir à calculer de quel côté il était.
+ */
+export type HistoriqueTentative = {
+  numero: number;
+  bonnes: number;
+  total: number;
+  pourcentage: number;
+  reussi: boolean;
+  termineLeMs: number;
+};
 
 /**
  * La tentative la plus récente. En cours : ses réponses. Terminée : son
@@ -514,6 +526,9 @@ function historiqueDe(tentatives: TentativeLue[]): HistoriqueTentative[] {
       ? [
           {
             numero: tentative.numero,
+            // Écrits par `terminer` avec le pourcentage, dans la même transaction.
+            bonnes: nombre(tentative.document, 'bonnes'),
+            total: nombre(tentative.document, 'total'),
             pourcentage: nombre(tentative.document, 'pourcentage'),
             reussi: tentative.reussi,
             termineLeMs: tentative.termineLeMs,
@@ -555,7 +570,7 @@ export async function editionsOuvertesPourMoi(): Promise<EditionPourMoi[]> {
   const siennes = await Promise.all(
     ouvertes.docs.map((edition) =>
       requeteTentatives(base, edition.id, session)
-        .select('uid', 'numero', 'statut', 'reussi', 'termineLe', 'pourcentage', 'reponses')
+        .select('uid', 'numero', 'statut', 'reussi', 'termineLe', 'bonnes', 'total', 'pourcentage', 'reponses')
         .get(),
     ),
   );
