@@ -23,6 +23,7 @@ const FONCTIONS = [
   'creerQuestionnaire',
   'lireEdition',
   'enregistrerBrouillon',
+  'lireEditeur',
   'ouvrirEdition',
   'modifierEffectif',
   'modifierDestinatairesRapport',
@@ -166,6 +167,7 @@ describe('Avec une session administrateur sans la qualité', () => {
       ['creerQuestionnaire', () => editeur.creerQuestionnaire('Hygiène')],
       ['lireEdition', () => editeur.lireEdition('e1')],
       ['enregistrerBrouillon', () => editeur.enregistrerBrouillon('e1', CONTENU, 1)],
+      ['lireEditeur', () => editeur.lireEditeur('e1')],
       ['ouvrirEdition', () => editeur.ouvrirEdition('e1', 1)],
       ['modifierEffectif', () => editeur.modifierEffectif('e1', 14)],
       ['modifierDestinatairesRapport', () => editeur.modifierDestinatairesRapport('q1', ['justine@medere.fr'])],
@@ -223,5 +225,58 @@ describe('Avec une session administrateur sans la qualité', () => {
       expect(erreur instanceof ErreurAcces ? erreur.statut : erreur).toBe(403);
     }
     expect(etat.acces).toBe(0);
+  });
+});
+
+/* ------------------------------------------------- les copies de travail */
+
+describe('Les copies de travail', () => {
+  const SOURCE_COPIES = readFileSync('src/lib/serveur/copies-de-travail.ts', 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+
+  it('vérifient le rôle qualité avant toute chose, dans chaque fonction qui prend une édition', () => {
+    expect(SOURCE_COPIES).toMatch(/^import 'server-only';/m);
+    const corps = [...SOURCE_COPIES.matchAll(/export\s+async\s+function\s+(\w+)\s*\(\s*editionId[^)]*\)[^{]*\{\s*([^\n]*)/g)];
+    expect(corps.map(([, nom]) => nom)).toEqual(['ecrireCopieDeTravail', 'abandonnerCopieDeTravail']);
+    for (const [, nom, premiereLigne] of corps) {
+      expect(`${nom} : ${premiereLigne?.trim().replace(/^const \w+ = /, '')}`).toBe(`${nom} : await exigerQualite();`);
+    }
+  });
+
+  it('refusent un administrateur sans la qualité, sans atteindre la base', async () => {
+    const copies = await import('@/lib/serveur/copies-de-travail');
+    const avant = etat.acces;
+    for (const appel of [
+      () => copies.ecrireCopieDeTravail('e1', CONTENU, 1),
+      () => copies.ecrireCopieDeTravail('a/b', { intrus: true }, 'x'),
+      () => copies.abandonnerCopieDeTravail('e1'),
+    ]) {
+      const erreur = await appel().then(
+        () => new Error('aucun refus'),
+        (probleme: unknown) => probleme,
+      );
+      expect(erreur instanceof ErreurAcces ? erreur.statut : erreur).toBe(403);
+    }
+    expect(etat.acces).toBe(avant);
+  });
+
+  it('ne sont importées que par le module des questionnaires et l’espace qualité', () => {
+    const fichiers: string[] = [];
+    const parcourir = (dossier: string) => {
+      for (const nom of readdirSync(dossier)) {
+        const chemin = join(dossier, nom);
+        if (statSync(chemin).isDirectory()) parcourir(chemin);
+        else if (/\.(ts|tsx)$/.test(nom)) fichiers.push(chemin.replace(/\\/g, '/'));
+      }
+    };
+    parcourir('src');
+    const importateurs = fichiers.filter((fichier) =>
+      /serveur\/copies-de-travail['"]/.test(readFileSync(fichier, 'utf8')),
+    );
+    expect(importateurs.length).toBeGreaterThan(0);
+    for (const fichier of importateurs) {
+      expect(fichier).toMatch(/^src\/(lib\/serveur\/questionnaires\.ts$|app\/(api\/)?qualite\/)/);
+    }
   });
 });

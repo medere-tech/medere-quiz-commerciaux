@@ -6402,3 +6402,596 @@ button.focus-q-quitter {
     margin-left: 0;
   }
 }
+
+/* ------------------------------------------------- l'espace qualité (B3)
+ *
+ * Éditer un brouillon (maquette 10, `q-qual-editor.jsx`). À partir de 1200 px,
+ * le sommaire à gauche, dans une colonne de 220 **qui s'étire sur toute la
+ * hauteur de la grille** : le sommaire y colle en haut de la fenêtre, et un
+ * collant s'arrête au bord de son bloc conteneur (CLAUDE.md). En dessous, une
+ * colonne, le sommaire en pastille dépliable. Au téléphone, « Enregistrer »
+ * passe dans un pied fixé au bas de la fenêtre, dont la réserve suit la
+ * hauteur mesurée (`useReservePied`).
+ *
+ * Aucun filet d'un seul côté : la question dépliée porte une bordure complète
+ * et un halo, la ligne fautive un fond et une bordure complète.
+ */
+
+.page-editeur {
+  --editeur-question-rembourrage: 24px 26px;
+}
+
+.editeur-barre {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-barre-etat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-copie-echec {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--status-danger-texte);
+}
+
+.editeur-avis {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.editeur-avis:empty {
+  display: none;
+}
+
+.editeur-conflit-texte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editeur-conflit-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.editeur-grille {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 48px;
+}
+
+.editeur-colonne-sommaire {
+  align-self: stretch;
+}
+
+.editeur-colonne-travail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 52px;
+}
+
+/* Le sommaire.
+ *
+ * Un collant s'arrête au bord de son bloc conteneur, qui est son parent : le
+ * `nav`, pas la colonne. Sans `height: 100%`, le `nav` est aussi court que sa
+ * liste, et le sommaire part avec la page — mesuré à la recette du 2 décembre
+ * 2026 : −593 px après 900 px de défilement, alors que la colonne s'étirait
+ * bien sur toute la grille. C'est le quatrième piège du même genre (CLAUDE.md). */
+.editeur-sommaire {
+  height: 100%;
+}
+
+.editeur-sommaire-large {
+  position: sticky;
+  top: 24px;
+}
+
+.editeur-sommaire-etroit {
+  display: none;
+}
+
+.editeur-sommaire-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editeur-sommaire-lien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+  text-decoration: none;
+}
+
+.editeur-sommaire-lien[aria-current] {
+  background: var(--surface-chip);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-sommaire-lien:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-sommaire-numero {
+  width: 18px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neutral-60);
+}
+
+.editeur-sommaire-titre {
+  flex: 1;
+  min-width: 0;
+}
+
+.editeur-sommaire-erreurs {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(194, 66, 66, 0.12);
+  color: var(--status-danger-texte);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editeur-sommaire-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.editeur-sommaire-bascule:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-sommaire-panneau {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+/* Les sections. */
+.editeur-section {
+  scroll-margin-top: 24px;
+}
+
+.editeur-section:focus {
+  outline: none;
+}
+
+.editeur-section-titre {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-section-titre h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.editeur-section-numero {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--neutral-100);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editeur-section-indice {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.editeur-section-action {
+  margin-left: auto;
+}
+
+.editeur-champs {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.editeur-suffixe {
+  flex: none;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+/* Le résumé des erreurs. */
+.editeur-resume {
+  padding: 18px 22px;
+  border-radius: var(--radius-lg);
+  background: rgba(194, 66, 66, 0.05);
+  border: 1px solid rgba(194, 66, 66, 0.32);
+}
+
+.editeur-resume-titre {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-resume-liste {
+  margin: 10px 0 0;
+  padding: 0 0 0 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.editeur-resume-liste a {
+  color: var(--neutral-100);
+}
+
+/* Les questions. */
+.editeur-questions {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editeur-question-repliee {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editeur-questions > li:nth-child(odd) > .editeur-question-repliee {
+  background: var(--surface-page);
+}
+
+.editeur-questions > li > .editeur-question-repliee-fautive {
+  background: rgba(194, 66, 66, 0.05);
+  border-color: rgba(194, 66, 66, 0.32);
+}
+
+.editeur-question-repliee:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-question-numero {
+  width: 22px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--neutral-70);
+}
+
+.editeur-question-type {
+  width: 112px;
+  flex: none;
+}
+
+.editeur-question-resume {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editeur-question-erreurs {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-question-cible:focus {
+  outline: none;
+}
+
+.editeur-question {
+  border: 1px solid var(--focus-ring);
+  box-shadow: 0 0 0 3px rgba(0, 110, 144, 0.1) !important;
+}
+
+.editeur-question-entete {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editeur-question-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.editeur-question-titre h3 {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-question-titre:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+.editeur-question-commandes {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.editeur-commande {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-page);
+  color: var(--neutral-80);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.editeur-commande:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editeur-commande:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-question-defaut,
+.editeur-erreur {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--status-danger-texte);
+}
+
+.editeur-erreur-section {
+  margin-top: 12px;
+}
+
+.editeur-champ {
+  margin-top: 14px;
+}
+
+.editeur-libelle {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-options {
+  margin: 18px 0 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.editeur-options:focus {
+  outline: none;
+}
+
+.editeur-options-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editeur-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editeur-aide {
+  display: block;
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.editeur-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.editeur-lien:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+.editeur-ajouter {
+  margin-top: 14px;
+}
+
+/* Le pied du téléphone : absent du bureau. */
+.editeur-pied {
+  display: none;
+}
+
+@media (max-width: 1199px) {
+  .editeur-grille {
+    margin-top: 22px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .editeur-sommaire-large {
+    display: none;
+  }
+
+  .editeur-sommaire-etroit {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .page-editeur {
+    --editeur-question-rembourrage: 18px 16px;
+  }
+
+  .editeur-barre-action {
+    display: none;
+  }
+
+  .editeur-colonne-travail {
+    gap: 44px;
+  }
+
+  .editeur-section-action {
+    display: none;
+  }
+
+  .editeur-ajouter > * {
+    width: 100%;
+  }
+
+  .editeur-question-type {
+    width: auto;
+  }
+
+  .editeur-question-repliee {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .editeur-pied {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--surface-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .editeur-pied-contenu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .editeur-pied-etat {
+    flex: 1;
+    min-width: 0;
+  }
+}

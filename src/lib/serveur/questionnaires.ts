@@ -22,7 +22,7 @@ import {
   type StatutEnvoi,
   type TypeEnvoi,
 } from '@/lib/questionnaires/envoi';
-import { empreinteDe } from '@/lib/questionnaires/empreinte';
+import { empreinteDe, memeContenu } from '@/lib/questionnaires/empreinte';
 import { formeContenu } from '@/lib/questionnaires/forme';
 import { comptesTentatives } from '@/lib/questionnaires/comptes';
 import {
@@ -70,6 +70,14 @@ import {
   texteOuNull,
   type StatutEdition,
 } from '@/lib/serveur/lecture-edition';
+import {
+  copiesDe,
+  effacerPerimees,
+  supprimerCopies,
+  trierCopies,
+  type CopieDUnAutre,
+  type MaCopie,
+} from '@/lib/serveur/copies-de-travail';
 import {
   envoiDuRapportDeCloture,
   RapportIllisible,
@@ -192,10 +200,25 @@ export type EditionComplete = ContenuEdition & {
   version: number;
   creeLeMs: number | null;
   modifieLeMs: number | null;
+  /** Qui a fait la dernière modification : le conflit le nomme. `null` avant le premier enregistrement. */
+  modifiePar: string | null;
   ouverteLeMs: number | null;
   closeLeMs: number | null;
   ouvertePar: string | null;
   closePar: string | null;
+};
+
+/**
+ * Ce que l'éditeur reçoit (B3) : l'édition, la copie de travail de la personne
+ * connectée, et **le nom et l'instant** des copies des autres — jamais leur
+ * contenu (`copies-de-travail.ts`).
+ */
+export type EditeurBrouillon = {
+  edition: EditionComplete;
+  /** Le titre du questionnaire, pour le retour vers sa page ; vide s'il est illisible. */
+  titreQuestionnaire: string;
+  maCopie: MaCopie | null;
+  autres: CopieDUnAutre[];
 };
 
 export type QuestionnaireCree = { questionnaireId: string; editionId: string };
@@ -586,6 +609,7 @@ function versEdition(document: DocumentSnapshot<DocumentData>): EditionComplete 
     version: versionDu(document),
     creeLeMs: millisecondes(document.get('creeLe')),
     modifieLeMs: millisecondes(document.get('modifieLe')),
+    modifiePar: texteOuNull(document.get('modifiePar')),
     ouverteLeMs: millisecondes(document.get('ouverteLe')),
     closeLeMs: millisecondes(document.get('closeLe')),
     ouvertePar: texteOuNull(document.get('ouvertePar')),
@@ -597,6 +621,18 @@ function versEdition(document: DocumentSnapshot<DocumentData>): EditionComplete 
  * Enregistre le contenu d'un brouillon. `versionLue` est la version que
  * l'éditeur a chargée : si elle a bougé depuis, quelqu'un d'autre a enregistré
  * entre-temps, et l'enregistrement est refusé plutôt que d'écraser le sien.
+ *
+ * **Le refus ne demande pas de recharger** : recharger effacerait tout ce que
+ * la personne a tapé. Il dit qui a enregistré ; l'éditeur garde le texte à
+ * l'écran, relit la version de l'autre et laisse choisir (B3, « Conflit »).
+ *
+ * **Un enregistrement déjà passé n'est pas un conflit.** Si la réponse s'est
+ * perdue en route, l'éditeur renvoie le même contenu avec l'ancienne version :
+ * la version a bougé, mais par la même personne et vers le même contenu. Il
+ * est rendu comme réussi, sans rien écrire. Deux onglets de la même personne
+ * qui enregistrent le même texte tombent dans ce cas, sans dommage.
+ *
+ * Un enregistrement réussi efface la copie de travail de son auteur.
  *
  * Le contenu et la version arrivent bruts : leur forme se juge ici, après la
  * garde, et une forme fausse lève `ErreurRequete`.
@@ -623,10 +659,9 @@ export async function enregistrerBrouillon(
     }
     const actuelle = versionDu(document);
     if (actuelle !== version) {
-      throw new ErreurConflit(
-        "Ce brouillon a été modifié par quelqu'un d'autre. Rechargez-le avant d'enregistrer : " +
-          "vos modifications n'ont pas été enregistrées.",
-      );
+      const par = texteOuNull(document.get('modifiePar'));
+      if (par === session.email && memeContenu(contenuDu(document), propre)) return { version: actuelle };
+      throw new ErreurConflit(messageConflit(par, session.email));
     }
 
     // Le questionnaire n'est pas touché : son titre ne suit l'édition qu'à l'ouverture.
@@ -636,8 +671,55 @@ export async function enregistrerBrouillon(
       modifieLe: FieldValue.serverTimestamp(),
       modifiePar: session.email,
     });
+    transaction.delete(copiesDe(reference).doc(session.uid));
     return { version: actuelle + 1 };
   });
+}
+
+/**
+ * Le refus d'un enregistrement venu après celui d'un autre. Il dit ce qui
+ * s'est passé, pas quoi faire : l'éditeur, qui garde le texte, propose le choix.
+ */
+function messageConflit(par: string | null, moi: string): string {
+  const qui =
+    par === null
+      ? 'par une autre personne'
+      : par === moi
+        ? 'depuis une autre fenêtre ouverte avec votre compte'
+        : `par ${par}`;
+  return (
+    `Ce brouillon a été enregistré ${qui} pendant que vous le modifiiez. ` +
+    "Votre enregistrement n'a pas été fait, pour ne pas écraser le sien."
+  );
+}
+
+/**
+ * B3 · Le brouillon tel que l'éditeur l'ouvre, ou `null` s'il n'existe pas.
+ *
+ * Les copies de travail y sont triées (`trierCopies`) : la sienne, avec son
+ * contenu ; celles des autres, **réduites à un nom et un instant** ; les
+ * périmées — écrites il y a plus de trente jours — effacées
+ * au passage, et jamais proposées. Une édition qui n'est plus un brouillon
+ * n'en propose aucune, et les siennes sont effacées de même.
+ */
+export async function lireEditeur(editionId: string): Promise<EditeurBrouillon | null> {
+  const session = await exigerQualite();
+  const id = identifiant(editionId);
+  if (!id) return null;
+  const reference = editions(firestoreAdmin()).doc(id);
+  const [document, copies] = await Promise.all([reference.get(), copiesDe(reference).get()]);
+  if (!document.exists) return null;
+
+  const edition = versEdition(document);
+  const questionnaire = await questionnaires(firestoreAdmin()).doc(edition.questionnaireId).get();
+  const titreQuestionnaire = texteOuNull(questionnaire.get('titre')) ?? '';
+  if (edition.statut !== 'brouillon') {
+    await effacerPerimees(copies.docs);
+    return { edition, titreQuestionnaire, maCopie: null, autres: [] };
+  }
+  const { mienne, autres, perimees } = trierCopies(copies.docs, session.uid, Date.now());
+  await effacerPerimees(perimees);
+  return { edition, titreQuestionnaire, maCopie: mienne, autres };
 }
 
 /**
@@ -676,11 +758,13 @@ export async function ouvrirEdition(editionId: string, versionLue: unknown): Pro
     const questionnaireId = questionnaireDu(document);
     const questionnaire = questionnaires(base).doc(questionnaireId);
 
-    const [verrou, ouvertes] = await Promise.all([
+    const [verrou, ouvertes, effacerLesCopies] = await Promise.all([
       transaction.get(questionnaire),
       transaction.get(
         editions(base).where('questionnaireId', '==', questionnaireId).where('statut', '==', 'ouverte'),
       ),
+      // Les copies de travail n'ont plus d'objet : l'édition ne se modifiera plus.
+      supprimerCopies(transaction, reference),
     ]);
     if (!verrou.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
 
@@ -700,6 +784,7 @@ export async function ouvrirEdition(editionId: string, versionLue: unknown): Pro
 
     const empreinte = empreinteDe(contenu);
     const maintenant = FieldValue.serverTimestamp();
+    effacerLesCopies();
     transaction.update(reference, {
       statut: 'ouverte' satisfies StatutEdition,
       // Recopié à côté du statut, hors de l'empreinte : c'est cette valeur que
@@ -1165,13 +1250,18 @@ export async function supprimerBrouillon(editionId: string): Promise<void> {
   const reference = editions(base).doc(id);
 
   await base.runTransaction(async (transaction) => {
-    const document = await transaction.get(reference);
+    const [document, effacerLesCopies] = await Promise.all([
+      transaction.get(reference),
+      supprimerCopies(transaction, reference),
+    ]);
     if (!document.exists) throw new ErreurIntrouvable(MESSAGE_EDITION_INTROUVABLE);
     if (statutDe(document.get('statut')) !== 'brouillon') {
       throw new ErreurEtat(
         'Une édition ouverte ou close ne se supprime pas : elle est la trace de ce qui a été diffusé.',
       );
     }
+    // Une sous-collection survit à son document : ses copies partent avec lui.
+    effacerLesCopies();
     transaction.delete(reference);
   });
 }
@@ -1226,6 +1316,11 @@ export async function supprimerQuestionnaire(questionnaireId: string): Promise<v
     const ouvertes = siennes.docs.filter(aEteOuverte).length;
     if (ouvertes > 0) throw new ErreurEtat(messageSuppressionRefusee(ouvertes));
 
+    // Les copies de travail des brouillons, lues avant toute écriture.
+    const effacements = await Promise.all(
+      siennes.docs.map((brouillon) => supprimerCopies(transaction, brouillon.ref)),
+    );
+    for (const effacer of effacements) effacer();
     for (const brouillon of siennes.docs) transaction.delete(brouillon.ref);
     transaction.delete(reference);
     transaction.create(base.collection('journalAudit').doc(), {

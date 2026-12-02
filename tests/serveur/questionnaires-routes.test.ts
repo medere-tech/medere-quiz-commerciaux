@@ -327,8 +327,8 @@ describe('/api/qualite/editions/[editionId]', () => {
     expect(conflit.status).toBe(409);
     expect(await conflit.json()).toEqual({
       erreur:
-        "Ce brouillon a été modifié par quelqu'un d'autre. Rechargez-le avant d'enregistrer : " +
-        "vos modifications n'ont pas été enregistrées.",
+        'Ce brouillon a été enregistré depuis une autre fenêtre ouverte avec votre compte pendant que vous le ' +
+        "modifiiez. Votre enregistrement n'a pas été fait, pour ne pas écraser le sien.",
     });
 
     expect((await ouvrir(editionId)).status).toBe(200);

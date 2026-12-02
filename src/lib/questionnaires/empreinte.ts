@@ -2,24 +2,8 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import { canonique } from '@/lib/questionnaires/canonique';
 import type { ContenuEdition } from '@/lib/questionnaires/modele';
-
-/**
- * Sérialisation canonique : clés d'objet triées récursivement, tableaux dans
- * leur ordre. L'ordre des questions et des options fait partie du contenu ; celui
- * des clés d'un objet n'en fait pas partie.
- */
-function canonique(valeur: unknown): string {
-  if (Array.isArray(valeur)) return `[${valeur.map(canonique).join(',')}]`;
-  if (valeur !== null && typeof valeur === 'object') {
-    const entrees = Object.entries(valeur as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([cle, v]) => `${JSON.stringify(cle)}:${canonique(v)}`);
-    return `{${entrees.join(',')}}`;
-  }
-  return JSON.stringify(valeur);
-}
 
 /**
  * SHA-256, en hexadécimal minuscule, du JSON canonique du contenu (UTF-8).
@@ -49,4 +33,13 @@ function canonique(valeur: unknown): string {
 export function empreinteDe(contenu: ContenuEdition): string {
   const fige = { ...contenu, effectifConcerne: undefined };
   return createHash('sha256').update(canonique(fige), 'utf8').digest('hex');
+}
+
+/**
+ * Deux contenus identiques au sens de l'empreinte : mêmes valeurs, quel que
+ * soit l'ordre des clés. Sert à reconnaître un enregistrement renvoyé après
+ * une réponse perdue (`enregistrerBrouillon`).
+ */
+export function memeContenu(a: ContenuEdition, b: ContenuEdition): boolean {
+  return canonique(a) === canonique(b);
 }

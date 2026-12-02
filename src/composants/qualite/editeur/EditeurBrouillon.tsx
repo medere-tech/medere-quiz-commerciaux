@@ -1,0 +1,663 @@
+'use client';
+
+import type { Route } from 'next';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { Avis } from '@/composants/ds/Avis';
+import { Dialogue } from '@/composants/ds/Dialogue';
+import { EtatEnregistrement, type EtatDEnregistrement } from '@/composants/ds/EtatEnregistrement';
+import { Icone } from '@/composants/ds/Icone';
+import { Bouton, Champ, ZoneDeTexte } from '@/composants/ds/primitives';
+import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
+import { useReservePied } from '@/composants/questionnaires/reserve-pied';
+import { SectionQuestions } from '@/composants/qualite/editeur/SectionQuestions';
+import { SommaireEditeur } from '@/composants/qualite/editeur/SommaireEditeur';
+import { TitreDeSection } from '@/composants/qualite/editeur/TitreDeSection';
+import { useCopieDeTravail } from '@/composants/qualite/editeur/useCopieDeTravail';
+import {
+  ancreDuChamp,
+  ancreSection,
+  champDeLAncre,
+  comparerPourConflit,
+  compteParSection,
+  contenuSeul,
+  libelleEnregistreA,
+  listeDesSections,
+  memeContenu,
+  MESSAGE_ENREGISTREMENT_RESEAU,
+  MESSAGE_RELECTURE_IMPOSSIBLE,
+  messageAutres,
+  messageCopieEnEchec,
+  problemesDu,
+  problemesVisibles,
+  quand,
+  questionDuChamp,
+  questionNeuve,
+  quiDansUnePhrase,
+  sectionDuChamp,
+  titreDuResume,
+  type EditionRelue,
+} from '@/lib/qualite/editeur';
+import { dateDuMail } from '@/lib/questionnaires/mail';
+import { problemesAvantOuverture, type ContenuEdition, type ProblemeEdition } from '@/lib/questionnaires/modele';
+
+/** Le délai au-delà duquel un enregistrement sans réponse est tenu pour perdu. */
+const DELAI_ENREGISTREMENT_MS = 15_000;
+
+/** Ce que le serveur a, et que l'éditeur a vu en dernier. */
+type Enregistre = { contenu: ContenuEdition; version: number; leMs: number | null };
+
+/** La version de l'autre, relue après le refus. `null` : la relecture a échoué. */
+type Sienne = { contenu: ContenuEdition; version: number; par: string | null; leMs: number | null };
+
+type Conflit = {
+  message: string;
+  sienne: Sienne | null;
+  /** La version d'où l'on était parti ; `null` quand on ne la connaît plus (copie reprise). */
+  depart: ContenuEdition | null;
+};
+
+export type ProprietesEditeur = {
+  editionId: string;
+  questionnaireId: string;
+  titreQuestionnaire: string;
+  numero: number;
+  contenu: ContenuEdition;
+  version: number;
+  modifieLeMs: number | null;
+  modifiePar: string | null;
+  /** L'adresse de la personne connectée : un conflit avec soi-même se dit autrement. */
+  moi: string;
+  /** Sa copie de travail, avec son contenu ; `null` sans copie, ou périmée. */
+  maCopie: { contenu: ContenuEdition; versionDeBase: number; ecriteLeMs: number } | null;
+  /** Les copies des autres : un nom et un instant, jamais leur contenu. */
+  autres: readonly { par: string; ecriteLeMs: number }[];
+};
+
+function libelleEnregistre(ms: number | null): string | undefined {
+  if (ms === null) return undefined;
+  return dateDuMail(new Date(ms)) === dateDuMail(new Date()) ? libelleEnregistreA(ms) : `Enregistré le ${dateDuMail(new Date(ms))}`;
+}
+
+/**
+ * B3 · Éditer un brouillon, première partie (maquette 10, `q-qual-editor.jsx`) :
+ * la structure, le sommaire, le titre et la description, les questions, le
+ * seuil, l'enregistrement et le conflit, les erreurs par section. Les plans,
+ * les mails et les réglages arrivent avec la seconde partie (tâche 11) ; leurs
+ * problèmes sont déjà dans le résumé.
+ *
+ * **Rien de ce qu'elle a tapé ne se perd** (décision du 1er décembre 2026) :
+ *
+ * - **onglet fermé** : le navigateur demande confirmation tant qu'il reste
+ *   des modifications, et la copie de travail les garde côté serveur
+ *   (`useCopieDeTravail`) ; au retour, elle est proposée ;
+ * - **réseau coupé à l'enregistrement** : rien ne quitte l'écran, l'avis le
+ *   dit, et l'enregistrement se relance seul au retour du réseau ;
+ * - **conflit** : rien n'est rechargé. L'éditeur relit la version de l'autre,
+ *   dit ce que chacun a modifié, section par section, et laisse choisir :
+ *   garder la sienne, ou prendre l'autre — ce second choix se confirme.
+ *
+ * Les problèmes viennent de `problemesAvantOuverture`, la règle même du
+ * serveur : chacun à côté de son champ, et un résumé en tête qui mène à
+ * chacun.
+ */
+export function EditeurBrouillon(proprietes: ProprietesEditeur) {
+  const { editionId, questionnaireId, titreQuestionnaire, numero, moi, autres } = proprietes;
+
+  const [contenu, setContenu] = useState<ContenuEdition>(proprietes.contenu);
+  const [enregistre, setEnregistre] = useState<Enregistre>({
+    contenu: proprietes.contenu,
+    version: proprietes.version,
+    leMs: proprietes.modifieLeMs,
+  });
+  const [enCours, setEnCours] = useState(false);
+  const [panne, setPanne] = useState<string | null>(null);
+  const [conflit, setConflit] = useState<Conflit | null>(null);
+  const [plusBrouillon, setPlusBrouillon] = useState<string | null>(null);
+  const [copieEnSuspens, setCopieEnSuspens] = useState(proprietes.maCopie);
+  const [confirmerLaSienne, setConfirmerLaSienne] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const [ouverte, setOuverte] = useState<number | null>(proprietes.contenu.questions.length > 0 ? 0 : null);
+  // Le champ à rejoindre après un lien du résumé ou un ajout ; le compteur provoque le rendu qui le rejoint.
+  const cible = useRef<string | null>(null);
+  const [demandesDeFocus, setDemandesDeFocus] = useState(0);
+  // Les champs quittés, et la première tentative d'enregistrement : ce qui fait apparaître les problèmes.
+  const [quittes, setQuittes] = useState<ReadonlySet<string>>(() => new Set());
+  const [tentative, setTentative] = useState(false);
+
+  const abandon = useRef<AbortController | null>(null);
+  const demande = useRef(false);
+  const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
+
+  const modifie = !memeContenu(contenu, enregistre.contenu);
+  const problemes = useMemo(() => problemesAvantOuverture(contenu), [contenu]);
+  // Le sommaire informe : il compte tout. Les champs et le résumé n'accusent qu'après coup.
+  const erreursParSection = useMemo(() => compteParSection(problemes), [problemes]);
+  const visibles = useMemo(() => problemesVisibles(problemes, quittes, tentative), [problemes, quittes, tentative]);
+
+  const { etat: copie, tropLong } = useCopieDeTravail({
+    editionId,
+    contenu,
+    versionDeBase: enregistre.version,
+    active: modifie && copieEnSuspens === null && plusBrouillon === null,
+  });
+
+  // Onglet fermé ou rechargé avec des modifications : le navigateur demande confirmation.
+  useEffect(() => {
+    if (!modifie) return;
+    const retenir = (evenement: BeforeUnloadEvent) => {
+      evenement.preventDefault();
+      evenement.returnValue = '';
+    };
+    window.addEventListener('beforeunload', retenir);
+    return () => window.removeEventListener('beforeunload', retenir);
+  }, [modifie]);
+
+  useEffect(() => () => abandon.current?.abort(), []);
+
+  // Un lien du résumé : la question se déplie, puis le champ prend le focus.
+  useEffect(() => {
+    if (cible.current === null) return;
+    const element = document.getElementById(cible.current);
+    cible.current = null;
+    if (!element) return;
+    element.scrollIntoView({ block: 'center' });
+    const champ =
+      element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+        ? element
+        : element.querySelector<HTMLElement>('input, textarea, button') ?? element;
+    champ.focus({ preventScroll: true });
+  }, [demandesDeFocus]);
+
+  function rejoindre(ancre: string) {
+    cible.current = ancre;
+    setDemandesDeFocus((avant) => avant + 1);
+  }
+
+  function modifier(miseAJour: (avant: ContenuEdition) => ContenuEdition) {
+    setContenu(miseAJour);
+  }
+
+  function remplacerTout(nouveau: ContenuEdition) {
+    setContenu(nouveau);
+    setGeneration((avant) => avant + 1);
+    setOuverte(nouveau.questions.length > 0 ? 0 : null);
+  }
+
+  /** Après un refus 409 : relire la version en place, pour savoir s'il s'agit d'un conflit. */
+  async function relireApresRefus(message: string, depart: ContenuEdition, signal: AbortSignal) {
+    try {
+      const reponse = await fetch(`/api/qualite/editions/${encodeURIComponent(editionId)}`, { signal });
+      const corps = (await reponse.json().catch(() => ({}))) as { edition?: EditionRelue };
+      const edition = corps.edition;
+      if (!reponse.ok || !edition) {
+        setConflit({ message, sienne: null, depart });
+        return;
+      }
+      if (edition.statut !== 'brouillon') {
+        setPlusBrouillon(message);
+        return;
+      }
+      setConflit({
+        message,
+        depart,
+        sienne: {
+          contenu: contenuSeul(edition),
+          version: edition.version,
+          par: edition.modifiePar,
+          leMs: edition.modifieLeMs,
+        },
+      });
+    } catch (erreur) {
+      if (signal.aborted) return;
+      console.error('Relecture du brouillon impossible', erreur);
+      setConflit({ message, sienne: null, depart });
+    }
+  }
+
+  async function enregistrer(versionLue: number = enregistre.version) {
+    if (demande.current) return;
+    setTentative(true);
+    demande.current = true;
+    const envoye = contenu;
+    const depart = enregistre.contenu;
+    setEnCours(true);
+    setPanne(null);
+    const controleur = new AbortController();
+    abandon.current = controleur;
+    const delai = setTimeout(() => controleur.abort(new DOMException('Délai dépassé', 'TimeoutError')), DELAI_ENREGISTREMENT_MS);
+    try {
+      const reponse = await fetch(`/api/qualite/editions/${encodeURIComponent(editionId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contenu: envoye, versionLue }),
+        signal: controleur.signal,
+      });
+      const corps = (await reponse.json().catch(() => ({}))) as { version?: unknown; erreur?: unknown };
+      const message = typeof corps.erreur === 'string' ? corps.erreur : null;
+      if (reponse.ok && typeof corps.version === 'number') {
+        setEnregistre({ contenu: envoye, version: corps.version, leMs: Date.now() });
+        setConflit(null);
+      } else if (reponse.status === 409 && message) {
+        await relireApresRefus(message, depart, controleur.signal);
+      } else {
+        setPanne(message ?? MESSAGE_ENREGISTREMENT_RESEAU);
+      }
+    } catch (erreur) {
+      // Démonté : il n'y a plus d'écran. Délai dépassé : c'est une panne de réseau.
+      if (controleur.signal.aborted && controleur.signal.reason?.name !== 'TimeoutError') return;
+      console.error('Enregistrement du brouillon impossible', erreur);
+      setPanne(MESSAGE_ENREGISTREMENT_RESEAU);
+    } finally {
+      clearTimeout(delai);
+      demande.current = false;
+    }
+    setEnCours(false);
+  }
+
+  // Réseau revenu après un enregistrement en échec : une nouvelle tentative, une seule.
+  useEffect(() => {
+    if (panne !== MESSAGE_ENREGISTREMENT_RESEAU) return;
+    const relancer = () => void enregistrer();
+    window.addEventListener('online', relancer, { once: true });
+    return () => window.removeEventListener('online', relancer);
+  });
+
+  function abandonnerMaCopie() {
+    void fetch(`/api/qualite/editions/${encodeURIComponent(editionId)}/copie-de-travail`, { method: 'DELETE' }).then(
+      (reponse) => {
+        if (!reponse.ok) console.error(`Abandon de la copie de travail refusé : ${reponse.status}.`);
+      },
+      (erreur: unknown) => console.error('Abandon de la copie de travail impossible', erreur),
+    );
+  }
+
+  function reprendreLaCopie() {
+    const reprise = copieEnSuspens;
+    if (!reprise) return;
+    setCopieEnSuspens(null);
+    remplacerTout(reprise.contenu);
+    // Commencée sur une version qui a bougé depuis : le conflit est là, on le dit tout de suite.
+    if (reprise.versionDeBase !== proprietes.version) {
+      setConflit({
+        message:
+          `Ce brouillon a été enregistré par ${quiDansUnePhrase(proprietes.modifiePar, moi)} ` +
+          `${proprietes.modifieLeMs === null ? '' : `${quand(proprietes.modifieLeMs)} `}` +
+          'après le début de vos modifications. Elles n’ont pas encore été enregistrées.',
+        depart: null,
+        sienne: {
+          contenu: proprietes.contenu,
+          version: proprietes.version,
+          par: proprietes.modifiePar,
+          leMs: proprietes.modifieLeMs,
+        },
+      });
+    }
+  }
+
+  function prendreLaSienne() {
+    const sienne = conflit?.sienne;
+    if (!sienne) return;
+    setConfirmerLaSienne(false);
+    setEnregistre({ contenu: sienne.contenu, version: sienne.version, leMs: sienne.leMs });
+    remplacerTout(sienne.contenu);
+    setConflit(null);
+    abandonnerMaCopie();
+  }
+
+  /** Un champ quitté : ses problèmes se montrent. Passer d'une option à l'autre ne quitte pas les options. */
+  function surQuitter(evenement: React.FocusEvent<HTMLDivElement>) {
+    const porteur = (evenement.target as HTMLElement).closest<HTMLElement>('[id^="champ-"]');
+    if (!porteur) return;
+    if (evenement.relatedTarget instanceof Node && porteur.contains(evenement.relatedTarget)) return;
+    const champ = champDeLAncre(porteur.id);
+    if (!champ || quittes.has(champ)) return;
+    setQuittes((avant) => new Set(avant).add(champ));
+  }
+
+  function allerAuChamp(champ: string) {
+    const question = questionDuChamp(champ);
+    if (question !== null) setOuverte(question);
+    rejoindre(ancreDuChamp(champ));
+  }
+
+  const etat: EtatDEnregistrement = enCours ? 'enCours' : panne || conflit ? 'erreur' : modifie ? 'modifie' : 'enregistre';
+  const libelleEtat = etat === 'enregistre' ? libelleEnregistre(enregistre.leMs) : undefined;
+  const peutEnregistrer = modifie && !enCours && conflit === null && plusBrouillon === null && copieEnSuspens === null;
+  const retour = `/qualite/questionnaires/${encodeURIComponent(questionnaireId)}` as Route;
+
+  const boutonEnregistrer = (pleine: boolean) => (
+    <Bouton taille="lg" variante="secondaire" pleineLargeur={pleine} disabled={!peutEnregistrer} onClick={() => void enregistrer()}>
+      Enregistrer
+    </Bouton>
+  );
+
+  return (
+    <div className="page-qualite page-editeur" style={styleCorps}>
+      <div className="qualite-q-entete">
+        <Link href={retour} className="retour-statistiques qualite-retour">
+          <Icone nom="chevronRight" taille={16} style={{ transform: 'rotate(180deg)' }} />
+          {titreQuestionnaire}
+        </Link>
+        <h1 className="qualite-titre">Édition n° {numero}</h1>
+      </div>
+
+      <div className="editeur-barre">
+        <span className="editeur-barre-etat">
+          <EtiquetteQuestionnaire ton="neutre">Brouillon</EtiquetteQuestionnaire>
+          <EtatEnregistrement etat={etat} libelle={libelleEtat} />
+        </span>
+        <span className="editeur-barre-action">{boutonEnregistrer(false)}</span>
+      </div>
+      {copie.statut === 'enEchec' && modifie && <p className="editeur-copie-echec">{messageCopieEnEchec(copie.depuisMs)}</p>}
+
+      <div className="editeur-avis">
+        {plusBrouillon && (
+          <Avis
+            titre="Ce brouillon ne se modifie plus"
+            action={
+              <Bouton taille="md" variante="secondaire" href={retour}>
+                Voir le questionnaire
+              </Bouton>
+            }
+          >
+            {plusBrouillon}
+          </Avis>
+        )}
+        {panne && (
+          <Avis
+            titre="Vos modifications n’ont pas été enregistrées"
+            action={
+              <Bouton taille="md" variante="secondaire" onClick={() => void enregistrer()} disabled={enCours}>
+                Réessayer
+              </Bouton>
+            }
+          >
+            {panne}
+          </Avis>
+        )}
+        {conflit && <AvisConflit conflit={conflit} contenu={contenu} moi={moi} enCours={enCours}
+          onGarder={(version) => void enregistrer(version)}
+          onPrendre={() => setConfirmerLaSienne(true)}
+          onRelire={() => {
+            const controleur = new AbortController();
+            abandon.current = controleur;
+            void relireApresRefus(conflit.message, conflit.depart ?? enregistre.contenu, controleur.signal);
+          }}
+        />}
+        {tropLong && modifie && (
+          <Avis ton="neutre" titre="Enregistrez avant de fermer l’onglet">
+            Ce brouillon est trop long pour être copié au moment où vous fermez l’onglet : les dernières secondes de
+            frappe pourraient être perdues. La copie régulière continue toutes les cinq secondes.
+          </Avis>
+        )}
+        {autres.length > 0 && !conflit && <Avis ton="info">{messageAutres(autres)}</Avis>}
+      </div>
+
+      <div className="editeur-grille">
+        <aside className="editeur-colonne-sommaire">
+          <SommaireEditeur erreurs={erreursParSection} />
+        </aside>
+        <div className="editeur-colonne-travail" key={generation} onBlur={surQuitter}>
+          {tentative && problemes.length > 0 && <ResumeErreurs problemes={problemes} onAller={allerAuChamp} />}
+
+          <section id={ancreSection('titre')} tabIndex={-1} className="editeur-section" aria-labelledby="titre-titre">
+            <TitreDeSection id="titre-titre" numero={1}>
+              Titre et description
+            </TitreDeSection>
+            <div className="editeur-champs">
+              <Champ
+                id={ancreDuChamp('titre')}
+                label="Titre"
+                aide="C’est lui que le salarié voit."
+                erreurs={problemesDu(visibles, 'titre')}
+                value={contenu.titre}
+                onChange={(titre) => modifier((avant) => ({ ...avant, titre }))}
+              />
+              <ZoneDeTexte
+                id={ancreDuChamp('description')}
+                label="Description"
+                aide="Lue par le salarié avant de commencer."
+                erreurs={problemesDu(visibles, 'description')}
+                lignes={4}
+                value={contenu.description}
+                onChange={(description) => modifier((avant) => ({ ...avant, description }))}
+              />
+            </div>
+          </section>
+
+          <SectionQuestions
+            questions={contenu.questions}
+            problemes={visibles}
+            ouverte={ouverte}
+            onOuvrir={setOuverte}
+            onChange={(questions) => modifier((avant) => ({ ...avant, questions }))}
+            onAjouter={() => {
+              const index = contenu.questions.length;
+              modifier((avant) => ({ ...avant, questions: [...avant.questions, questionNeuve()] }));
+              setOuverte(index);
+              rejoindre(ancreDuChamp(`questions.${index}.enonce`));
+            }}
+          />
+
+          <SectionSeuil
+            seuil={contenu.seuil}
+            erreurs={problemesDu(visibles, 'seuil')}
+            onChange={(seuil) => modifier((avant) => ({ ...avant, seuil }))}
+          />
+        </div>
+      </div>
+
+      <div className="editeur-pied" ref={refPied}>
+        <div className="editeur-pied-contenu">
+          <span className="editeur-pied-etat">
+            <EtatEnregistrement etat={etat} libelle={libelleEtat} taille={12} />
+          </span>
+          {boutonEnregistrer(false)}
+        </div>
+      </div>
+
+      <Dialogue
+        ouvert={copieEnSuspens !== null}
+        onFermer={() => {}}
+        fermetureBloquee
+        titre="Reprendre vos modifications non enregistrées ?"
+        sousTitre={
+          copieEnSuspens
+            ? `Vous avez modifié ce brouillon ${quand(copieEnSuspens.ecriteLeMs)} sans l’enregistrer. Vos modifications ont été gardées.` +
+              (copieEnSuspens.versionDeBase !== proprietes.version
+                ? ' Le brouillon a été enregistré depuis : en les reprenant, vous choisirez entre les deux versions.'
+                : '')
+            : undefined
+        }
+        actions={
+          <>
+            <Bouton
+              taille="md"
+              variante="secondaire"
+              onClick={() => {
+                setCopieEnSuspens(null);
+                abandonnerMaCopie();
+              }}
+            >
+              Les abandonner
+            </Bouton>
+            <Bouton taille="md" onClick={reprendreLaCopie}>
+              Les reprendre
+            </Bouton>
+          </>
+        }
+      />
+
+      <Dialogue
+        ouvert={confirmerLaSienne}
+        onFermer={() => setConfirmerLaSienne(false)}
+        titre="Abandonner vos modifications ?"
+        sousTitre={`L’éditeur reprend la version enregistrée par ${quiDansUnePhrase(conflit?.sienne?.par ?? null, moi)}. Ce que vous avez modifié depuis est perdu.`}
+        actions={
+          <>
+            <Bouton taille="md" variante="secondaire" onClick={() => setConfirmerLaSienne(false)}>
+              Annuler
+            </Bouton>
+            <Bouton taille="md" onClick={prendreLaSienne}>
+              Abandonner mes modifications
+            </Bouton>
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+function AvisConflit({
+  conflit,
+  contenu,
+  moi,
+  enCours,
+  onGarder,
+  onPrendre,
+  onRelire,
+}: {
+  conflit: Conflit;
+  contenu: ContenuEdition;
+  moi: string;
+  enCours: boolean;
+  onGarder: (version: number) => void;
+  onPrendre: () => void;
+  onRelire: () => void;
+}) {
+  const { sienne } = conflit;
+  if (!sienne) {
+    return (
+      <Avis
+        titre={conflit.message}
+        action={
+          <Bouton taille="md" variante="secondaire" onClick={onRelire}>
+            Relire sa version
+          </Bouton>
+        }
+      >
+        {MESSAGE_RELECTURE_IMPOSSIBLE}
+      </Avis>
+    );
+  }
+  const qui = quiDansUnePhrase(sienne.par, moi);
+  const comparaison = comparerPourConflit(conflit.depart, contenu, sienne.contenu);
+  return (
+    <Avis
+      titre={conflit.message}
+      action={
+        <span className="editeur-conflit-actions">
+          <Bouton taille="md" variante="secondaire" onClick={onPrendre} disabled={enCours}>
+            Prendre la sienne
+          </Bouton>
+          <Bouton taille="md" onClick={() => onGarder(sienne.version)} disabled={enCours}>
+            Garder ma version
+          </Bouton>
+        </span>
+      }
+    >
+      <span className="editeur-conflit-texte">
+        Vos modifications sont toujours à l’écran : rien n’est perdu.
+        {comparaison.connue ? (
+          <>
+            {/* Avec soi-même, « par vous » des deux côtés ne dirait rien : ce sont deux fenêtres. */}
+            <span>
+              {sienne.par === moi ? 'Modifiées dans l’autre fenêtre' : `Modifiées par ${qui}`} :{' '}
+              {listeDesSections(comparaison.parL_Autre)}.
+            </span>
+            <span>
+              {sienne.par === moi ? 'Modifiées dans celle-ci' : 'Modifiées par vous'} :{' '}
+              {listeDesSections(comparaison.parMoi)}.
+            </span>
+          </>
+        ) : (
+          <span>Sections qui diffèrent entre les deux versions : {listeDesSections(comparaison.differentes)}.</span>
+        )}
+        <span>« Garder ma version » remplace la sienne ; « Prendre la sienne » abandonne vos modifications.</span>
+      </span>
+    </Avis>
+  );
+}
+
+function ResumeErreurs({
+  problemes,
+  onAller,
+}: {
+  problemes: readonly ProblemeEdition[];
+  onAller: (champ: string) => void;
+}) {
+  return (
+    <section className="editeur-resume" aria-labelledby="titre-resume">
+      <h2 id="titre-resume" className="editeur-resume-titre">
+        <Icone nom="alert" taille={17} />
+        {titreDuResume(problemes.length)}
+      </h2>
+      <ul className="editeur-resume-liste">
+        {problemes.map((probleme, rang) => {
+          const section = sectionDuChamp(probleme.champ);
+          return (
+            <li key={`${probleme.champ}-${rang}`}>
+              {section?.construite ? (
+                <a
+                  href={`#${ancreDuChamp(probleme.champ)}`}
+                  onClick={(evenement) => {
+                    evenement.preventDefault();
+                    onAller(probleme.champ);
+                  }}
+                >
+                  {probleme.message}
+                </a>
+              ) : (
+                probleme.message
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Section 3, le seuil : un entier de 1 à 100. La saisie vit en texte, pour
+ * qu'un champ vidé reste vide à l'écran ; le contenu reçoit le nombre lu, ou
+ * 0 — que la validation refuse, avec son message —, jamais une valeur
+ * inventée.
+ */
+function SectionSeuil({
+  seuil,
+  erreurs,
+  onChange,
+}: {
+  seuil: number;
+  erreurs: string[];
+  onChange: (seuil: number) => void;
+}) {
+  const [saisie, setSaisie] = useState(String(seuil));
+  return (
+    <section id={ancreSection('seuil')} tabIndex={-1} className="editeur-section" aria-labelledby="titre-seuil">
+      <TitreDeSection id="titre-seuil" numero={3}>
+        Seuil de réussite
+      </TitreDeSection>
+      <div className="editeur-champs">
+        <Champ
+          id={ancreDuChamp('seuil')}
+          label="Seuil"
+          inputMode="numeric"
+          style={{ maxWidth: 220 }}
+          suffixe={<span className="editeur-suffixe">%</span>}
+          aide="Un salarié réussit s’il obtient au moins ce pourcentage de bonnes réponses. Le pourcentage n’est jamais arrondi vers le haut : 26 sur 29 font 89 %."
+          erreurs={erreurs}
+          value={saisie}
+          onChange={(texte) => {
+            setSaisie(texte);
+            const lu = Number(texte.replace(',', '.'));
+            onChange(texte.trim() === '' || !Number.isFinite(lu) ? 0 : lu);
+          }}
+        />
+      </div>
+    </section>
+  );
+}
