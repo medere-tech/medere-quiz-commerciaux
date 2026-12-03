@@ -450,6 +450,10 @@ Les erreurs des mails (serveur, sur le champ concerné) :
 - Dans le rapport d'état : « La variable {prenom} est propre à un salarié : le rapport d'état part à la qualité et ne nomme personne. Retirez-la : il ne donne que des chiffres et des dates. » Même message pour `{nom}`, `{score}`, `{seuil}` et `{echeance}`.
 - « Accolade isolée dans le corps du rappel : vérifiez l'écriture des variables, par exemple {prenom}. » (« l'objet du mail », « le corps du rapport d'état »… selon le champ)
 
+**Une faute d'écriture refuse l'enregistrement, pas seulement l'ouverture** (décision du 2 décembre 2026). Une variable que le mail n'a pas — `{echance}` pour `{echeance}`, `{echeance}` dans le mail de fin —, ou une accolade isolée, empêche d'enregistrer le brouillon : « Ce brouillon n'a pas été enregistré : un mail contient une variable qu'il n'a pas, ou une accolade isolée. Corrigez-la, puis enregistrez : sinon, elle partirait telle quelle dans le mail. » (serveur, 422, avec les messages ci-dessus sur leurs champs). Un mail **vide**, lui, s'enregistre : un brouillon a le droit d'être incomplet, pas d'être mal écrit. L'éditeur refuse avant d'envoyer, et **pointe chaque faute dans le texte** : la ligne, l'extrait où elle se trouve (la faute marquée par le fond), « Montrer dans le texte », qui la sélectionne dans le champ, et, quand elle ressemble à une variable de ce mail, « Remplacer par {echeance} ». Ces repères sont un écart à la maquette, qui ne les dessine pas.
+
+**Une accolade oubliée n'est pas une variable** (même jour). Ce qui se lit comme une variable ne franchit ni une ligne, ni une ponctuation de phrase, ni quarante caractères : `Bonjour {prenom, votre score }` est signalé comme accolade isolée, et non plus comme « Variable inconnue : {prenom, votre score } ».
+
 **6. L'effectif concerné et la clôture prévue**, près du rapport d'état :
 
 - **« Effectif déclaré »** : le nombre de salariés à qui s'adresse le questionnaire. L'outil n'a aucune liste du personnel : c'est la qualité qui le déclare, et le rapport en déduit ceux qui n'ont pas commencé. Un entier d'au moins 1, obligatoire pour ouvrir. Il reste modifiable après l'ouverture, dans les résultats (B6). Refus : « L'effectif concerné est obligatoire : un nombre entier d'au moins 1, celui des salariés à qui s'adresse le questionnaire. Le rapport d'état en déduit ceux qui n'ont pas commencé. » (serveur)
@@ -476,6 +480,8 @@ Les refus, un par cas, sur le champ concerné (serveur ; les nombres cités sont
 - rappel supérieur au délai : « Le rappel doit partir avant l'échéance : 20 jours avant un délai de 15 jours, ce serait avant même l'échec. Choisissez moins de jours que le délai. »
 
 Rien n'est ajusté en silence.
+
+**Une saisie qui n'est pas un nombre** (« vingt », « 15 j ») ou une date de clôture à moitié tapée ne peut pas entrer dans le brouillon, qui ne porte que des nombres et des dates complètes (décision du 2 décembre 2026). L'éditeur le dit sous le champ (« « vingt » n'est pas un nombre : écrivez-le en chiffres, par exemple 25. », « Cette date est incomplète : complétez-la, ou videz le champ. ») et refuse l'enregistrement tant qu'elle reste, plutôt que d'enregistrer un champ vide à sa place. Écart à la maquette, qui ne couvre pas ce cas.
 
 **Les actions.** « Enregistrer », « Aperçu » (B4), « Ouvrir la diffusion » (B5) (fixé).
 

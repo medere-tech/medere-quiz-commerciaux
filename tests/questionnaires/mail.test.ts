@@ -43,7 +43,7 @@ describe('rendreMail', () => {
     expect(() => rendreMail({ objet: v, corps: 'x' }, variables)).toThrow();
   });
 
-  it.each(['Bonjour {prenom,', 'Bonjour {{prenom}}', 'Bonjour prenom}', '{prenom} } {score}'])(
+  it.each(['Bonjour {prenom,', 'Bonjour {{prenom}}', 'Bonjour prenom}', '{prenom} } {score}', 'Bonjour {prenom, score }'])(
     "lève sur l'accolade isolée de %s, dans l'objet comme dans le corps",
     (texte) => {
       expect(() => rendreMail({ objet: 'x', corps: texte }, variables)).toThrow(/[Aa]ccolade isolée/);

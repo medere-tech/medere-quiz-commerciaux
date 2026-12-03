@@ -15,7 +15,9 @@ export const dynamic = 'force-dynamic';
  * `PUT` attend `{ contenu, versionLue }`, passés bruts au module : il vérifie
  * le rôle d'abord, la forme ensuite (400, sans aucune lecture). Ce qui est
  * ouvrable ou non se juge à l'ouverture, pas à l'enregistrement : un brouillon
- * a le droit d'être incomplet.
+ * a le droit d'être incomplet. Il n'a pas celui d'être mal écrit : une variable
+ * qu'un mail n'a pas, ou une accolade isolée, est refusée dès l'enregistrement
+ * (422, `problemes` sur le champ en cause).
  */
 
 type Contexte = { params: Promise<{ editionId: string }> };

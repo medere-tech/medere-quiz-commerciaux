@@ -9,7 +9,10 @@ import {
   MODELE_RAPPORT_PAR_DEFAUT,
   corriger,
   estDateIso,
+  fautesDEcriture,
   problemesAvantOuverture,
+  problemesDEcritureDesMails,
+  variablesDuMail,
   variablesInconnues,
   type ContenuEdition,
   type QuestionQuestionnaire,
@@ -745,5 +748,102 @@ describe('problemesAvantOuverture, les deux plans d’action (§13.11)', () => {
       const autre = nature === 'reussite' ? 'plansAction.consolidation' : 'plansAction.reussite';
       expect(champs(avecPlan(nature, ''))).not.toContain(autre);
     });
+  });
+});
+
+describe('L’écriture des mails : refusée dès l’enregistrement (2 décembre 2026)', () => {
+  const mails = (miseAJour: Partial<Pick<ContenuEdition, 'mail' | 'mailRappel' | 'mailRapport'>> = {}) => ({
+    mail: { objet: 'Votre résultat', corps: 'Bonjour {prenom}.' },
+    mailRappel: { objet: 'Rappel', corps: 'Avant le {echeance}.' },
+    mailRapport: { ...MODELE_RAPPORT_PAR_DEFAUT },
+    ...miseAJour,
+  });
+
+  it('chaque mail a ses variables, et seulement elles', () => {
+    expect(variablesDuMail('mail')).toEqual(['prenom', 'nom', 'questionnaire', 'score', 'seuil', 'date']);
+    expect(variablesDuMail('mailRappel')).toEqual([...VARIABLES_MAIL, 'echeance']);
+    expect(variablesDuMail('mailRapport')).toEqual(VARIABLES_RAPPORT);
+    expect(variablesDuMail('mailRapport')).not.toContain('prenom');
+  });
+
+  it('un brouillon bien écrit, même incomplet, ne porte aucune faute : un mail vide n’en est pas une', () => {
+    expect(problemesDEcritureDesMails(mails())).toEqual([]);
+    expect(problemesDEcritureDesMails(mails({ mail: { objet: '', corps: '   ' } }))).toEqual([]);
+  });
+
+  it('nomme la variable mal tapée, avec la liste du mail en cause', () => {
+    expect(problemesDEcritureDesMails(mails({ mailRappel: { objet: 'Rappel', corps: 'Avant le {echance}.' } }))).toEqual([
+      {
+        champ: 'mailRappel.corps',
+        message:
+          'Variable inconnue : {echance}. Variables disponibles : {prenom}, {nom}, {questionnaire}, {score}, ' +
+          '{seuil}, {date}, {echeance}.',
+      },
+    ]);
+  });
+
+  it('refuse une variable valable dans le mauvais mail, objet compris, avec le message qui dit pourquoi', () => {
+    const problemes = problemesDEcritureDesMails(
+      mails({
+        mail: { objet: 'Avant le {echeance}', corps: 'Bonjour.' },
+        mailRapport: { objet: 'Rapport', corps: 'Bonjour {prenom}, {concernes} concernés.' },
+      }),
+    );
+    expect(problemes.map((probleme) => probleme.champ)).toEqual(['mail.objet', 'mailRapport.corps']);
+    expect(problemes[0]?.message).toContain("La variable {echeance} n'existe que dans le rappel");
+    expect(problemes[1]?.message).toContain('La variable {prenom} est propre à un salarié');
+  });
+
+  it.each([
+    ['une accolade seule', 'Bonjour { à vous'],
+    ['une accolade fermante seule', 'Bonjour } à vous'],
+    ['une accolade non fermée', 'Bonjour {prenom, à vous'],
+    ['une accolade doublée', 'Bonjour {{prenom}}'],
+    // Refermée plus loin par une autre : ce n'est pas une variable, et le message ne le prétend pas.
+    ['une accolade non fermée, refermée plus loin', 'Bonjour {prenom, votre score } est là'],
+    ['une accolade non fermée, refermée deux lignes plus bas', 'Bonjour {prenom\n\nVotre score }'],
+  ])('%s : accolade isolée, sur le champ en cause', (_cas, corps) => {
+    expect(problemesDEcritureDesMails(mails({ mail: { objet: 'Résultat', corps } }))).toEqual([
+      {
+        champ: 'mail.corps',
+        message: "Accolade isolée dans le corps du mail : vérifiez l'écriture des variables, par exemple {prenom}.",
+      },
+    ]);
+  });
+
+  it('dit les mêmes choses que l’ouverture, sur les mêmes champs', () => {
+    const fautif = {
+      ...mails({
+        mail: { objet: 'Avant le {echeance} }', corps: '{prénom}' },
+        mailRappel: { objet: '', corps: '{echance}' },
+      }),
+    };
+    const complet = contenu(fautif);
+    const aLOuverture = problemesAvantOuverture(complet).filter((probleme) => /^mail/.test(probleme.champ));
+    // L'ouverture dit en plus que l'objet du rappel est vide ; l'enregistrement, non.
+    expect(aLOuverture.filter((probleme) => probleme.champ !== 'mailRappel.objet')).toEqual(problemesDEcritureDesMails(fautif));
+    expect(aLOuverture.map((probleme) => probleme.champ)).toContain('mailRappel.objet');
+  });
+});
+
+describe('Où sont les fautes d’un mail', () => {
+  it('chaque occurrence d’une variable que le mail n’a pas, et chaque accolade isolée, dans l’ordre du texte', () => {
+    const texte = 'Le {echance} et {prenom} } puis {echance} {';
+    expect(fautesDEcriture('mailRappel', texte)).toEqual([
+      { debut: 3, fin: 12, nature: 'variable' },
+      { debut: 25, fin: 26, nature: 'accolade' },
+      { debut: 32, fin: 41, nature: 'variable' },
+      { debut: 42, fin: 43, nature: 'accolade' },
+    ]);
+    expect(texte.slice(3, 12)).toBe('{echance}');
+  });
+
+  it('une variable d’un autre mail est une faute ici, et une accolade doublée en donne deux', () => {
+    expect(fautesDEcriture('mail', '{echeance}')).toEqual([{ debut: 0, fin: 10, nature: 'variable' }]);
+    expect(fautesDEcriture('mail', '{{prenom}}')).toEqual([
+      { debut: 0, fin: 1, nature: 'accolade' },
+      { debut: 9, fin: 10, nature: 'accolade' },
+    ]);
+    expect(fautesDEcriture('mail', 'Bonjour {prenom}')).toEqual([]);
   });
 });

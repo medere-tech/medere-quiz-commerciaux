@@ -28,7 +28,9 @@ import { comptesTentatives } from '@/lib/questionnaires/comptes';
 import {
   DELAI_RATTRAPAGE_PROPOSE,
   MODELE_RAPPORT_PAR_DEFAUT,
+  MESSAGE_FAUTES_D_ECRITURE,
   problemesAvantOuverture,
+  problemesDEcritureDesMails,
   RAPPEL_AVANT_ECHEANCE_PROPOSE,
   SEUIL_PAR_DEFAUT,
   type ContenuEdition,
@@ -634,6 +636,15 @@ function versEdition(document: DocumentSnapshot<DocumentData>): EditionComplete 
  *
  * Un enregistrement réussi efface la copie de travail de son auteur.
  *
+ * **Un brouillon peut être incomplet, pas mal écrit** (décision du 2 décembre
+ * 2026). Une variable qu'un mail n'a pas — `{echance}` pour `{echeance}`,
+ * `{echeance}` dans le mail de fin — ou une accolade isolée lève
+ * `ErreurValidation`, avec les messages et les champs de l'ouverture
+ * (`problemesDEcritureDesMails`) : la faute se corrige quand elle est tapée,
+ * pas quand elle arrive dans vingt-cinq boîtes. Un mail vide, lui, s'enregistre.
+ * Le refus tombe avant toute lecture : rien n'est écrit, la copie de travail
+ * reste.
+ *
  * Le contenu et la version arrivent bruts : leur forme se juge ici, après la
  * garde, et une forme fausse lève `ErreurRequete`.
  */
@@ -647,6 +658,10 @@ export async function enregistrerBrouillon(
   const propre = formeContenu(contenu);
   if (!propre) throw new ErreurRequete();
   const version = versionDeLaRequete(versionLue);
+  const fautes = problemesDEcritureDesMails(propre);
+  if (fautes.length > 0) {
+    throw new ErreurValidation(MESSAGE_FAUTES_D_ECRITURE, fautes);
+  }
 
   const base = firestoreAdmin();
   const reference = editions(base).doc(id);

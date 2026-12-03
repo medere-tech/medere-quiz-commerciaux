@@ -176,7 +176,7 @@ function taper(champ: HTMLElement, valeur: string) {
 }
 
 describe('B3 · la structure', () => {
-  it('titre, retour, statut, et les trois premières sections dans le sommaire', () => {
+  it('titre, retour, statut, et les sept sections dans le sommaire', () => {
     render(<EditeurBrouillon {...proprietes()} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Édition n° 3' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Violences sexistes et sexuelles' }).getAttribute('href')).toBe(
@@ -187,6 +187,10 @@ describe('B3 · la structure', () => {
       '#section-titre',
       '#section-questions',
       '#section-seuil',
+      '#section-plans',
+      '#section-mails',
+      '#section-effectif',
+      '#section-rattrapage',
     ]);
     // Rien à enregistrer tant que rien n'a changé.
     expect((enregistrer() as HTMLButtonElement).disabled).toBe(true);
@@ -635,5 +639,231 @@ describe('B3 · la copie de travail', () => {
     expect(document.body.textContent).toContain(
       'harry@medere.fr a des modifications non enregistrées sur ce brouillon, le 1er décembre 2026 à 14 h 32.',
     );
+  });
+});
+
+const zone = (nom: RegExp) => screen.getByRole('textbox', { name: nom }) as HTMLTextAreaElement;
+const blocMail = (titre: string) => screen.getByRole('group', { name: titre });
+const quitter = (champ: HTMLElement) => {
+  fireEvent.focus(champ);
+  fireEvent.blur(champ);
+};
+
+describe('B3 · les plans', () => {
+  it('l’aperçu dessine le plan tel que le salarié le verra, à chaque frappe', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    taper(zone(/^Plan de consolidation/), 'Vous avez de bonnes bases.\n\n# Cette semaine\n- Relisez la charte.\n- Notez les référents.');
+    const apercu = screen.getByRole('group', { name: 'Aperçu du plan de consolidation' });
+    expect(within(apercu).getByRole('heading', { level: 4, name: 'Cette semaine' })).toBeTruthy();
+    expect(within(apercu).getAllByRole('listitem').map((element) => element.textContent)).toEqual([
+      'Relisez la charte.',
+      'Notez les référents.',
+    ]);
+    expect(within(apercu).getByText('Vous avez de bonnes bases.').tagName).toBe('P');
+    // Le texte reste du texte : rien n'est interprété.
+    taper(zone(/^Plan de consolidation/), '**gras** <b>balise</b>');
+    expect(within(apercu).getByText('**gras** <b>balise</b>')).toBeTruthy();
+  });
+
+  it('un plan à moitié tapé se dessine sans casser : intertitre sans contenu, liste ouverte, « # » seul', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const champ = zone(/^Plan de réussite/);
+    const apercu = screen.getByRole('group', { name: 'Aperçu du plan de réussite' });
+    for (const etape of ['#', '# ', '# Cette', '# Cette semaine', '# Cette semaine\n-', '# Cette semaine\n- ', '# Cette semaine\n- Re', '# Cette semaine\n- Relisez\n#']) {
+      taper(champ, etape);
+      expect(apercu.isConnected).toBe(true);
+    }
+    // Le « # » final, vide, ne se dessine pas ; l'élément tapé, si.
+    expect(within(apercu).getAllByRole('heading').map((titre) => titre.textContent)).toEqual(['Cette semaine']);
+    expect(within(apercu).getAllByRole('listitem').map((element) => element.textContent)).toEqual(['Relisez']);
+    // Ce qui manque, c'est la validation qui le dit, sous le champ, une fois le champ quitté.
+    taper(champ, '# Cette semaine\n\n# Toute l’année');
+    quitter(champ);
+    expect(document.body.textContent).toContain(
+      'Le plan de réussite a un intertitre sans contenu sous lui : « Cette semaine », « Toute l’année ».',
+    );
+  });
+
+  it('vide, l’aperçu le dit ; le compteur suit la longueur, sur 6 000', () => {
+    render(<EditeurBrouillon {...proprietes({ contenu: contenu({ plansAction: { reussite: '', consolidation: 'Relire.' } }) })} />);
+    const apercu = screen.getByRole('group', { name: 'Aperçu du plan de réussite' });
+    expect(apercu.textContent).toContain('L’aperçu se dessine ici');
+    taper(zone(/^Plan de réussite/), 'x'.repeat(6001));
+    expect(document.body.textContent).toContain('6\u202f001 / 6\u202f000');
+  });
+});
+
+describe('B3 · les mails et leurs variables', () => {
+  it('chaque mail montre ses variables, et seulement elles', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const variables = (titre: string) =>
+      within(blocMail(titre))
+        .getAllByRole('button', { name: /^Insérer/ })
+        .map((bouton) => bouton.querySelector('b')?.textContent);
+    expect(variables('Mail de fin')).toEqual(['{prenom}', '{nom}', '{questionnaire}', '{score}', '{seuil}', '{date}']);
+    expect(variables('Mail de rappel')).toEqual([
+      '{prenom}',
+      '{nom}',
+      '{questionnaire}',
+      '{score}',
+      '{seuil}',
+      '{date}',
+      '{echeance}',
+    ]);
+    expect(variables('Rapport d’état')).toHaveLength(11);
+    expect(variables('Rapport d’état')).not.toContain('{prenom}');
+    expect(within(blocMail('Rapport d’état')).getByRole('button', { name: /^Insérer \{lien\}/ }).textContent).toContain(
+      'le lien vers cette édition dans l’espace qualité',
+    );
+  });
+
+  it('{echance} pour {echeance} : l’enregistrement est refusé sans rien envoyer, la faute est nommée et pointée', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const corps = within(blocMail('Mail de rappel')).getByRole('textbox', { name: /^Corps/ }) as HTMLTextAreaElement;
+    taper(corps, 'Bonjour {prenom},\n\nRefaites le quiz avant le {echance}.');
+    fireEvent.click(enregistrer());
+
+    // Rien n'est parti : vingt-cinq salariés ne recevront pas « avant le {echance} ».
+    expect(appelsEdition()).toEqual([]);
+    const avis = await screen.findByText(/Ce brouillon n'a pas été enregistré : un mail contient une variable/);
+    expect(avis).toBeTruthy();
+    const message =
+      'Variable inconnue : {echance}. Variables disponibles : {prenom}, {nom}, {questionnaire}, {score}, {seuil}, ' +
+      '{date}, {echeance}.';
+    expect(screen.getAllByRole('link', { name: message }).length).toBeGreaterThan(0);
+    expect(corps.getAttribute('aria-invalid')).toBe('true');
+
+    // Pointée dans le texte : la ligne, l'extrait, la faute marquée.
+    const reperes = within(blocMail('Mail de rappel')).getByRole('list', { name: 'Fautes dans le corps' });
+    expect(reperes.textContent).toContain('Ligne 3 :');
+    expect(reperes.querySelector('mark')?.textContent).toBe('{echance}');
+    fireEvent.click(within(reperes).getByRole('button', { name: 'Montrer dans le texte' }));
+    expect(document.activeElement).toBe(corps);
+    expect(corps.value.slice(corps.selectionStart, corps.selectionEnd)).toBe('{echance}');
+
+    // La correction proposée, puis l'enregistrement qui passe.
+    fireEvent.click(within(reperes).getByRole('button', { name: 'Remplacer par {echeance}' }));
+    expect(corps.value).toBe('Bonjour {prenom},\n\nRefaites le quiz avant le {echeance}.');
+    expect(screen.queryByText(/un mail contient une variable/)).toBeNull();
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(1));
+    expect(appelsEdition()[0]!.corps).toMatchObject({
+      contenu: { mailRappel: { corps: 'Bonjour {prenom},\n\nRefaites le quiz avant le {echeance}.' } },
+    });
+  });
+
+  it('une variable valable dans le mauvais mail, dans l’objet : refusée, sans correction à proposer', () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const objet = within(blocMail('Mail de fin')).getByRole('textbox', { name: /^Objet/ }) as HTMLInputElement;
+    taper(objet, 'À refaire avant le {echeance}');
+    quitter(objet);
+    expect(document.body.textContent).toContain(
+      "La variable {echeance} n'existe que dans le rappel : le mail de fin part avant qu'il y ait une échéance. Retirez-la de ce mail.",
+    );
+    const reperes = within(blocMail('Mail de fin')).getByRole('list', { name: 'Fautes dans l’objet' });
+    // Une seule ligne : pas de numéro de ligne.
+    expect(reperes.textContent).not.toContain('Ligne');
+    expect(within(reperes).queryByRole('button', { name: /^Remplacer/ })).toBeNull();
+    fireEvent.click(enregistrer());
+    expect(appelsEdition()).toEqual([]);
+  });
+
+  it('une accolade seule, une accolade non fermée : chacune pointée à sa place', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const corps = within(blocMail('Mail de fin')).getByRole('textbox', { name: /^Corps/ }) as HTMLTextAreaElement;
+    taper(corps, 'Bonjour {prenom, votre score } est là.');
+    quitter(corps);
+    expect(document.body.textContent).toContain(
+      "Accolade isolée dans le corps du mail : vérifiez l'écriture des variables, par exemple {prenom}.",
+    );
+    const reperes = within(blocMail('Mail de fin')).getByRole('list', { name: 'Fautes dans le corps' });
+    expect([...reperes.querySelectorAll('mark')].map((marque) => marque.textContent)).toEqual(['{', '}']);
+    fireEvent.click(within(reperes).getAllByRole('button', { name: 'Montrer dans le texte' })[1]!);
+    expect([corps.selectionStart, corps.selectionEnd]).toEqual([29, 30]);
+  });
+
+  it('une variable s’insère d’un clic au curseur du dernier champ de ce mail', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const bloc = blocMail('Mail de rappel');
+    const objet = within(bloc).getByRole('textbox', { name: /^Objet/ }) as HTMLInputElement;
+    taper(objet, 'Rappel : ');
+    fireEvent.focus(objet);
+    objet.setSelectionRange(9, 9);
+    fireEvent.click(within(bloc).getByRole('button', { name: /^Insérer \{echeance\}/ }));
+    expect(objet.value).toBe('Rappel : {echeance}');
+    expect(document.activeElement).toBe(objet);
+    expect(objet.selectionStart).toBe(19);
+  });
+
+  it('un mail vide s’enregistre : un brouillon peut être incomplet', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    taper(within(blocMail('Mail de fin')).getByRole('textbox', { name: /^Corps/ }), '');
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(1));
+  });
+});
+
+describe('B3 · effectif, clôture, rattrapage et rappel', () => {
+  it('dit dès l’ouverture de l’écran que le délai et le rappel seront figés', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const section = screen.getByRole('region', { name: 'Rattrapage et rappel' });
+    expect(section.textContent).toContain(
+      'Ces deux valeurs seront figées à l’ouverture : elles ne changeront plus pour cette édition.',
+    );
+    expect((within(section).getByRole('textbox', { name: /^Délai de rattrapage/ }) as HTMLInputElement).value).toBe('15');
+    expect((within(section).getByRole('textbox', { name: /^Rappel, en jours/ }) as HTMLInputElement).value).toBe('5');
+  });
+
+  it('affiche les refus de problemesReglages tels quels, chacun sur son champ', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const rappel = screen.getByRole('textbox', { name: /^Rappel, en jours/ });
+    taper(rappel, '15');
+    quitter(rappel);
+    expect(document.body.textContent).toContain(
+      "Le rappel doit partir avant l'échéance : 15 jours avant un délai de 15 jours, ce serait le jour même de l'échec.",
+    );
+    const delai = screen.getByRole('textbox', { name: /^Délai de rattrapage/ });
+    taper(delai, '366');
+    quitter(delai);
+    expect(document.body.textContent).toContain(
+      "Le délai de rattrapage ne peut pas dépasser 365 jours : 366 jours, c'est sans doute une faute de frappe.",
+    );
+    taper(delai, '');
+    expect(document.body.textContent).toContain('Le délai de rattrapage est obligatoire');
+  });
+
+  it('ce qui n’est pas un nombre est dit, et l’enregistrement refusé plutôt que d’écrire un champ vide', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const effectif = screen.getByRole('textbox', { name: /^Effectif déclaré/ });
+    taper(effectif, 'vingt');
+    fireEvent.click(enregistrer());
+    expect(appelsEdition()).toEqual([]);
+    expect(document.body.textContent).toContain('« vingt » n’est pas un nombre : écrivez-le en chiffres, par exemple 25.');
+    // Le message de la règle sur le `null` laissé ne s'y ajoute pas.
+    expect(document.body.textContent).not.toContain("L'effectif concerné est obligatoire");
+    taper(effectif, '25');
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(1));
+    expect(appelsEdition()[0]!.corps).toMatchObject({ contenu: { effectifConcerne: 25 } });
+  });
+
+  it('la clôture prévue part en AAAA-MM-JJ, et vidée, en null', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const cloture = screen.getByLabelText(/^Clôture prévue/) as HTMLInputElement;
+    expect(cloture.type).toBe('date');
+    fireEvent.change(cloture, { target: { value: '2027-01-15' } });
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(1));
+    expect(appelsEdition()[0]!.corps).toMatchObject({ contenu: { cloturePrevueLe: '2027-01-15' } });
+    fireEvent.change(cloture, { target: { value: '' } });
+    await waitFor(() => expect((enregistrer() as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(2));
+    expect(appelsEdition()[1]!.corps).toMatchObject({ contenu: { cloturePrevueLe: null } });
   });
 });

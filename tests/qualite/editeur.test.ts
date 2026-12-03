@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { ancreDuChamp, changerDeType, champDeLAncre, problemesVisibles } from '@/lib/qualite/editeur';
+import {
+  ancreDuChamp,
+  changerDeType,
+  champDeLAncre,
+  DESCRIPTIONS_VARIABLES,
+  insererVariable,
+  lireNombre,
+  problemesVisibles,
+  reperesDesFautes,
+  variableVoulue,
+} from '@/lib/qualite/editeur';
+import { VARIABLES_RAPPEL, VARIABLES_RAPPORT } from '@/lib/questionnaires/modele';
 import type { QuestionQuestionnaire } from '@/lib/questionnaires/modele';
 
 /**
@@ -91,5 +102,80 @@ describe('Le changement de type', () => {
 
   it('vers un choix unique : rien n’est effacé, deux bonnes réponses restent deux', () => {
     expect(changerDeType(question, 'choixUnique')).toMatchObject({ options: question.options, bonnesReponses: ['a', 'c'] });
+  });
+});
+
+describe('Les fautes des mails, situées', () => {
+  it('donnent la ligne et l’extrait, et proposent la variable voulue', () => {
+    const corps = 'Bonjour {prenom},\n\nRefaites le quiz avant le {echance}.';
+    expect(reperesDesFautes('mailRappel', corps)).toEqual([
+      {
+        debut: 45,
+        fin: 54,
+        nature: 'variable',
+        ligne: 3,
+        avant: 'Refaites le quiz avant le ',
+        faute: '{echance}',
+        apres: '.',
+        suggestion: 'echeance',
+      },
+    ]);
+  });
+
+  it('coupent un extrait trop long de part et d’autre', () => {
+    const corps = `${'a'.repeat(60)}{echance}${'b'.repeat(60)}`;
+    const [repere] = reperesDesFautes('mailRappel', corps);
+    expect(repere?.avant).toBe(`…${'a'.repeat(28)}`);
+    expect(repere?.apres).toBe(`${'b'.repeat(28)}…`);
+  });
+
+  it('une accolade isolée n’a pas de suggestion, une variable d’un autre mail non plus', () => {
+    expect(reperesDesFautes('mail', 'Bonjour {')[0]).toMatchObject({ nature: 'accolade', faute: '{', suggestion: null });
+    expect(reperesDesFautes('mail', 'Avant le {echeance}')[0]).toMatchObject({ suggestion: null });
+  });
+});
+
+describe('La variable voulue', () => {
+  it('lit à travers les accents, la casse, les espaces et deux fautes de frappe', () => {
+    expect(variableVoulue('prénom', VARIABLES_RAPPEL)).toBe('prenom');
+    expect(variableVoulue(' Prenom ', VARIABLES_RAPPEL)).toBe('prenom');
+    expect(variableVoulue('echance', VARIABLES_RAPPEL)).toBe('echeance');
+    expect(variableVoulue('échéance', VARIABLES_RAPPEL)).toBe('echeance');
+    expect(variableVoulue('ouvertele', VARIABLES_RAPPORT)).toBe('ouverteLe');
+  });
+
+  it('ne devine pas : rien de proche, un nom trop court, ou une variable propre à un autre mail', () => {
+    expect(variableVoulue('', VARIABLES_RAPPEL)).toBeNull();
+    expect(variableVoulue('xyz', VARIABLES_RAPPEL)).toBeNull();
+    expect(variableVoulue('telephone', VARIABLES_RAPPEL)).toBeNull();
+    expect(variableVoulue('prenom', VARIABLES_RAPPORT)).toBeNull();
+  });
+});
+
+describe('Insérer une variable', () => {
+  it('au curseur, ou à la place de la sélection, et place le curseur après elle', () => {
+    expect(insererVariable('Bonjour ,', 8, 8, 'prenom')).toEqual({ texte: 'Bonjour {prenom},', curseur: 16 });
+    expect(insererVariable('Bonjour Justine,', 8, 15, 'prenom')).toEqual({ texte: 'Bonjour {prenom},', curseur: 16 });
+    expect(insererVariable('', 3, 9, 'nom')).toEqual({ texte: '{nom}', curseur: 5 });
+  });
+
+  it('chaque variable a sa description', () => {
+    for (const nom of [...VARIABLES_RAPPEL, ...VARIABLES_RAPPORT]) {
+      expect(DESCRIPTIONS_VARIABLES[nom].length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('Lire un nombre tapé', () => {
+  it('rend null pour un champ vide, et le nombre tel qu’il est tapé, sans l’ajuster', () => {
+    expect(lireNombre('  ')).toEqual({ valeur: null });
+    expect(lireNombre('15')).toEqual({ valeur: 15 });
+    expect(lireNombre('2,5')).toEqual({ valeur: 2.5 });
+    expect(lireNombre('-1')).toEqual({ valeur: -1 });
+    expect(lireNombre('0')).toEqual({ valeur: 0 });
+  });
+
+  it('dit illisible ce qui n’est pas un nombre, plutôt que d’en faire un champ vide', () => {
+    for (const saisie of ['quinze', '15 j', '1e3', '1.2.3', '--1']) expect(lireNombre(saisie)).toEqual({ illisible: true });
   });
 });

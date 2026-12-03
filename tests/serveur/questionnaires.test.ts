@@ -14,7 +14,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { dateParisCourte } from '@/lib/questionnaires/csv';
 import { empreinteDe } from '@/lib/questionnaires/empreinte';
-import { MODELE_RAPPORT_PAR_DEFAUT, problemesAvantOuverture, type ContenuEdition } from '@/lib/questionnaires/modele';
+import {
+  MESSAGE_FAUTES_D_ECRITURE,
+  MODELE_RAPPORT_PAR_DEFAUT,
+  problemesAvantOuverture,
+  type ContenuEdition,
+} from '@/lib/questionnaires/modele';
 import { ajouterJoursParis } from '@/lib/questionnaires/rattrapage';
 
 /**
@@ -357,6 +362,85 @@ describe('Enregistrer un brouillon', () => {
   });
 });
 
+describe('Enregistrer un brouillon : un mail mal écrit est refusé dès l’enregistrement', () => {
+  /** Refusé avec les messages de l'ouverture, sur le même champ, et rien n'est écrit. */
+  async function refuseSansRienEcrire(contenu: ContenuEdition) {
+    const { editionId } = await creerQuestionnaire('Hygiène des mains');
+    const erreur = await rejet(enregistrerBrouillon(editionId, contenu, 1));
+    expect(erreur).toBeInstanceOf(ErreurValidation);
+    expect(erreur).toMatchObject({ statut: 422, message: MESSAGE_FAUTES_D_ECRITURE });
+    const edition = await lireEdition(editionId);
+    expect(edition?.version).toBe(1);
+    expect(edition?.titre).toBe('Hygiène des mains');
+    return (erreur as InstanceType<typeof ErreurValidation>).problemes;
+  }
+
+  it('une variable mal tapée : {echance} pour {echeance}, nommée, avec la liste du rappel', async () => {
+    const problemes = await refuseSansRienEcrire({
+      ...contenuComplet(),
+      mailRappel: { objet: 'Rappel', corps: 'Refaites le quiz avant le {echance}.' },
+    });
+    expect(problemes).toEqual([
+      {
+        champ: 'mailRappel.corps',
+        message:
+          'Variable inconnue : {echance}. Variables disponibles : {prenom}, {nom}, {questionnaire}, {score}, ' +
+          '{seuil}, {date}, {echeance}.',
+      },
+    ]);
+  });
+
+  it('une variable valable dans un autre mail : {echeance} dans l’objet du mail de fin', async () => {
+    const problemes = await refuseSansRienEcrire({
+      ...contenuComplet(),
+      mail: { objet: 'À refaire avant le {echeance}', corps: 'Bonjour {prenom}.' },
+    });
+    expect(problemes).toEqual([
+      {
+        champ: 'mail.objet',
+        message:
+          "La variable {echeance} n'existe que dans le rappel : le mail de fin part avant qu'il y ait une " +
+          'échéance. Retirez-la de ce mail.',
+      },
+    ]);
+  });
+
+  it('une accolade seule, ou non fermée', async () => {
+    const problemes = await refuseSansRienEcrire({
+      ...contenuComplet(),
+      mail: { objet: 'Résultat }', corps: 'Bonjour {prenom, voici votre score.' },
+    });
+    expect(problemes).toEqual([
+      {
+        champ: 'mail.objet',
+        message: "Accolade isolée dans l'objet du mail : vérifiez l'écriture des variables, par exemple {prenom}.",
+      },
+      {
+        champ: 'mail.corps',
+        message: "Accolade isolée dans le corps du mail : vérifiez l'écriture des variables, par exemple {prenom}.",
+      },
+    ]);
+  });
+
+  it('un mail vide, lui, s’enregistre : un brouillon peut être incomplet', async () => {
+    const { editionId } = await creerQuestionnaire('Hygiène des mains');
+    const incomplet = { ...contenuComplet(), mail: { objet: '', corps: '' }, mailRappel: { objet: '', corps: '' } };
+    expect(await enregistrerBrouillon(editionId, incomplet, 1)).toEqual({ version: 2 });
+    expect(await lireEdition(editionId)).toMatchObject({ mail: { objet: '', corps: '' }, version: 2 });
+  });
+});
+
+/**
+ * Un brouillon tel qu'il pouvait s'écrire **avant** le 2 décembre 2026, quand
+ * l'enregistrement laissait passer une variable inconnue : écrit directement,
+ * puisque `enregistrerBrouillon` le refuse désormais. L'ouverture doit
+ * toujours le refuser.
+ */
+async function brouillonEcritAvantLaRegle(editionId: string, contenu: ContenuEdition) {
+  const reference = etat.base!.collection('editions').doc(editionId);
+  await reference.update({ ...contenu, version: FieldValue.increment(1) });
+}
+
 describe('Ouvrir une édition', () => {
   it('refuse une édition sans rappel, et dit lequel des deux champs manque', async () => {
     const { editionId } = await creerQuestionnaire('Hygiène des mains');
@@ -387,11 +471,13 @@ describe('Ouvrir une édition', () => {
       'effectifConcerne',
     ]);
 
-    await enregistrerBrouillon(
-      editionId,
-      { ...contenuComplet(), mailRapport: { objet: 'Rapport', corps: 'Bonjour {prenom}' }, effectifConcerne: 0 },
-      2,
-    );
+    // Un nom dans le rapport ne s'enregistre plus (2 décembre 2026) : un brouillon écrit avant cette règle
+    // peut encore le porter, et l'ouverture le refuse toujours.
+    await brouillonEcritAvantLaRegle(editionId, {
+      ...contenuComplet(),
+      mailRapport: { objet: 'Rapport', corps: 'Bonjour {prenom}' },
+      effectifConcerne: 0,
+    });
     const nominatif = await rejet(ouvrir(editionId));
     expect((nominatif as { problemes: { champ: string }[] }).problemes.map((probleme) => probleme.champ)).toEqual([
       'mailRapport.corps',
@@ -403,7 +489,7 @@ describe('Ouvrir une édition', () => {
   it('refuse un contenu incomplet, avec la liste des problèmes', async () => {
     const { editionId } = await creerQuestionnaire('Hygiène des mains');
     const incomplet = { ...contenuComplet(), plansAction: { reussite: '', consolidation: '' }, mail: { objet: '', corps: 'Bonjour {prénom}' } };
-    await enregistrerBrouillon(editionId, incomplet, 1);
+    await brouillonEcritAvantLaRegle(editionId, incomplet);
 
     const erreur = await rejet(ouvrir(editionId));
     expect(erreur).toBeInstanceOf(ErreurValidation);

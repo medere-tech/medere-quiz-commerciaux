@@ -6921,6 +6921,240 @@ button.focus-q-quitter {
   margin-top: 14px;
 }
 
+/* Le texte d'une section, sous son titre : l'aide de syntaxe des plans, le
+ * figement du délai et du rappel. */
+.editeur-section-texte {
+  margin: 10px 0 0;
+  max-width: 760px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+/* Le figement n'est pas une aide parmi d'autres : il se lit avant les champs. */
+.editeur-fige {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-champ-espace {
+  margin-top: 14px;
+}
+
+/* Les plans (section 4).
+ *
+ * Un seul aperçu par plan, que la largeur place : à côté du texte à 1280, une
+ * bascule « Texte / Aperçu » à 1024, replié sous le champ à 375. La bascule et
+ * le dépliant n'existent qu'à leur largeur. */
+.editeur-plans {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.editeur-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.editeur-plan-bascule,
+.editeur-plan-deplier {
+  display: none;
+}
+
+.editeur-plan-apercu-titre {
+  display: block;
+  margin-bottom: 8px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-plan-apercu-fond {
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  overflow-wrap: anywhere;
+}
+
+.editeur-plan-apercu-vide {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.editeur-compteur {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.editeur-compteur-depasse {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-plan-deplier {
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.editeur-plan-deplier:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+/* Les mails (section 5). */
+.page-editeur {
+  --editeur-mail-rembourrage: 22px 24px;
+}
+
+.editeur-mails {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.editeur-mail-titre {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-mail-mention {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.editeur-variables {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editeur-variable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--neutral-80);
+  cursor: pointer;
+}
+
+.editeur-variable b {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-variable:hover {
+  background: var(--surface-chip);
+}
+
+.editeur-variable:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* Où sont les fautes : l'extrait, la faute marquée par le fond. */
+.editeur-reperes {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editeur-repere {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(194, 66, 66, 0.05);
+}
+
+.editeur-repere-extrait {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editeur-repere-ligne {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-repere-faute {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: rgba(194, 66, 66, 0.18);
+  color: var(--status-danger-texte);
+  font-weight: 600;
+}
+
+.editeur-repere-actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+
+.editeur-repere-actions .editeur-lien {
+  margin-top: 0;
+}
+
+/* L'avis de refus : la liste des champs en cause. */
+.editeur-refus-liste {
+  margin: 6px 0 0;
+  padding: 0 0 0 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editeur-refus-liste a {
+  color: inherit;
+}
+
+/* Les réglages (sections 6 et 7) : deux colonnes, une au téléphone. */
+.editeur-reglages {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
 /* Le pied du téléphone : absent du bureau. */
 .editeur-pied {
   display: none;
@@ -6993,5 +7227,63 @@ button.focus-q-quitter {
   .editeur-pied-etat {
     flex: 1;
     min-width: 0;
+  }
+}
+
+@media (max-width: 1199px) {
+  .editeur-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .editeur-plan-bascule {
+    display: block;
+    order: 2;
+  }
+
+  .editeur-plan-apercu {
+    order: 1;
+  }
+
+  .editeur-plan[data-vue='texte'] .editeur-plan-apercu,
+  .editeur-plan[data-vue='apercu'] .editeur-plan-champ {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .page-editeur {
+    --editeur-mail-rembourrage: 18px 16px;
+  }
+
+  .editeur-plan-bascule {
+    display: none;
+  }
+
+  /* Au téléphone, le texte toujours, et l'aperçu dessous quand on le déplie. */
+  .editeur-plan[data-vue='apercu'] .editeur-plan-champ {
+    display: block;
+  }
+
+  .editeur-plan-deplier {
+    display: inline-flex;
+    order: 2;
+  }
+
+  .editeur-plan .editeur-plan-apercu {
+    display: none;
+    order: 3;
+  }
+
+  .editeur-plan[data-deplie] .editeur-plan-apercu {
+    display: block;
+  }
+
+  .editeur-plan-apercu-titre {
+    display: none;
+  }
+
+  .editeur-reglages {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

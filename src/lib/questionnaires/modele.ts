@@ -269,11 +269,21 @@ export function estDateIso(valeur: unknown): valeur is string {
 }
 
 /**
- * Tout ce qui est entre accolades. Le motif est volontairement large : `{prénom}`,
- * `{ prenom }` ou `{}` doivent être vus pour être refusés, pas ignorés puis
+ * Ce qui, entre accolades, se lit comme une variable. Le motif est large sur
+ * l'écriture d'un nom : `{prénom}`, `{ prenom }`, `{score %}` ou `{}` doivent
+ * être vus pour être refusés comme variables inconnues, pas ignorés puis
  * envoyés tels quels au salarié. Partagé par la validation et le rendu.
+ *
+ * **Il ne franchit ni une ligne, ni une ponctuation de phrase, ni quarante
+ * caractères** (2 décembre 2026). Sans cette borne, une accolade oubliée se
+ * refermait sur la suivante : `Bonjour {prenom, votre score } est là` donnait
+ * « Variable inconnue : {prenom, votre score } », et une accolade ouverte au
+ * premier paragraphe recopiait tout le mail dans le message. Ce qui n'est plus
+ * lu comme une variable reste refusé, comme accolade isolée
+ * (`accoladeIsolee`) : l'ensemble des modèles acceptés ne change pas, seul le
+ * message devient juste.
  */
-export const MOTIF_VARIABLE = /\{([^{}]*)\}/g;
+export const MOTIF_VARIABLE = /\{([^{}\r\n,;:!?«»"()]{0,40})\}/g;
 
 /**
  * Les variables d'un texte qui ne figurent pas dans `connues` — par défaut,
@@ -315,6 +325,146 @@ function liste(variables: readonly string[]): string {
 
 function vide(valeur: unknown): boolean {
   return typeof valeur !== 'string' || valeur.trim().length === 0;
+}
+
+/* --------------------------------------------- l'écriture des trois mails */
+
+/** Les trois modèles de mail d'une édition, dans l'ordre de l'éditeur. */
+export const CLES_MAIL = ['mail', 'mailRappel', 'mailRapport'] as const;
+export type CleMail = (typeof CLES_MAIL)[number];
+export const CHAMPS_MAIL = ['objet', 'corps'] as const;
+export type ChampMail = (typeof CHAMPS_MAIL)[number];
+
+type ReglesDUnMail = {
+  /** Ses variables, et elles seules : l'objet et le corps ont les mêmes. */
+  variables: readonly string[];
+  /** « l'objet du rappel », « le corps du rapport d'état » : pour le message d'une accolade isolée. */
+  ou: Record<ChampMail, string>;
+  vide: (champ: ChampMail) => string;
+  /** Le message d'une variable que ce mail n'a pas. */
+  inconnue: (nom: string) => string;
+};
+
+const LIBELLES_CHAMP: Record<ChampMail, string> = { objet: "L'objet", corps: 'Le corps' };
+
+/**
+ * Ce que chaque mail accepte, et ce qu'il répond à une variable qu'il n'a
+ * pas. Une variable **valable dans un autre mail** reste refusée dans celui-ci,
+ * avec un message qui dit pourquoi : `{echeance}` dans le mail de fin,
+ * `{prenom}` dans le rapport d'état.
+ */
+const MAILS: Record<CleMail, ReglesDUnMail> = {
+  mail: {
+    variables: VARIABLES_MAIL,
+    ou: { objet: "l'objet du mail", corps: 'le corps du mail' },
+    vide: (champ) => `${LIBELLES_CHAMP[champ]} du mail est vide.`,
+    inconnue: (nom) =>
+      nom === 'echeance'
+        ? "La variable {echeance} n'existe que dans le rappel : le mail de fin part avant qu'il y ait une " +
+          'échéance. Retirez-la de ce mail.'
+        : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_MAIL)}.`,
+  },
+  mailRappel: {
+    variables: VARIABLES_RAPPEL,
+    ou: { objet: "l'objet du rappel", corps: 'le corps du rappel' },
+    vide: (champ) =>
+      `${LIBELLES_CHAMP[champ]} du rappel est vide : il part avant l'échéance aux salariés qui n'ont pas refait ` +
+      'le questionnaire après un échec.',
+    inconnue: (nom) => `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPEL)}.`,
+  },
+  mailRapport: {
+    variables: VARIABLES_RAPPORT,
+    ou: { objet: "l'objet du rapport d'état", corps: "le corps du rapport d'état" },
+    vide: (champ) =>
+      `${LIBELLES_CHAMP[champ]} du rapport d'état est vide : il part à la qualité chaque lundi, puis à la clôture.`,
+    inconnue: (nom) =>
+      VARIABLES_D_UN_SALARIE.includes(nom)
+        ? `La variable {${nom}} est propre à un salarié : le rapport d'état part à la qualité et ne nomme ` +
+          'personne. Retirez-la : il ne donne que des chiffres et des dates.'
+        : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPORT)}.`,
+  },
+};
+
+/** Les variables d'un mail : l'éditeur montre celles-là, et pas une liste générale. */
+export function variablesDuMail(cle: CleMail): readonly string[] {
+  return MAILS[cle].variables;
+}
+
+/**
+ * Les fautes d'écriture d'un champ de mail : chaque variable qu'il n'a pas,
+ * une fois, puis une accolade isolée. **Rien sur un champ vide** : vide, il est
+ * incomplet, pas mal écrit — c'est l'ouverture qui l'exige.
+ */
+function problemesDEcriture(cle: CleMail, champ: ChampMail, texte: string): ProblemeEdition[] {
+  const regles = MAILS[cle];
+  const problemes = variablesInconnues(texte, regles.variables).map((nom) => ({
+    champ: `${cle}.${champ}`,
+    message: regles.inconnue(nom),
+  }));
+  if (accoladeIsolee(texte)) problemes.push({ champ: `${cle}.${champ}`, message: messageAccoladeIsolee(regles.ou[champ]) });
+  return problemes;
+}
+
+/**
+ * Ce qui empêche d'**enregistrer** un brouillon : une variable inconnue, une
+ * variable d'un autre mail, une accolade isolée (décision du 2 décembre 2026).
+ *
+ * Un brouillon a le droit d'être incomplet — un mail vide s'enregistre —, pas
+ * d'être mal écrit : `{echance}` enregistré, c'est `{echance}` qu'on relira
+ * dans six mois, et qu'une ouverture hâtive pourrait laisser passer à un autre
+ * endroit. Ces fautes se refusent donc dès l'enregistrement, avec le même
+ * message qu'à l'ouverture, sur le même champ.
+ */
+export const MESSAGE_FAUTES_D_ECRITURE =
+  "Ce brouillon n'a pas été enregistré : un mail contient une variable qu'il n'a pas, ou une accolade isolée. " +
+  'Corrigez-la, puis enregistrez : sinon, elle partirait telle quelle dans le mail.';
+
+export function problemesDEcritureDesMails(
+  contenu: Pick<ContenuEdition, CleMail>,
+): ProblemeEdition[] {
+  return CLES_MAIL.flatMap((cle) =>
+    CHAMPS_MAIL.flatMap((champ) => {
+      const texte = contenu[cle][champ];
+      return vide(texte) ? [] : problemesDEcriture(cle, champ, texte);
+    }),
+  );
+}
+
+export type FauteDEcriture = {
+  /** Position dans le texte, en unités de code, comme `setSelectionRange`. */
+  debut: number;
+  fin: number;
+  /** `variable` : une variable que ce mail n'a pas, `{nom}` compris ; `accolade` : une accolade isolée. */
+  nature: 'variable' | 'accolade';
+};
+
+/**
+ * **Où** sont les fautes d'un champ de mail, chacune à sa place, dans l'ordre
+ * du texte : chaque occurrence d'une variable que le mail n'a pas, et chaque
+ * accolade isolée. La validation dit quoi ; ceci dit où, pour que l'éditeur
+ * pointe la faute dans le texte au lieu de la laisser chercher.
+ *
+ * Une accolade est isolée si elle n'appartient à aucune paire `{…}` bien
+ * formée : c'est la règle d'`accoladeIsolee`, lue position par position.
+ */
+export function fautesDEcriture(cle: CleMail, texte: string): FauteDEcriture[] {
+  const connues = MAILS[cle].variables;
+  const fautes: FauteDEcriture[] = [];
+  const couvertes = new Set<number>();
+  for (const trouvaille of texte.matchAll(MOTIF_VARIABLE)) {
+    const debut = trouvaille.index;
+    const fin = debut + trouvaille[0].length;
+    couvertes.add(debut);
+    couvertes.add(fin - 1);
+    if (!connues.includes(trouvaille[1] ?? '')) fautes.push({ debut, fin, nature: 'variable' });
+  }
+  for (let position = 0; position < texte.length; position += 1) {
+    const caractere = texte[position];
+    if ((caractere === '{' || caractere === '}') && !couvertes.has(position)) {
+      fautes.push({ debut: position, fin: position + 1, nature: 'accolade' });
+    }
+  }
+  return fautes.sort((a, b) => a.debut - b.debut);
 }
 
 /**
@@ -412,70 +562,12 @@ export function problemesAvantOuverture(contenu: ContenuEdition): ProblemeEditio
 
   for (const nature of NATURES_PLAN) problemes.push(...problemesDuPlan(nature, contenu.plansAction[nature]));
 
-  for (const [champ, libelle, ou] of [
-    ['objet', "L'objet", "l'objet du mail"],
-    ['corps', 'Le corps', 'le corps du mail'],
-  ] as const) {
-    const texte = contenu.mail[champ];
-    if (vide(texte)) {
-      ajouter(`mail.${champ}`, `${libelle} du mail est vide.`);
-      continue;
+  for (const cle of CLES_MAIL) {
+    for (const champ of CHAMPS_MAIL) {
+      const texte = contenu[cle][champ];
+      if (vide(texte)) ajouter(`${cle}.${champ}`, MAILS[cle].vide(champ));
+      else problemes.push(...problemesDEcriture(cle, champ, texte));
     }
-    for (const nom of variablesInconnues(texte, VARIABLES_MAIL)) {
-      ajouter(
-        `mail.${champ}`,
-        nom === 'echeance'
-          ? "La variable {echeance} n'existe que dans le rappel : le mail de fin part avant qu'il y ait une " +
-              'échéance. Retirez-la de ce mail.'
-          : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_MAIL)}.`,
-      );
-    }
-    if (accoladeIsolee(texte)) ajouter(`mail.${champ}`, messageAccoladeIsolee(ou));
-  }
-
-  for (const [champ, libelle, ou] of [
-    ['objet', "L'objet", "l'objet du rappel"],
-    ['corps', 'Le corps', 'le corps du rappel'],
-  ] as const) {
-    const texte = contenu.mailRappel[champ];
-    if (vide(texte)) {
-      ajouter(
-        `mailRappel.${champ}`,
-        `${libelle} du rappel est vide : il part avant l'échéance aux salariés qui n'ont pas refait le questionnaire après un échec.`,
-      );
-      continue;
-    }
-    for (const nom of variablesInconnues(texte, VARIABLES_RAPPEL)) {
-      ajouter(
-        `mailRappel.${champ}`,
-        `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPEL)}.`,
-      );
-    }
-    if (accoladeIsolee(texte)) ajouter(`mailRappel.${champ}`, messageAccoladeIsolee(ou));
-  }
-
-  for (const [champ, libelle, ou] of [
-    ['objet', "L'objet", "l'objet du rapport d'état"],
-    ['corps', 'Le corps', "le corps du rapport d'état"],
-  ] as const) {
-    const texte = contenu.mailRapport[champ];
-    if (vide(texte)) {
-      ajouter(
-        `mailRapport.${champ}`,
-        `${libelle} du rapport d'état est vide : il part à la qualité chaque lundi, puis à la clôture.`,
-      );
-      continue;
-    }
-    for (const nom of variablesInconnues(texte, VARIABLES_RAPPORT)) {
-      ajouter(
-        `mailRapport.${champ}`,
-        VARIABLES_D_UN_SALARIE.includes(nom)
-          ? `La variable {${nom}} est propre à un salarié : le rapport d'état part à la qualité et ne nomme ` +
-              'personne. Retirez-la : il ne donne que des chiffres et des dates.'
-          : `Variable inconnue : {${nom}}. Variables disponibles : ${liste(VARIABLES_RAPPORT)}.`,
-      );
-    }
-    if (accoladeIsolee(texte)) ajouter(`mailRapport.${champ}`, messageAccoladeIsolee(ou));
   }
 
   const effectif = contenu.effectifConcerne;

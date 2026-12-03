@@ -11,7 +11,10 @@ import { Icone } from '@/composants/ds/Icone';
 import { Bouton, Champ, ZoneDeTexte } from '@/composants/ds/primitives';
 import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
 import { useReservePied } from '@/composants/questionnaires/reserve-pied';
+import { SectionMails } from '@/composants/qualite/editeur/SectionMails';
+import { SectionPlans } from '@/composants/qualite/editeur/SectionPlans';
 import { SectionQuestions } from '@/composants/qualite/editeur/SectionQuestions';
+import { SectionEffectif, SectionRattrapage } from '@/composants/qualite/editeur/SectionsReglages';
 import { SommaireEditeur } from '@/composants/qualite/editeur/SommaireEditeur';
 import { TitreDeSection } from '@/composants/qualite/editeur/TitreDeSection';
 import { useCopieDeTravail } from '@/composants/qualite/editeur/useCopieDeTravail';
@@ -27,6 +30,7 @@ import {
   memeContenu,
   MESSAGE_ENREGISTREMENT_RESEAU,
   MESSAGE_RELECTURE_IMPOSSIBLE,
+  MESSAGE_SAISIES_ILLISIBLES,
   messageAutres,
   messageCopieEnEchec,
   problemesDu,
@@ -35,12 +39,17 @@ import {
   questionDuChamp,
   questionNeuve,
   quiDansUnePhrase,
-  sectionDuChamp,
   titreDuResume,
   type EditionRelue,
 } from '@/lib/qualite/editeur';
 import { dateDuMail } from '@/lib/questionnaires/mail';
-import { problemesAvantOuverture, type ContenuEdition, type ProblemeEdition } from '@/lib/questionnaires/modele';
+import {
+  MESSAGE_FAUTES_D_ECRITURE,
+  problemesAvantOuverture,
+  problemesDEcritureDesMails,
+  type ContenuEdition,
+  type ProblemeEdition,
+} from '@/lib/questionnaires/modele';
 
 /** Le délai au-delà duquel un enregistrement sans réponse est tenu pour perdu. */
 const DELAI_ENREGISTREMENT_MS = 15_000;
@@ -81,11 +90,23 @@ function libelleEnregistre(ms: number | null): string | undefined {
 }
 
 /**
- * B3 · Éditer un brouillon, première partie (maquette 10, `q-qual-editor.jsx`) :
- * la structure, le sommaire, le titre et la description, les questions, le
- * seuil, l'enregistrement et le conflit, les erreurs par section. Les plans,
- * les mails et les réglages arrivent avec la seconde partie (tâche 11) ; leurs
- * problèmes sont déjà dans le résumé.
+ * B3 · Éditer un brouillon (maquette 10, `q-qual-editor.jsx`) : la structure,
+ * le sommaire, les sept sections, l'enregistrement et le conflit, les erreurs
+ * par section.
+ *
+ * **Un brouillon peut être incomplet, pas mal écrit** (décision du 2 décembre
+ * 2026). Deux choses refusent l'enregistrement, ici avant tout envoi, et au
+ * serveur pour ce qui est des mails :
+ *
+ * - une **faute d'écriture dans un mail** — une variable que ce mail n'a pas,
+ *   une accolade isolée (`problemesDEcritureDesMails`), pointée dans le texte
+ *   par la section des mails ;
+ * - une **saisie illisible** — « quinze » dans un nombre, une date à moitié
+ *   tapée —, que le contenu ne peut pas porter : l'enregistrer, ce serait
+ *   enregistrer un champ vide à sa place.
+ *
+ * Un avis le dit, et mène à chaque champ en cause ; il disparaît dès que tout
+ * est corrigé. Rien n'est perdu entre-temps : la copie de travail continue.
  *
  * **Rien de ce qu'elle a tapé ne se perd** (décision du 1er décembre 2026) :
  *
@@ -125,13 +146,28 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
   // Les champs quittés, et la première tentative d'enregistrement : ce qui fait apparaître les problèmes.
   const [quittes, setQuittes] = useState<ReadonlySet<string>>(() => new Set());
   const [tentative, setTentative] = useState(false);
+  // Les saisies que le contenu ne peut pas porter, par champ ; et le dernier enregistrement qu'elles ont refusé.
+  const [illisibles, setIllisibles] = useState<Readonly<Record<string, string>>>({});
+  const [refuse, setRefuse] = useState(false);
 
   const abandon = useRef<AbortController | null>(null);
   const demande = useRef(false);
   const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
 
   const modifie = !memeContenu(contenu, enregistre.contenu);
-  const problemes = useMemo(() => problemesAvantOuverture(contenu), [contenu]);
+  // Une saisie illisible remplace, sur son champ, ce que la règle dirait du `null` qu'elle a laissé.
+  const problemes = useMemo(() => {
+    const regle = problemesAvantOuverture(contenu).filter((probleme) => !(probleme.champ in illisibles));
+    return [...regle, ...Object.entries(illisibles).map(([champ, message]) => ({ champ, message }))];
+  }, [contenu, illisibles]);
+  // Ce qui refuse l'enregistrement, à l'instant : l'avis de refus suit les corrections.
+  const bloquants = useMemo(
+    () => [
+      ...problemesDEcritureDesMails(contenu),
+      ...Object.entries(illisibles).map(([champ, message]) => ({ champ, message })),
+    ],
+    [contenu, illisibles],
+  );
   // Le sommaire informe : il compte tout. Les champs et le résumé n'accusent qu'après coup.
   const erreursParSection = useMemo(() => compteParSection(problemes), [problemes]);
   const visibles = useMemo(() => problemesVisibles(problemes, quittes, tentative), [problemes, quittes, tentative]);
@@ -181,6 +217,9 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
 
   function remplacerTout(nouveau: ContenuEdition) {
     setContenu(nouveau);
+    // Les champs se remontent sur le nouveau contenu : leurs saisies illisibles disparaissent avec eux.
+    setIllisibles({});
+    setRefuse(false);
     setGeneration((avant) => avant + 1);
     setOuverte(nouveau.questions.length > 0 ? 0 : null);
   }
@@ -216,9 +255,28 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
     }
   }
 
+  function signalerSaisie(champ: string, message: string | null) {
+    setIllisibles((avant) => {
+      if (message === null) {
+        if (!(champ in avant)) return avant;
+        const reste = { ...avant };
+        delete reste[champ];
+        return reste;
+      }
+      return avant[champ] === message ? avant : { ...avant, [champ]: message };
+    });
+  }
+
   async function enregistrer(versionLue: number = enregistre.version) {
     if (demande.current) return;
     setTentative(true);
+    // Refusé ici, sans aller-retour : le serveur refuserait les mêmes fautes, et ne verrait pas les saisies illisibles.
+    if (bloquants.length > 0) {
+      setRefuse(true);
+      setPanne(null);
+      return;
+    }
+    setRefuse(false);
     demande.current = true;
     const envoye = contenu;
     const depart = enregistre.contenu;
@@ -234,13 +292,20 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
         body: JSON.stringify({ contenu: envoye, versionLue }),
         signal: controleur.signal,
       });
-      const corps = (await reponse.json().catch(() => ({}))) as { version?: unknown; erreur?: unknown };
+      const corps = (await reponse.json().catch(() => ({}))) as {
+        version?: unknown;
+        erreur?: unknown;
+        problemes?: unknown;
+      };
       const message = typeof corps.erreur === 'string' ? corps.erreur : null;
       if (reponse.ok && typeof corps.version === 'number') {
         setEnregistre({ contenu: envoye, version: corps.version, leMs: Date.now() });
         setConflit(null);
       } else if (reponse.status === 409 && message) {
         await relireApresRefus(message, depart, controleur.signal);
+      } else if (reponse.status === 422 && Array.isArray(corps.problemes) && bloquants.length > 0) {
+        // Le serveur refuse ce que l'écran voit aussi : l'avis de refus le montre, champ par champ.
+        setRefuse(true);
       } else {
         setPanne(message ?? MESSAGE_ENREGISTREMENT_RESEAU);
       }
@@ -322,8 +387,11 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
     rejoindre(ancreDuChamp(champ));
   }
 
+  const erreursDu = (champ: string) => problemesDu(visibles, champ);
+
   const etat: EtatDEnregistrement = enCours ? 'enCours' : panne || conflit ? 'erreur' : modifie ? 'modifie' : 'enregistre';
   const libelleEtat = etat === 'enregistre' ? libelleEnregistre(enregistre.leMs) : undefined;
+  const refusVisible = refuse && bloquants.length > 0;
   const peutEnregistrer = modifie && !enCours && conflit === null && plusBrouillon === null && copieEnSuspens === null;
   const retour = `/qualite/questionnaires/${encodeURIComponent(questionnaireId)}` as Route;
 
@@ -363,6 +431,30 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
             }
           >
             {plusBrouillon}
+          </Avis>
+        )}
+        {refusVisible && (
+          <Avis titre="Vos modifications n’ont pas été enregistrées">
+            <span className="editeur-conflit-texte">
+              {bloquants.some((probleme) => !(probleme.champ in illisibles))
+                ? MESSAGE_FAUTES_D_ECRITURE
+                : MESSAGE_SAISIES_ILLISIBLES}
+              <ul className="editeur-refus-liste">
+                {bloquants.map((probleme, rang) => (
+                  <li key={`${probleme.champ}-${rang}`}>
+                    <a
+                      href={`#${ancreDuChamp(probleme.champ)}`}
+                      onClick={(evenement) => {
+                        evenement.preventDefault();
+                        allerAuChamp(probleme.champ);
+                      }}
+                    >
+                      {probleme.message}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </span>
           </Avis>
         )}
         {panne && (
@@ -445,6 +537,37 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
             seuil={contenu.seuil}
             erreurs={problemesDu(visibles, 'seuil')}
             onChange={(seuil) => modifier((avant) => ({ ...avant, seuil }))}
+          />
+
+          <SectionPlans
+            plans={contenu.plansAction}
+            erreurs={erreursDu}
+            onChange={(plansAction) => modifier((avant) => ({ ...avant, plansAction }))}
+          />
+
+          <SectionMails
+            contenu={contenu}
+            erreurs={erreursDu}
+            montrer={(champ) => tentative || quittes.has(champ)}
+            onChange={(cle, mail) => modifier((avant) => ({ ...avant, [cle]: mail }))}
+          />
+
+          <SectionEffectif
+            effectif={contenu.effectifConcerne}
+            cloture={contenu.cloturePrevueLe}
+            erreurs={erreursDu}
+            onEffectif={(effectifConcerne) => modifier((avant) => ({ ...avant, effectifConcerne }))}
+            onCloture={(cloturePrevueLe) => modifier((avant) => ({ ...avant, cloturePrevueLe }))}
+            signaler={signalerSaisie}
+          />
+
+          <SectionRattrapage
+            delai={contenu.delaiRattrapageJours}
+            rappel={contenu.rappelAvantEcheanceJours}
+            erreurs={erreursDu}
+            onDelai={(delaiRattrapageJours) => modifier((avant) => ({ ...avant, delaiRattrapageJours }))}
+            onRappel={(rappelAvantEcheanceJours) => modifier((avant) => ({ ...avant, rappelAvantEcheanceJours }))}
+            signaler={signalerSaisie}
           />
         </div>
       </div>
@@ -596,22 +719,17 @@ function ResumeErreurs({
       </h2>
       <ul className="editeur-resume-liste">
         {problemes.map((probleme, rang) => {
-          const section = sectionDuChamp(probleme.champ);
           return (
             <li key={`${probleme.champ}-${rang}`}>
-              {section?.construite ? (
-                <a
-                  href={`#${ancreDuChamp(probleme.champ)}`}
-                  onClick={(evenement) => {
-                    evenement.preventDefault();
-                    onAller(probleme.champ);
-                  }}
-                >
-                  {probleme.message}
-                </a>
-              ) : (
-                probleme.message
-              )}
+              <a
+                href={`#${ancreDuChamp(probleme.champ)}`}
+                onClick={(evenement) => {
+                  evenement.preventDefault();
+                  onAller(probleme.champ);
+                }}
+              >
+                {probleme.message}
+              </a>
             </li>
           );
         })}

@@ -563,6 +563,7 @@ export function ZoneDeTexte({
   lignes = 3,
   mono = false,
   style,
+  ref,
   'aria-label': libelleAccessible,
 }: {
   /** L'identifiant de la zone : le résumé des erreurs de l'éditeur y mène. */
@@ -585,6 +586,8 @@ export function ZoneDeTexte({
    */
   mono?: boolean;
   style?: CSSProperties;
+  /** La zone elle-même : l'éditeur y insère une variable au curseur, et y pointe une faute. */
+  ref?: Ref<HTMLTextAreaElement>;
   /** Le nom de la zone quand aucun libellé ne s'affiche. */
   'aria-label'?: string;
 }) {
@@ -598,6 +601,7 @@ export function ZoneDeTexte({
     <label style={{ display: 'block', fontFamily: 'var(--font-sans)', ...style }}>
       <LibelleDeChamp label={label} aside={aside} />
       <textarea
+        ref={ref}
         id={id}
         aria-label={libelleAccessible}
         value={value}

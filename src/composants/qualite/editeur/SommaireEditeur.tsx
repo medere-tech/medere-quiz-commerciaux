@@ -16,40 +16,35 @@ import { ancreSection, libelleErreurs, SECTIONS, type CleSection } from '@/lib/q
  *   La maquette 375 n'en dessine pas ; elle reprend celle de 1024.
  *
  * La section en vue est marquée par le fond, jamais par un soulignement.
- * Seules les sections construites y figurent : les sections 4 à 7 arrivent
- * avec la tâche 11.
  */
 export function SommaireEditeur({ erreurs }: { erreurs: ReadonlyMap<CleSection, number> }) {
   const [active, setActive] = useState<CleSection>('titre');
   const [deplie, setDeplie] = useState(false);
   const idListe = useId();
-  const sections = SECTIONS.filter((section) => section.construite);
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
-    const elements = sections
+    const elements = SECTIONS
       .map((section) => document.getElementById(ancreSection(section.cle)))
       .filter((element): element is HTMLElement => element !== null);
     const observateur = new IntersectionObserver(
       (entrees) => {
         const visibles = entrees.filter((entree) => entree.isIntersecting);
         const premiere = visibles.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        const cle = sections.find((section) => ancreSection(section.cle) === premiere?.target.id)?.cle;
+        const cle = SECTIONS.find((section) => ancreSection(section.cle) === premiere?.target.id)?.cle;
         if (cle) setActive(cle);
       },
       { rootMargin: '0px 0px -60% 0px' },
     );
     for (const element of elements) observateur.observe(element);
     return () => observateur.disconnect();
-    // Les sections construites ne changent pas d'un rendu à l'autre.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const courante = sections.find((section) => section.cle === active);
+  const courante = SECTIONS.find((section) => section.cle === active);
 
   const liste = (
     <ol className="editeur-sommaire-liste">
-      {sections.map((section) => {
+      {SECTIONS.map((section) => {
         const nombre = erreurs.get(section.cle) ?? 0;
         return (
           <li key={section.cle}>
