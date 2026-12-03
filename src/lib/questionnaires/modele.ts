@@ -8,7 +8,7 @@
  * pour corriger. Les deux lisent donc la même règle.
  */
 
-import { NATURES_PLAN, problemesDuPlan, type PlansAction } from '@/lib/questionnaires/plan';
+import { NATURES_PLAN, problemesDEcritureDuPlan, problemesDuPlan, type PlansAction } from '@/lib/questionnaires/plan';
 
 export const TYPES_QUESTIONNAIRE = ['vf', 'choixUnique', 'choixMultiple'] as const;
 export type TypeQuestionnaire = (typeof TYPES_QUESTIONNAIRE)[number];
@@ -406,18 +406,21 @@ function problemesDEcriture(cle: CleMail, champ: ChampMail, texte: string): Prob
 }
 
 /**
- * Ce qui empêche d'**enregistrer** un brouillon : une variable inconnue, une
- * variable d'un autre mail, une accolade isolée (décision du 2 décembre 2026).
+ * Ce qui empêche d'**enregistrer** un brouillon : dans un mail, une variable
+ * inconnue, une variable d'un autre mail, une accolade isolée (décision du
+ * 2 décembre 2026) ; dans un plan, toute variable et toute accolade (décision
+ * du 3 décembre 2026).
  *
- * Un brouillon a le droit d'être incomplet — un mail vide s'enregistre —, pas
- * d'être mal écrit : `{echance}` enregistré, c'est `{echance}` qu'on relira
- * dans six mois, et qu'une ouverture hâtive pourrait laisser passer à un autre
- * endroit. Ces fautes se refusent donc dès l'enregistrement, avec le même
- * message qu'à l'ouverture, sur le même champ.
+ * Un brouillon a le droit d'être incomplet — un mail vide, un plan vide ou à
+ * moitié tapé s'enregistrent —, pas d'être mal écrit : `{echance}` enregistré,
+ * c'est `{echance}` qu'on relira dans six mois, et mieux vaut le corriger en
+ * l'écrivant que buter dessus le jour où l'on veut diffuser. Ces fautes se
+ * refusent donc dès l'enregistrement, avec le même message qu'à l'ouverture,
+ * sur le même champ.
  */
 export const MESSAGE_FAUTES_D_ECRITURE =
-  "Ce brouillon n'a pas été enregistré : un mail contient une variable qu'il n'a pas, ou une accolade isolée. " +
-  'Corrigez-la, puis enregistrez : sinon, elle partirait telle quelle dans le mail.';
+  "Ce brouillon n'a pas été enregistré : un mail ou un plan contient une variable qu'il ne peut pas avoir, " +
+  'ou une accolade isolée. Corrigez-la, puis enregistrez : sinon, elle apparaîtrait telle quelle à son lecteur.';
 
 export function problemesDEcritureDesMails(
   contenu: Pick<ContenuEdition, CleMail>,
@@ -428,6 +431,16 @@ export function problemesDEcritureDesMails(
       return vide(texte) ? [] : problemesDEcriture(cle, champ, texte);
     }),
   );
+}
+
+/** Les fautes d'écriture de tout le brouillon : les mails, puis les plans. */
+export function problemesDEcritureDuBrouillon(
+  contenu: Pick<ContenuEdition, CleMail | 'plansAction'>,
+): ProblemeEdition[] {
+  return [
+    ...problemesDEcritureDesMails(contenu),
+    ...NATURES_PLAN.flatMap((nature) => problemesDEcritureDuPlan(nature, contenu.plansAction[nature])),
+  ];
 }
 
 export type FauteDEcriture = {
@@ -446,9 +459,27 @@ export type FauteDEcriture = {
  *
  * Une accolade est isolée si elle n'appartient à aucune paire `{…}` bien
  * formée : c'est la règle d'`accoladeIsolee`, lue position par position.
+ *
+ * **Une ouvrante isolée suivie, sur la même ligne, d'une fermante isolée font
+ * une seule faute** (3 décembre 2026) : `{prenom, votre score }` est une
+ * variable mal fermée, pas deux accolades. Deux repères au même extrait
+ * feraient croire à l'auteur qui en corrige un que l'autre est un défaut de
+ * l'éditeur.
  */
 export function fautesDEcriture(cle: CleMail, texte: string): FauteDEcriture[] {
-  const connues = MAILS[cle].variables;
+  return fautesDansLeTexte(MAILS[cle].variables, texte);
+}
+
+/**
+ * Les fautes d'un plan : **toute** variable et toute accolade, puisque l'écran
+ * du salarié n'en remplace aucune (`problemesDuPlan`). Même lecture que pour
+ * les mails, mêmes réunions.
+ */
+export function fautesDuPlan(texte: string): FauteDEcriture[] {
+  return fautesDansLeTexte([], texte);
+}
+
+function fautesDansLeTexte(connues: readonly string[], texte: string): FauteDEcriture[] {
   const fautes: FauteDEcriture[] = [];
   const couvertes = new Set<number>();
   for (const trouvaille of texte.matchAll(MOTIF_VARIABLE)) {
@@ -464,7 +495,27 @@ export function fautesDEcriture(cle: CleMail, texte: string): FauteDEcriture[] {
       fautes.push({ debut: position, fin: position + 1, nature: 'accolade' });
     }
   }
-  return fautes.sort((a, b) => a.debut - b.debut);
+  fautes.sort((a, b) => a.debut - b.debut);
+
+  const reunies: FauteDEcriture[] = [];
+  for (let index = 0; index < fautes.length; index += 1) {
+    const faute = fautes[index] as FauteDEcriture;
+    const suivante = fautes[index + 1];
+    const memeLigne = suivante !== undefined && !/[\r\n]/.test(texte.slice(faute.fin, suivante.debut));
+    if (
+      memeLigne &&
+      faute.nature === 'accolade' &&
+      texte[faute.debut] === '{' &&
+      suivante.nature === 'accolade' &&
+      texte[suivante.debut] === '}'
+    ) {
+      reunies.push({ debut: faute.debut, fin: suivante.fin, nature: 'accolade' });
+      index += 1;
+    } else {
+      reunies.push(faute);
+    }
+  }
+  return reunies;
 }
 
 /**

@@ -30,7 +30,7 @@ import {
   MODELE_RAPPORT_PAR_DEFAUT,
   MESSAGE_FAUTES_D_ECRITURE,
   problemesAvantOuverture,
-  problemesDEcritureDesMails,
+  problemesDEcritureDuBrouillon,
   RAPPEL_AVANT_ECHEANCE_PROPOSE,
   SEUIL_PAR_DEFAUT,
   type ContenuEdition,
@@ -638,10 +638,12 @@ function versEdition(document: DocumentSnapshot<DocumentData>): EditionComplete 
  *
  * **Un brouillon peut être incomplet, pas mal écrit** (décision du 2 décembre
  * 2026). Une variable qu'un mail n'a pas — `{echance}` pour `{echeance}`,
- * `{echeance}` dans le mail de fin — ou une accolade isolée lève
+ * `{echeance}` dans le mail de fin —, une accolade isolée, ou toute variable ou
+ * accolade dans un plan (3 décembre 2026) lève
  * `ErreurValidation`, avec les messages et les champs de l'ouverture
- * (`problemesDEcritureDesMails`) : la faute se corrige quand elle est tapée,
- * pas quand elle arrive dans vingt-cinq boîtes. Un mail vide, lui, s'enregistre.
+ * (`problemesDEcritureDuBrouillon`) : la faute se corrige quand elle est tapée,
+ * pas quand elle arrive dans vingt-cinq boîtes. Un mail ou un plan vide, lui,
+ * s'enregistre.
  * Le refus tombe avant toute lecture : rien n'est écrit, la copie de travail
  * reste.
  *
@@ -658,7 +660,7 @@ export async function enregistrerBrouillon(
   const propre = formeContenu(contenu);
   if (!propre) throw new ErreurRequete();
   const version = versionDeLaRequete(versionLue);
-  const fautes = problemesDEcritureDesMails(propre);
+  const fautes = problemesDEcritureDuBrouillon(propre);
   if (fautes.length > 0) {
     throw new ErreurValidation(MESSAGE_FAUTES_D_ECRITURE, fautes);
   }

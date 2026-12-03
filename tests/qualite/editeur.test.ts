@@ -9,6 +9,7 @@ import {
   lireNombre,
   problemesVisibles,
   reperesDesFautes,
+  reperesDuPlan,
   variableVoulue,
 } from '@/lib/qualite/editeur';
 import { VARIABLES_RAPPEL, VARIABLES_RAPPORT } from '@/lib/questionnaires/modele';
@@ -132,6 +133,35 @@ describe('Les fautes des mails, situées', () => {
   it('une accolade isolée n’a pas de suggestion, une variable d’un autre mail non plus', () => {
     expect(reperesDesFautes('mail', 'Bonjour {')[0]).toMatchObject({ nature: 'accolade', faute: '{', suggestion: null });
     expect(reperesDesFautes('mail', 'Avant le {echeance}')[0]).toMatchObject({ suggestion: null });
+  });
+
+  it('une variable mal fermée donne un seul repère, avec l’extrait complet', () => {
+    expect(reperesDesFautes('mail', 'Bonjour,\nMerci {prenom, votre score } !')).toEqual([
+      {
+        debut: 15,
+        fin: 37,
+        nature: 'accolade',
+        ligne: 2,
+        avant: 'Merci ',
+        faute: '{prenom, votre score }',
+        apres: ' !',
+        suggestion: null,
+      },
+    ]);
+  });
+});
+
+describe('Les fautes des plans, situées', () => {
+  it('pointent chaque variable et chaque accolade, sans jamais proposer de remplacement', () => {
+    const plan = '# Cette semaine\n- Relire la fiche, {prenom}\n- Contacter { la référente';
+    expect(reperesDuPlan(plan)).toEqual([
+      expect.objectContaining({ ligne: 2, faute: '{prenom}', nature: 'variable', suggestion: null }),
+      expect.objectContaining({ ligne: 3, faute: '{', nature: 'accolade', suggestion: null }),
+    ]);
+  });
+
+  it('un plan bien écrit, même à moitié tapé, n’a aucun repère', () => {
+    expect(reperesDuPlan('# \n\n- ')).toEqual([]);
   });
 });
 

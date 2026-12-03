@@ -46,7 +46,7 @@ import { dateDuMail } from '@/lib/questionnaires/mail';
 import {
   MESSAGE_FAUTES_D_ECRITURE,
   problemesAvantOuverture,
-  problemesDEcritureDesMails,
+  problemesDEcritureDuBrouillon,
   type ContenuEdition,
   type ProblemeEdition,
 } from '@/lib/questionnaires/modele';
@@ -98,9 +98,9 @@ function libelleEnregistre(ms: number | null): string | undefined {
  * 2026). Deux choses refusent l'enregistrement, ici avant tout envoi, et au
  * serveur pour ce qui est des mails :
  *
- * - une **faute d'écriture dans un mail** — une variable que ce mail n'a pas,
- *   une accolade isolée (`problemesDEcritureDesMails`), pointée dans le texte
- *   par la section des mails ;
+ * - une **faute d'écriture** — dans un mail, une variable qu'il n'a pas ou une
+ *   accolade isolée ; dans un plan, toute variable et toute accolade
+ *   (`problemesDEcritureDuBrouillon`) —, pointée dans le texte par sa section ;
  * - une **saisie illisible** — « quinze » dans un nombre, une date à moitié
  *   tapée —, que le contenu ne peut pas porter : l'enregistrer, ce serait
  *   enregistrer un champ vide à sa place.
@@ -163,7 +163,7 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
   // Ce qui refuse l'enregistrement, à l'instant : l'avis de refus suit les corrections.
   const bloquants = useMemo(
     () => [
-      ...problemesDEcritureDesMails(contenu),
+      ...problemesDEcritureDuBrouillon(contenu),
       ...Object.entries(illisibles).map(([champ, message]) => ({ champ, message })),
     ],
     [contenu, illisibles],
@@ -542,6 +542,7 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
           <SectionPlans
             plans={contenu.plansAction}
             erreurs={erreursDu}
+            montrer={(champ) => tentative || quittes.has(champ)}
             onChange={(plansAction) => modifier((avant) => ({ ...avant, plansAction }))}
           />
 

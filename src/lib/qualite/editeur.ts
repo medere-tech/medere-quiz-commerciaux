@@ -2,6 +2,7 @@ import { canonique } from '@/lib/questionnaires/canonique';
 import { dateDuMail } from '@/lib/questionnaires/mail';
 import {
   fautesDEcriture,
+  fautesDuPlan,
   variablesDuMail,
   type CleMail,
   type ContenuEdition,
@@ -506,8 +507,19 @@ const CONTEXTE = 28;
  * corps de vingt lignes.
  */
 export function reperesDesFautes(cle: CleMail, texte: string): RepereDeFaute[] {
-  const connues = variablesDuMail(cle);
-  return fautesDEcriture(cle, texte).map((faute) => {
+  return situer(fautesDEcriture(cle, texte), texte, variablesDuMail(cle));
+}
+
+/**
+ * Les fautes d'un plan, situées de même. Jamais de suggestion : un plan
+ * n'a aucune variable vers laquelle corriger, la faute se retire.
+ */
+export function reperesDuPlan(texte: string): RepereDeFaute[] {
+  return situer(fautesDuPlan(texte), texte, []);
+}
+
+function situer(fautes: FauteDEcriture[], texte: string, connues: readonly string[]): RepereDeFaute[] {
+  return fautes.map((faute) => {
     const debutLigne = texte.lastIndexOf('\n', faute.debut - 1) + 1;
     const finLigne = texte.indexOf('\n', faute.fin);
     const bout = finLigne === -1 ? texte.length : finLigne;

@@ -1,8 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import { Carte, Champ, ZoneDeTexte } from '@/composants/ds/primitives';
+import { Reperes } from '@/composants/qualite/editeur/Reperes';
 import { TitreDeSection } from '@/composants/qualite/editeur/TitreDeSection';
 import {
   ancreDuChamp,
@@ -168,9 +169,9 @@ function BlocMail({
           />
           {montrer(`${cle}.objet`) && (
             <Reperes
-              cle={cle}
-              champ="objet"
-              texte={mail.objet}
+              reperes={reperesDesFautes(cle, mail.objet)}
+              etiquette="Fautes dans l’objet"
+              plusieursLignes={mail.objet.includes('\n')}
               onMontrer={(repere) => poser('objet', repere.debut, repere.fin)}
               onRemplacer={(repere, nom) => remplacer('objet', repere, nom)}
             />
@@ -189,9 +190,9 @@ function BlocMail({
           />
           {montrer(`${cle}.corps`) && (
             <Reperes
-              cle={cle}
-              champ="corps"
-              texte={mail.corps}
+              reperes={reperesDesFautes(cle, mail.corps)}
+              etiquette="Fautes dans le corps"
+              plusieursLignes={mail.corps.includes('\n')}
               onMontrer={(repere) => poser('corps', repere.debut, repere.fin)}
               onRemplacer={(repere, nom) => remplacer('corps', repere, nom)}
             />
@@ -222,57 +223,5 @@ function BlocMail({
         </div>
       </div>
     </Carte>
-  );
-}
-
-/**
- * Où sont les fautes d'un champ : une ligne par faute, l'extrait où elle se
- * trouve, la faute marquée par le fond — jamais par un soulignement.
- */
-function Reperes({
-  cle,
-  champ,
-  texte,
-  onMontrer,
-  onRemplacer,
-}: {
-  cle: CleMail;
-  champ: ChampMail;
-  texte: string;
-  onMontrer: (repere: RepereDeFaute) => void;
-  onRemplacer: (repere: RepereDeFaute, nom: string) => void;
-}) {
-  const reperes = useMemo(() => reperesDesFautes(cle, texte), [cle, texte]);
-  if (reperes.length === 0) return null;
-  const plusieursLignes = texte.includes('\n');
-  return (
-    <ul className="editeur-reperes" aria-label={champ === 'objet' ? 'Fautes dans l’objet' : 'Fautes dans le corps'}>
-      {reperes.map((repere) => (
-        <li key={repere.debut} className="editeur-repere">
-          <span className="editeur-repere-extrait">
-            {plusieursLignes && <span className="editeur-repere-ligne">Ligne {repere.ligne} :</span>}{' '}
-            <span>
-              {repere.avant}
-              <mark className="editeur-repere-faute">{repere.faute}</mark>
-              {repere.apres}
-            </span>
-          </span>
-          <span className="editeur-repere-actions">
-            <button type="button" className="editeur-lien" onClick={() => onMontrer(repere)}>
-              Montrer dans le texte
-            </button>
-            {repere.suggestion && (
-              <button
-                type="button"
-                className="editeur-lien"
-                onClick={() => onRemplacer(repere, repere.suggestion ?? '')}
-              >
-                Remplacer par {`{${repere.suggestion}}`}
-              </button>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }

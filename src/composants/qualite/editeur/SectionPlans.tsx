@@ -1,13 +1,14 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 
 import { ChoixSegmente } from '@/composants/ds/ChoixSegmente';
 import { Icone } from '@/composants/ds/Icone';
 import { ZoneDeTexte } from '@/composants/ds/primitives';
 import { RenduPlan } from '@/composants/questionnaires/RenduPlan';
+import { Reperes } from '@/composants/qualite/editeur/Reperes';
 import { TitreDeSection } from '@/composants/qualite/editeur/TitreDeSection';
-import { ancreDuChamp, ancreSection } from '@/lib/qualite/editeur';
+import { ancreDuChamp, ancreSection, reperesDuPlan } from '@/lib/qualite/editeur';
 import { blocsDuPlan, LONGUEUR_MAXIMUM_PLAN, NATURES_PLAN, type NaturePlan, type PlansAction } from '@/lib/questionnaires/plan';
 
 const SYNTAXE =
@@ -43,14 +44,21 @@ type Vue = 'texte' | 'apercu';
  * - **1024** : une bascule « Texte / Aperçu » sous le champ, l'état actif
  *   marqué par le fond ;
  * - **375** : l'aperçu sous le champ, replié.
+ *
+ * **Une variable ou une accolade se refuse à l'enregistrement** (3 décembre
+ * 2026), comme dans un mail : chacune est pointée dans le texte sous le champ,
+ * une fois le champ quitté ou l'enregistrement tenté.
  */
 export function SectionPlans({
   plans,
   erreurs,
+  montrer,
   onChange,
 }: {
   plans: PlansAction;
   erreurs: (champ: string) => string[];
+  /** Les fautes de ce champ se pointent-elles déjà ? Quitté, ou enregistrement tenté. */
+  montrer: (champ: string) => boolean;
   onChange: (plans: PlansAction) => void;
 }) {
   return (
@@ -66,6 +74,7 @@ export function SectionPlans({
             nature={nature}
             texte={plans[nature]}
             erreurs={erreurs(`plansAction.${nature}`)}
+            montrerFautes={montrer(`plansAction.${nature}`)}
             onChange={(texte) => onChange({ ...plans, [nature]: texte })}
           />
         ))}
@@ -78,13 +87,17 @@ function EditeurDePlan({
   nature,
   texte,
   erreurs,
+  montrerFautes,
   onChange,
 }: {
   nature: NaturePlan;
   texte: string;
   erreurs: string[];
+  montrerFautes: boolean;
   onChange: (texte: string) => void;
 }) {
+  const refChamp = useRef<HTMLTextAreaElement>(null);
+  const reperes = useMemo(() => (montrerFautes ? reperesDuPlan(texte) : []), [montrerFautes, texte]);
   const [vue, setVue] = useState<Vue>('texte');
   const [deplie, setDeplie] = useState(false);
   const idApercu = useId();
@@ -101,6 +114,7 @@ function EditeurDePlan({
     >
       <div className="editeur-plan-champ">
         <ZoneDeTexte
+          ref={refChamp}
           id={ancreDuChamp(`plansAction.${nature}`)}
           label={libelle}
           aside={
@@ -113,6 +127,18 @@ function EditeurDePlan({
           lignes={12}
           value={texte}
           onChange={onChange}
+        />
+        <Reperes
+          reperes={reperes}
+          etiquette={`Fautes dans le ${libelle.toLowerCase()}`}
+          plusieursLignes={texte.includes('\n')}
+          onMontrer={(repere) => {
+            const champ = refChamp.current;
+            if (!champ) return;
+            champ.focus({ preventScroll: true });
+            champ.setSelectionRange(repere.debut, repere.fin);
+            champ.scrollIntoView?.({ block: 'center' });
+          }}
         />
       </div>
 

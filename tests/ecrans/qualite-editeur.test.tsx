@@ -691,6 +691,32 @@ describe('B3 · les plans', () => {
     taper(zone(/^Plan de réussite/), 'x'.repeat(6001));
     expect(document.body.textContent).toContain('6\u202f001 / 6\u202f000');
   });
+
+  it('une variable dans un plan : l\u2019enregistrement est refus\u00e9 sans rien envoyer, la faute est point\u00e9e (3 d\u00e9cembre 2026)', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const champ = zone(/^Plan de r\u00e9ussite/);
+    taper(champ, '# Cette semaine\n- Bravo {prenom}, relisez la fiche.');
+    fireEvent.click(enregistrer());
+
+    expect(appelsEdition()).toEqual([]);
+    expect(await screen.findByText(/Ce brouillon n'a pas \u00e9t\u00e9 enregistr\u00e9 : un mail ou un plan contient une variable/)).toBeTruthy();
+    expect(champ.getAttribute('aria-invalid')).toBe('true');
+
+    const reperes = screen.getByRole('list', { name: 'Fautes dans le plan de r\u00e9ussite' });
+    expect(reperes.textContent).toContain('Ligne 2 :');
+    expect(reperes.querySelector('mark')?.textContent).toBe('{prenom}');
+    // Un plan n'a aucune variable vers laquelle corriger : la faute se retire.
+    expect(within(reperes).queryByRole('button', { name: /^Remplacer/ })).toBeNull();
+    fireEvent.click(within(reperes).getByRole('button', { name: 'Montrer dans le texte' }));
+    expect(document.activeElement).toBe(champ);
+    expect(champ.value.slice(champ.selectionStart, champ.selectionEnd)).toBe('{prenom}');
+
+    taper(champ, '# Cette semaine\n- Bravo, relisez la fiche.');
+    expect(screen.queryByRole('list', { name: 'Fautes dans le plan de r\u00e9ussite' })).toBeNull();
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(1));
+  });
 });
 
 describe('B3 · les mails et leurs variables', () => {
@@ -726,7 +752,7 @@ describe('B3 · les mails et leurs variables', () => {
 
     // Rien n'est parti : vingt-cinq salariés ne recevront pas « avant le {echance} ».
     expect(appelsEdition()).toEqual([]);
-    const avis = await screen.findByText(/Ce brouillon n'a pas été enregistré : un mail contient une variable/);
+    const avis = await screen.findByText(/Ce brouillon n'a pas été enregistré : un mail ou un plan contient une variable/);
     expect(avis).toBeTruthy();
     const message =
       'Variable inconnue : {echance}. Variables disponibles : {prenom}, {nom}, {questionnaire}, {score}, {seuil}, ' +
@@ -745,7 +771,7 @@ describe('B3 · les mails et leurs variables', () => {
     // La correction proposée, puis l'enregistrement qui passe.
     fireEvent.click(within(reperes).getByRole('button', { name: 'Remplacer par {echeance}' }));
     expect(corps.value).toBe('Bonjour {prenom},\n\nRefaites le quiz avant le {echeance}.');
-    expect(screen.queryByText(/un mail contient une variable/)).toBeNull();
+    expect(screen.queryByText(/un mail ou un plan contient une variable/)).toBeNull();
     fireEvent.click(enregistrer());
     await waitFor(() => expect(appelsEdition()).toHaveLength(1));
     expect(appelsEdition()[0]!.corps).toMatchObject({
@@ -770,18 +796,24 @@ describe('B3 · les mails et leurs variables', () => {
     expect(appelsEdition()).toEqual([]);
   });
 
-  it('une accolade seule, une accolade non fermée : chacune pointée à sa place', () => {
+  it('une variable mal fermée, un seul repère ; une accolade seule, le sien : chacune pointée à sa place', () => {
     render(<EditeurBrouillon {...proprietes()} />);
     const corps = within(blocMail('Mail de fin')).getByRole('textbox', { name: /^Corps/ }) as HTMLTextAreaElement;
-    taper(corps, 'Bonjour {prenom, votre score } est là.');
+    taper(corps, 'Bonjour {prenom, votre score } est là.\nMerci }');
     quitter(corps);
     expect(document.body.textContent).toContain(
       "Accolade isolée dans le corps du mail : vérifiez l'écriture des variables, par exemple {prenom}.",
     );
     const reperes = within(blocMail('Mail de fin')).getByRole('list', { name: 'Fautes dans le corps' });
-    expect([...reperes.querySelectorAll('mark')].map((marque) => marque.textContent)).toEqual(['{', '}']);
+    // Une seule faute par variable mal fermée, avec l'extrait complet (3 décembre 2026).
+    expect([...reperes.querySelectorAll('mark')].map((marque) => marque.textContent)).toEqual([
+      '{prenom, votre score }',
+      '}',
+    ]);
+    fireEvent.click(within(reperes).getAllByRole('button', { name: 'Montrer dans le texte' })[0]!);
+    expect([corps.selectionStart, corps.selectionEnd]).toEqual([8, 30]);
     fireEvent.click(within(reperes).getAllByRole('button', { name: 'Montrer dans le texte' })[1]!);
-    expect([corps.selectionStart, corps.selectionEnd]).toEqual([29, 30]);
+    expect([corps.selectionStart, corps.selectionEnd]).toEqual([45, 46]);
   });
 
   it('une variable s’insère d’un clic au curseur du dernier champ de ce mail', () => {

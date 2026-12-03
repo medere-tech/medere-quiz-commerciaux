@@ -10,8 +10,10 @@ import {
   corriger,
   estDateIso,
   fautesDEcriture,
+  fautesDuPlan,
   problemesAvantOuverture,
   problemesDEcritureDesMails,
+  problemesDEcritureDuBrouillon,
   variablesDuMail,
   variablesInconnues,
   type ContenuEdition,
@@ -838,12 +840,80 @@ describe('Où sont les fautes d’un mail', () => {
     expect(texte.slice(3, 12)).toBe('{echance}');
   });
 
-  it('une variable d’un autre mail est une faute ici, et une accolade doublée en donne deux', () => {
+  it('une variable d’un autre mail est une faute ici, et une accolade doublée n’en fait qu’une', () => {
     expect(fautesDEcriture('mail', '{echeance}')).toEqual([{ debut: 0, fin: 10, nature: 'variable' }]);
-    expect(fautesDEcriture('mail', '{{prenom}}')).toEqual([
-      { debut: 0, fin: 1, nature: 'accolade' },
-      { debut: 9, fin: 10, nature: 'accolade' },
-    ]);
+    expect(fautesDEcriture('mail', '{{prenom}}')).toEqual([{ debut: 0, fin: 10, nature: 'accolade' }]);
     expect(fautesDEcriture('mail', 'Bonjour {prenom}')).toEqual([]);
+  });
+
+  it('une variable mal fermée est une seule faute, de l’ouvrante à la fermante (3 décembre 2026)', () => {
+    const texte = 'Merci {prenom, votre score } !';
+    expect(fautesDEcriture('mail', texte)).toEqual([{ debut: 6, fin: 28, nature: 'accolade' }]);
+    expect(texte.slice(6, 28)).toBe('{prenom, votre score }');
+  });
+
+  it('ne réunit ni par-dessus une ligne, ni une fermante suivie d’une ouvrante, ni par-dessus une autre faute', () => {
+    expect(fautesDEcriture('mail', 'Bonjour {prenom\nVotre score }')).toEqual([
+      { debut: 8, fin: 9, nature: 'accolade' },
+      { debut: 28, fin: 29, nature: 'accolade' },
+    ]);
+    expect(fautesDEcriture('mail', 'a } b { c')).toEqual([
+      { debut: 2, fin: 3, nature: 'accolade' },
+      { debut: 6, fin: 7, nature: 'accolade' },
+    ]);
+    expect(fautesDEcriture('mail', '{ {echance} }')).toEqual([
+      { debut: 0, fin: 1, nature: 'accolade' },
+      { debut: 2, fin: 11, nature: 'variable' },
+      { debut: 12, fin: 13, nature: 'accolade' },
+    ]);
+  });
+
+  it('dans un plan, toute variable est une faute, même une que les mails connaissent', () => {
+    expect(fautesDuPlan('Bonjour {prenom}, à {lien}')).toEqual([
+      { debut: 8, fin: 16, nature: 'variable' },
+      { debut: 20, fin: 26, nature: 'variable' },
+    ]);
+    expect(fautesDuPlan('# Cette semaine\n- Relire { la fiche }')).toEqual([{ debut: 25, fin: 37, nature: 'variable' }]);
+    expect(fautesDuPlan('# Cette semaine\n- Relire { la fiche, puis }')).toEqual([{ debut: 25, fin: 43, nature: 'accolade' }]);
+    expect(fautesDuPlan(PLAN_REUSSITE)).toEqual([]);
+  });
+});
+
+describe('L’écriture des plans : refusée dès l’enregistrement (3 décembre 2026)', () => {
+  const brouillon = (plansAction: { reussite: string; consolidation: string }) => contenu({ plansAction });
+
+  it('un plan vide ou à moitié tapé s’enregistre : il est incomplet, pas mal écrit', () => {
+    expect(problemesDEcritureDuBrouillon(brouillon({ reussite: '', consolidation: '   ' }))).toEqual([]);
+    expect(problemesDEcritureDuBrouillon(brouillon({ reussite: '# \n\n- ', consolidation: '# Cette semaine' }))).toEqual([]);
+  });
+
+  it('refuse une variable et une accolade, chacune sur son plan, avec le message de l’ouverture', () => {
+    const fautif = brouillon({ reussite: 'Bravo {prenom} !', consolidation: 'Relisez { la fiche' });
+    const problemes = problemesDEcritureDuBrouillon(fautif);
+    expect(problemes).toEqual([
+      {
+        champ: 'plansAction.reussite',
+        message:
+          "Le plan de réussite ne peut pas contenir de variable comme {prenom} : l'écran n'en remplace aucune, " +
+          "elle s'afficherait telle quelle.",
+      },
+      {
+        champ: 'plansAction.consolidation',
+        message: "Le plan de consolidation ne peut pas contenir d'accolade : il s'affiche tel quel à l'écran.",
+      },
+    ]);
+    const aLOuverture = problemesAvantOuverture(fautif).filter((probleme) => probleme.champ.startsWith('plansAction'));
+    expect(aLOuverture).toEqual(problemes);
+  });
+
+  it('réunit les fautes des mails et celles des plans', () => {
+    const fautif = contenu({
+      mail: { objet: 'Résultat', corps: 'Avant le {echance}' },
+      plansAction: { reussite: '{prenom}', consolidation: PLAN_CONSOLIDATION },
+    });
+    expect(problemesDEcritureDuBrouillon(fautif).map((probleme) => probleme.champ)).toEqual([
+      'mail.corps',
+      'plansAction.reussite',
+    ]);
   });
 });

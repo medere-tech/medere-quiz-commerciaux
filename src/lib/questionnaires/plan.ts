@@ -93,6 +93,28 @@ const LIBELLES: Record<NaturePlan, { nom: string; quand: string }> = {
 };
 
 /**
+ * Ce qui, dans un plan, est **mal écrit** — une variable, une accolade —, par
+ * opposition à ce qui est seulement incomplet : vide, un intertitre sans rien
+ * dessous, une liste ouverte. Le mal écrit se refuse dès l'enregistrement du
+ * brouillon (décision du 3 décembre 2026, la même que pour les mails) ;
+ * l'incomplet, à l'ouverture seulement. Rien sur un plan vide.
+ */
+export function problemesDEcritureDuPlan(nature: NaturePlan, texte: unknown): { champ: string; message: string }[] {
+  if (typeof texte !== 'string') return [];
+  return messagesDEcriture(LIBELLES[nature].nom, texte).map((message) => ({ champ: `plansAction.${nature}`, message }));
+}
+
+function messagesDEcriture(nom: string, texte: string): string[] {
+  if (/\{[^{}]*\}/.test(texte)) {
+    return [
+      `${nom} ne peut pas contenir de variable comme {prenom} : l'écran n'en remplace aucune, elle s'afficherait telle quelle.`,
+    ];
+  }
+  if (/[{}]/.test(texte)) return [`${nom} ne peut pas contenir d'accolade : il s'affiche tel quel à l'écran.`];
+  return [];
+}
+
+/**
  * Ce qui empêche un plan d'être ouvert, chaque message sous `plansAction.<nature>`.
  * Une liste vide veut dire « valable ».
  */
@@ -110,13 +132,7 @@ export function problemesDuPlan(nature: NaturePlan, texte: unknown): { champ: st
         'raccourcissez-le.',
     );
   }
-  if (/\{[^{}]*\}/.test(texte)) {
-    messages.push(
-      `${nom} ne peut pas contenir de variable comme {prenom} : l'écran n'en remplace aucune, elle s'afficherait telle quelle.`,
-    );
-  } else if (/[{}]/.test(texte)) {
-    messages.push(`${nom} ne peut pas contenir d'accolade : il s'affiche tel quel à l'écran.`);
-  }
+  messages.push(...messagesDEcriture(nom, texte));
 
   const blocs = blocsDuPlan(texte);
   if (blocs.some((bloc) => bloc.type === 'liste' && bloc.elements.some((element) => element.length === 0))) {

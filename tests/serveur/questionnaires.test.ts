@@ -428,6 +428,32 @@ describe('Enregistrer un brouillon : un mail mal écrit est refusé dès l’enr
     expect(await enregistrerBrouillon(editionId, incomplet, 1)).toEqual({ version: 2 });
     expect(await lireEdition(editionId)).toMatchObject({ mail: { objet: '', corps: '' }, version: 2 });
   });
+
+  it('un plan suit la même règle : une variable ou une accolade y est refusée (3 décembre 2026)', async () => {
+    const problemes = await refuseSansRienEcrire({
+      ...contenuComplet(),
+      plansAction: { reussite: 'Bravo {prenom} !', consolidation: 'Relisez { la fiche' },
+    });
+    expect(problemes).toEqual([
+      {
+        champ: 'plansAction.reussite',
+        message:
+          "Le plan de réussite ne peut pas contenir de variable comme {prenom} : l'écran n'en remplace aucune, " +
+          "elle s'afficherait telle quelle.",
+      },
+      {
+        champ: 'plansAction.consolidation',
+        message: "Le plan de consolidation ne peut pas contenir d'accolade : il s'affiche tel quel à l'écran.",
+      },
+    ]);
+  });
+
+  it('un plan vide ou à moitié tapé, lui, s’enregistre', async () => {
+    const { editionId } = await creerQuestionnaire('Hygiène des mains');
+    const incomplet = { ...contenuComplet(), plansAction: { reussite: '', consolidation: '# \n\n- ' } };
+    expect(await enregistrerBrouillon(editionId, incomplet, 1)).toEqual({ version: 2 });
+    expect(await lireEdition(editionId)).toMatchObject({ plansAction: incomplet.plansAction, version: 2 });
+  });
 });
 
 /**

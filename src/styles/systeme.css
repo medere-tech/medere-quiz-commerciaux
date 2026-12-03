@@ -7155,6 +7155,23 @@ button.focus-q-quitter {
   gap: 20px;
 }
 
+/* L'état d'un enregistrement (EtatEnregistrement) : sur une ligne, sauf sous
+   375 px, où il va à la ligne plutôt que de passer sous son voisin. L'icône ne
+   se tasse jamais. */
+.etat-enregistrement {
+  white-space: nowrap;
+}
+
+.etat-enregistrement > svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 374px) {
+  .etat-enregistrement {
+    white-space: normal;
+  }
+}
+
 /* Le pied du téléphone : absent du bureau. */
 .editeur-pied {
   display: none;
