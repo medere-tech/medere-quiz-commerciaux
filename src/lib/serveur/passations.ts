@@ -23,7 +23,6 @@ import { dateDuMail, identiteDuSalarie, pourcentageDuMail, rendreMail } from '@/
 import {
   type ContenuEdition,
   type CorrectionQuestion,
-  type QuestionQuestionnaire,
   type ResultatCorrection,
   type VariableMail,
 } from '@/lib/questionnaires/modele';
@@ -37,8 +36,10 @@ import {
   type TentativeResumee,
 } from '@/lib/questionnaires/rattrapage';
 import {
-  intituleEtContexte,
+  questionPosee,
   resultatAffiche,
+  resultatDeLaFin,
+  type QuestionPosee,
   type ResultatPassation,
 } from '@/lib/questionnaires/resultat';
 import {
@@ -110,18 +111,10 @@ import { documentTentativeNeuve, finDeTentative } from '@/lib/serveur/tentative-
  */
 export type StatutTentative = 'enCours' | 'terminee' | 'interrompue';
 
-/**
- * Une question telle que le salarié la voit pendant la passation : son
- * intitulé et sa mise en situation s'il y en a, son énoncé, ses options.
- */
-export type QuestionPosee = Pick<
-  QuestionQuestionnaire,
-  'id' | 'type' | 'intitule' | 'contexte' | 'enonce' | 'options'
->;
-
 export type {
   LigneResultat,
   PlanRemis,
+  QuestionPosee,
   QuestionRatee,
   ResultatEchec,
   ResultatPassation,
@@ -309,18 +302,6 @@ function nombre(document: DocumentSnapshot<DocumentData>, champ: string): number
   const valeur = document.get(champ);
   if (typeof valeur !== 'number') throw new Error(`Tentative ${document.ref.path} mal formée : ${champ}.`);
   return valeur;
-}
-
-function posee(question: QuestionQuestionnaire): QuestionPosee {
-  // Champ par champ : une propriété ajoutée plus tard au modèle ne sort pas
-  // d'elle-même vers le navigateur.
-  return {
-    id: question.id,
-    type: question.type,
-    ...intituleEtContexte(question),
-    enonce: question.enonce,
-    options: question.options.map((option) => ({ id: option.id, libelle: option.libelle })),
-  };
 }
 
 /**
@@ -564,7 +545,7 @@ export async function lirePassation(editionId: string): Promise<VuePassation | n
       delaiRattrapageJours: reglages.delaiRattrapageJours,
       rappelAvantEcheanceJours: reglages.rappelAvantEcheanceJours,
     },
-    questions: contenu.questions.map(posee),
+    questions: contenu.questions.map(questionPosee),
     // Clore coupe le rattrapage : sur une édition close, un échec n'a plus d'échéance.
     etat: etatSalarie(tentatives, maintenantMs, statutEdition === 'ouverte', reglages),
     reussiLeMs: reussiLeMsDe(tentatives),
@@ -740,20 +721,16 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
 
     const fin = Timestamp.now();
     const { corrige, champs } = finDeTentative(contenu, reponsesDe(derniere.document), empreinte, fin);
-    // L'échéance par la règle même de la lecture, sur les tentatives telles
-    // qu'elles seront au sortir de cette transaction : celle-ci terminée, à
-    // l'instant `fin`. Une réussite n'en a pas : ses réglages ne sont pas relus.
-    const echeanceMs = corrige.reussi
-      ? null
-      : echeanceRattrapage(
-          tentatives.map((tentative) =>
-            tentative.numero === derniere.numero
-              ? { ...tentative, statut: 'terminee' as const, reussi: false, termineLeMs: fin.toMillis() }
-              : tentative,
-          ),
-          true,
-          reglagesDe(edition),
-        );
+    // Le résultat et son échéance par la règle partagée avec l'aperçu de la
+    // qualité (`resultatDeLaFin`) : une réussite ne relit pas les réglages.
+    const resultat = resultatDeLaFin({
+      contenu,
+      corrige,
+      numero: derniere.numero,
+      termineLeMs: fin.toMillis(),
+      tentatives,
+      reglages: () => reglagesDe(edition),
+    });
 
     const identite = identiteDuSalarie(session.nom, session.email);
     const variables: Record<VariableMail, string> = {
@@ -786,6 +763,6 @@ export async function terminer(editionId: string): Promise<ResultatPassation> {
       envoyeLe: null,
     });
 
-    return resultatAffiche(contenu, derniere.numero, corrige, fin.toMillis(), echeanceMs);
+    return resultat;
   });
 }

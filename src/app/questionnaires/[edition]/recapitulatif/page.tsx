@@ -3,13 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { Recapitulatif } from '@/composants/questionnaires/Recapitulatif';
 import { lireSession } from '@/lib/auth/session-serveur';
-import { bonnesRequises } from '@/lib/questionnaires/modele';
-import {
-  enjeuxDeTerminer,
-  lignesRecapitulatif,
-  phraseRecapitulatif,
-  phraseSansReponse,
-} from '@/lib/questionnaires/presentation';
+import { proprietesRecapitulatif } from '@/lib/questionnaires/presentation';
 import { lirePassation } from '@/lib/serveur/passations';
 
 /**
@@ -20,8 +14,9 @@ import { lirePassation } from '@/lib/serveur/passations';
  * l'édition dit quoi faire. C'est aussi là qu'on revient après « Terminer » :
  * le résultat y est rendu.
  *
- * Les phrases se composent ici, côté serveur : le module de présentation et la
- * décision de réussite (`bonnesRequises`) ne partent pas dans le navigateur.
+ * Les phrases se composent ici, côté serveur (`proprietesRecapitulatif`) : le
+ * module de présentation et la décision de réussite ne partent pas dans le
+ * navigateur du salarié.
  */
 export const dynamic = 'force-dynamic';
 
@@ -34,21 +29,10 @@ export default async function PageRecapitulatif({ params }: Parametres) {
   const vue = await lirePassation(edition);
   if (!vue || vue.tentative?.statut !== 'enCours') redirect(`/questionnaires/${encodeURIComponent(edition)}` as Route);
 
-  const lignes = lignesRecapitulatif(vue.questions, vue.tentative.reponses);
-  const total = lignes.length;
   return (
     <Recapitulatif
       editionId={vue.edition.id}
-      lignes={lignes}
-      phrase={phraseRecapitulatif(lignes)}
-      avertissement={phraseSansReponse(lignes.filter((ligne) => !ligne.repondue).map((ligne) => ligne.numero))}
-      enjeux={enjeuxDeTerminer({
-        bonnesRequises: bonnesRequises(total, vue.edition.seuil),
-        total,
-        seuil: vue.edition.seuil,
-        delaiRattrapageJours: vue.edition.delaiRattrapageJours,
-        avecChoixMultiple: vue.questions.some((question) => question.type === 'choixMultiple'),
-      })}
+      {...proprietesRecapitulatif(vue.questions, vue.tentative.reponses, vue.edition)}
     />
   );
 }

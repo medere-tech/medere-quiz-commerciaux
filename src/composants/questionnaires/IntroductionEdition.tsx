@@ -4,6 +4,7 @@ import { Avis } from '@/composants/ds/Avis';
 import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton } from '@/composants/ds/primitives';
+import { useVers } from '@/composants/questionnaires/canal';
 import { HistoriqueTentatives } from '@/composants/questionnaires/HistoriqueTentatives';
 import {
   cheminPassation,
@@ -60,6 +61,7 @@ export function IntroductionEdition({
   tentativeLancee: number;
 }) {
   const { lancer, enCours, refus, panneReseau } = useLancerTentative(editionId);
+  const vers = useVers(editionId);
   const { refPied, styleCorps } = useReservePied<HTMLDivElement>();
 
   const libelle = action === 'commencer' ? 'Commencer' : action === 'reprendre' ? 'Reprendre' : 'Refaire le quiz';
@@ -122,7 +124,7 @@ export function IntroductionEdition({
             {action === 'reprendre' ? (
               <Bouton
                 taille="lg"
-                href={cheminPassation(editionId)}
+                {...vers({ ecran: 'passation' })}
                 iconeGauche={<Icone nom={icone} taille={16} />}
                 className="focus-q-bouton"
               >

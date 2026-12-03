@@ -1,6 +1,6 @@
 import type { EtatMail } from '@/lib/questionnaires/envoi';
 import { dateDuMail, dateSansAnneeDuMail } from '@/lib/questionnaires/mail';
-import type { QuestionQuestionnaire } from '@/lib/questionnaires/modele';
+import { bonnesRequises, type QuestionQuestionnaire } from '@/lib/questionnaires/modele';
 import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
 import type { LigneResultat, QuestionRatee } from '@/lib/questionnaires/resultat';
 
@@ -578,6 +578,39 @@ export function enjeuxDeTerminer({
       'Une question à plusieurs réponses n’est comptée juste que si toutes les bonnes réponses sont cochées, et elles seules : une réponse incomplète est fausse.',
     );
   return enjeux;
+}
+
+/**
+ * Les propriétés du récapitulatif (A4), d'après les questions posées et les
+ * réponses de la tentative en cours : les lignes, l'en-tête, les questions sans
+ * réponse nommées, et ce que « Terminer » met en jeu. Composées par la page
+ * serveur, et par l'aperçu de la qualité sur sa tentative en mémoire : le seuil
+ * en bonnes réponses vient de `bonnesRequises`, la décision même de la correction.
+ */
+export function proprietesRecapitulatif(
+  questions: readonly Pick<QuestionQuestionnaire, 'id' | 'intitule' | 'enonce' | 'type'>[],
+  reponses: Readonly<Record<string, readonly string[]>>,
+  edition: { seuil: number; delaiRattrapageJours: number },
+): {
+  lignes: LigneRecapitulatif[];
+  phrase: ReturnType<typeof phraseRecapitulatif>;
+  avertissement: string | null;
+  enjeux: string[];
+} {
+  const lignes = lignesRecapitulatif(questions, reponses);
+  const total = lignes.length;
+  return {
+    lignes,
+    phrase: phraseRecapitulatif(lignes),
+    avertissement: phraseSansReponse(lignes.filter((ligne) => !ligne.repondue).map((ligne) => ligne.numero)),
+    enjeux: enjeuxDeTerminer({
+      bonnesRequises: bonnesRequises(total, edition.seuil),
+      total,
+      seuil: edition.seuil,
+      delaiRattrapageJours: edition.delaiRattrapageJours,
+      avecChoixMultiple: questions.some((question) => question.type === 'choixMultiple'),
+    }),
+  };
 }
 
 /* ------------------------------------------------- la fin d'une tentative (A5 à A9) */

@@ -7304,3 +7304,453 @@ button.focus-q-quitter {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/*
+ * B5 · Ouvrir la diffusion (maquette 10, `q-qual-misc.jsx`) : la note de ce
+ * qui se fige, la liste de ce qui manque, l'écran du lien. Distinction par le
+ * fond et la bordure complète, jamais par un filet.
+ */
+
+.ouverture-note {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ouverture-lignes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ouverture-ligne {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-100);
+}
+
+.ouverture-ligne > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ouverture-ligne-attenuee {
+  color: var(--neutral-80);
+}
+
+.ouverture-refus {
+  margin-top: 16px;
+}
+
+.ouverture-manques {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ouverture-manque {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(194, 66, 66, 0.05);
+  border: 1px solid rgba(194, 66, 66, 0.24);
+  text-decoration: none;
+}
+
+.ouverture-manque:hover {
+  text-decoration: none;
+  border-color: rgba(194, 66, 66, 0.4);
+}
+
+.ouverture-manque > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ouverture-manque-texte {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.ouverture-manque-section {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+/* Les gestes de la barre de l'éditeur, à l'étroit : à côté de l'étiquette (maquette 10, B3, 375). */
+.editeur-barre-etroite {
+  display: none;
+}
+
+/* Sous 600 px, le dialogue d'ouverture prend l'écran ; ses actions passent en pied, le geste au-dessus. */
+@media (max-width: 599px) {
+  .dialogue-plein-ecran {
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: 100dvh;
+    border-radius: 0 !important;
+  }
+
+  .dialogue-plein-ecran > * {
+    min-height: 100%;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dialogue-plein-ecran .dialogue-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto !important;
+    padding: 14px 0 calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface-card);
+    flex-direction: column-reverse;
+    flex-wrap: nowrap !important;
+  }
+
+  .dialogue-plein-ecran .dialogue-actions > * {
+    width: 100%;
+  }
+}
+
+.diffusion-ouverte {
+  margin-top: 28px;
+  max-width: 640px;
+}
+
+.diffusion-ouverte-statut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.diffusion-ouverte-titre {
+  margin: 14px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.diffusion-ouverte-texte {
+  margin: 10px 0 20px;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.diffusion-ouverte-lien {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--text-heading);
+  word-break: break-all;
+  user-select: all;
+}
+
+.diffusion-ouverte-copie {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.diffusion-ouverte-etat {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.diffusion-ouverte-etat:empty {
+  display: none;
+}
+
+.diffusion-ouverte-actions {
+  margin-top: 22px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 719px) {
+  .editeur-barre-etroite {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* L'état d'enregistrement est dans le pied, à l'étroit. */
+  .editeur-barre-etat-texte {
+    display: none;
+  }
+
+  .diffusion-ouverte-lien {
+    padding: 16px;
+    font-size: 20px;
+  }
+
+  .diffusion-ouverte-copie > :first-child {
+    width: 100%;
+  }
+
+  .diffusion-ouverte-actions > * {
+    width: 100%;
+  }
+}
+
+/*
+ * B4 · L'aperçu d'un brouillon (maquette 10, B4Preview, B4Mails). Posé sur la
+ * page : le reste du document est masqué, l'éditeur reste monté.
+ */
+
+html.apercu-q-actif body > :not(.apercu-q) {
+  display: none !important;
+}
+
+html.apercu-q-page-cadre {
+  scrollbar-width: none;
+}
+
+.apercu-q-bandeau {
+  background: var(--brand-ink);
+  color: #fff;
+}
+
+.apercu-q-bandeau-ligne {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 40px;
+}
+
+.apercu-q-bandeau-ligne > svg {
+  flex: none;
+}
+
+.apercu-q-bandeau-titre {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+}
+
+.apercu-q-bandeau-detail {
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.apercu-q-quitter {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: #fff;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.apercu-q-quitter:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Les commandes sous le bandeau : à l'étroit, et autour du cadre du téléphone. Au bureau, dans l'en-tête. */
+.apercu-q-bandeau-commandes {
+  display: none;
+  padding: 10px 40px;
+  background: var(--surface-card);
+}
+
+.apercu-q-racine-telephone .apercu-q-bandeau-commandes {
+  display: block;
+}
+
+.apercu-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apercu-q-impossible {
+  margin: 0;
+  padding: 10px 40px;
+  background: var(--surface-sunken);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.apercu-q-telephone {
+  padding: 24px 40px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.apercu-q-telephone-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+  text-align: center;
+}
+
+.apercu-q-cadre {
+  /* 375 px de page, bordure en plus : sous la règle globale border-box, elle les prendrait sur la page. */
+  box-sizing: content-box;
+  width: 375px;
+  height: min(812px, calc(100vh - 200px));
+  min-height: 560px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--surface-page);
+  box-shadow: var(--shadow-card);
+}
+
+.apercu-q-attente {
+  padding: 40px 20px;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.apercu-q-mails {
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 52px 24px 40px;
+}
+
+.apercu-q-mails-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.apercu-q-mails-note {
+  margin: 12px 0 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+  max-width: 640px;
+}
+
+.apercu-q-mails-liste {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.apercu-q-mail-titre {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.apercu-q-mail {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+}
+
+.apercu-q-mail-a {
+  display: block;
+  font-size: 13px;
+  color: var(--neutral-70);
+  overflow-wrap: anywhere;
+}
+
+.apercu-q-mail-objet {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.apercu-q-mail-corps {
+  display: block;
+  margin-top: 12px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sous 1200 px, l'en-tête ne tient plus trois bascules : elles passent sous le bandeau. */
+@media (max-width: 1199px) {
+  .apercu-q-racine .focus-q-aside {
+    display: none;
+  }
+
+  .apercu-q-bandeau-commandes {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .apercu-q-bandeau-ligne,
+  .apercu-q-bandeau-commandes,
+  .apercu-q-impossible {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .apercu-q-bandeau-detail,
+  .apercu-q-largeur {
+    display: none;
+  }
+
+  .apercu-q-mails {
+    padding: 28px 20px 32px;
+  }
+
+  .apercu-q-mails-titre {
+    font-size: 27px;
+  }
+}

@@ -221,6 +221,12 @@ export type EditeurBrouillon = {
   titreQuestionnaire: string;
   maCopie: MaCopie | null;
   autres: CopieDUnAutre[];
+  /**
+   * Les destinataires du rapport d'état, lus comme l'envoi les lira : la
+   * confirmation d'ouverture dit à combien de personnes il partira chaque lundi.
+   * `null` s'ils sont illisibles.
+   */
+  destinatairesRapport: string[] | null;
 };
 
 export type QuestionnaireCree = { questionnaireId: string; editionId: string };
@@ -732,11 +738,11 @@ export async function lireEditeur(editionId: string): Promise<EditeurBrouillon |
   const titreQuestionnaire = texteOuNull(questionnaire.get('titre')) ?? '';
   if (edition.statut !== 'brouillon') {
     await effacerPerimees(copies.docs);
-    return { edition, titreQuestionnaire, maCopie: null, autres: [] };
+    return { edition, titreQuestionnaire, maCopie: null, autres: [], destinatairesRapport: destinatairesLisibles(questionnaire) };
   }
   const { mienne, autres, perimees } = trierCopies(copies.docs, session.uid, Date.now());
   await effacerPerimees(perimees);
-  return { edition, titreQuestionnaire, maCopie: mienne, autres };
+  return { edition, titreQuestionnaire, maCopie: mienne, autres, destinatairesRapport: destinatairesLisibles(questionnaire) };
 }
 
 /**

@@ -124,6 +124,14 @@ export function lienDeLEdition(editionId: string, env?: Readonly<Record<string, 
   return `${adresseApplication(env)}/qualite/editions/${encodeURIComponent(editionId)}`;
 }
 
+/**
+ * Le lien que la qualité diffuse aux salariés : l'écran de l'édition (A2). Un
+ * salarié déconnecté y reçoit la connexion, puis revient sur cet écran.
+ */
+export function lienSalarieDeLEdition(editionId: string, env?: Readonly<Record<string, string | undefined>>): string {
+  return `${adresseApplication(env)}/questionnaires/${encodeURIComponent(editionId)}`;
+}
+
 /** Une étape du rapport, dont l'échec se dit par un motif fixe, sans nom. */
 function etape<T>(motif: string, calcul: () => T): T {
   try {

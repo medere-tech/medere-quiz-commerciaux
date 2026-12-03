@@ -1,5 +1,6 @@
 import type { ContenuEdition, QuestionQuestionnaire, ResultatCorrection } from '@/lib/questionnaires/modele';
 import { blocsDuPlan, type BlocPlan, type NaturePlan } from '@/lib/questionnaires/plan';
+import { echeanceRattrapage, type ReglagesRattrapage, type TentativeResumee } from '@/lib/questionnaires/rattrapage';
 
 /**
  * Ce que le salarié reçoit à la fin d'une tentative : **le seul endroit qui
@@ -100,6 +101,31 @@ export function intituleEtContexte(
   };
 }
 
+/**
+ * Une question telle que le salarié la voit pendant la passation : son
+ * intitulé et sa mise en situation s'il y en a, son énoncé, ses options — ni
+ * bonnes réponses, ni explication.
+ */
+export type QuestionPosee = Pick<
+  QuestionQuestionnaire,
+  'id' | 'type' | 'intitule' | 'contexte' | 'enonce' | 'options'
+>;
+
+/**
+ * La question posée, **champ par champ** : une propriété ajoutée plus tard au
+ * modèle ne sort pas d'elle-même vers le navigateur. La lecture d'une passation
+ * (`lirePassation`) et l'aperçu de l'espace qualité s'en servent tous deux.
+ */
+export function questionPosee(question: QuestionQuestionnaire): QuestionPosee {
+  return {
+    id: question.id,
+    type: question.type,
+    ...intituleEtContexte(question),
+    enonce: question.enonce,
+    options: question.options.map((option) => ({ id: option.id, libelle: option.libelle })),
+  };
+}
+
 function questionDe(parId: Map<string, QuestionQuestionnaire>, questionId: string): QuestionQuestionnaire {
   const question = parId.get(questionId);
   if (!question) throw new Error(`Correction d'une question absente de l'édition : ${questionId}.`);
@@ -153,4 +179,49 @@ export function resultatAffiche(
     })),
     plan: { nature: 'reussite', blocs: blocsDuPlan(contenu.plansAction.reussite) },
   };
+}
+
+/**
+ * Ce que rend la fin d'une tentative : le résultat que le salarié voit, et
+ * l'échéance de son rattrapage. **La seule règle de la fin**, appelée par
+ * `terminer` (passations.ts) sur le serveur et par l'aperçu de l'espace
+ * qualité dans le navigateur (décision du 3 décembre 2026) : si l'aperçu
+ * annonçait une réussite là où le serveur compterait un échec, la qualité
+ * diffuserait un questionnaire qu'elle croit avoir vérifié.
+ *
+ * `tentatives` : celles du salarié **telles qu'avant la fin**, la tentative
+ * `numero` encore en cours. L'échéance se calcule sur elles telles qu'elles
+ * seront au sortir de la fin — celle-ci terminée, échouée, à l'instant
+ * `termineLeMs` —, par `echeanceRattrapage`, la règle même de la lecture. Une
+ * réussite n'en a pas : ses réglages ne sont pas lus. La fin n'a lieu que sur
+ * une édition ouverte.
+ */
+export function resultatDeLaFin({
+  contenu,
+  corrige,
+  numero,
+  termineLeMs,
+  tentatives,
+  reglages,
+}: {
+  contenu: ContenuEdition;
+  corrige: ResultatCorrection;
+  numero: number;
+  termineLeMs: number;
+  tentatives: readonly TentativeResumee[];
+  /** Lus seulement après un échec : une fonction, pour qu'une réussite ne les relise pas. */
+  reglages: () => ReglagesRattrapage;
+}): ResultatPassation {
+  const echeanceMs = corrige.reussi
+    ? null
+    : echeanceRattrapage(
+        tentatives.map((tentative) =>
+          tentative.numero === numero
+            ? { ...tentative, statut: 'terminee' as const, reussi: false, termineLeMs }
+            : tentative,
+        ),
+        true,
+        reglages(),
+      );
+  return resultatAffiche(contenu, numero, corrige, termineLeMs, echeanceMs);
 }

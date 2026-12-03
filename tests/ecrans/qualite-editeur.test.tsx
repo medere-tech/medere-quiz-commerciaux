@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fauxRouteur } from '../aide/faux';
 import type { ProprietesEditeur } from '@/composants/qualite/editeur/EditeurBrouillon';
 import type { ContenuEdition } from '@/lib/questionnaires/modele';
 
@@ -25,6 +26,11 @@ import type { ContenuEdition } from '@/lib/questionnaires/modele';
  * décompressé comme la route le fait** (`corpsJsonCompressible`) : le test lit
  * ce que le serveur lirait, pas ce que l'éditeur croit envoyer.
  */
+
+// « Ouvrir la diffusion » relit la page par le routeur une fois l'édition ouverte (B5).
+vi.mock(import('next/navigation'), () => ({
+  useRouter: () => fauxRouteur(),
+}));
 
 const { EditeurBrouillon } = await import('@/composants/qualite/editeur/EditeurBrouillon');
 const { DELAI_APRES_FRAPPE_MS, INTERVALLE_MINIMUM_MS, LIMITE_KEEPALIVE_OCTETS } = await import(
@@ -93,6 +99,8 @@ function proprietes(miseAJour: Partial<ProprietesEditeur> = {}): ProprietesEdite
     moi: 'justine@medere.fr',
     maCopie: null,
     autres: [],
+    destinatairesRapport: ['justine@medere.fr', 'harry@medere.fr'],
+    lienQualite: 'http://localhost:3000/qualite/editions/e3',
     ...miseAJour,
   };
 }
@@ -897,5 +905,31 @@ describe('B3 · effectif, clôture, rattrapage et rappel', () => {
     fireEvent.click(enregistrer());
     await waitFor(() => expect(appelsEdition()).toHaveLength(2));
     expect(appelsEdition()[1]!.corps).toMatchObject({ contenu: { cloturePrevueLe: null } });
+  });
+});
+
+describe('B4 · l’aperçu depuis l’éditeur', () => {
+  it('un brouillon incomplet ne s’aperçoit pas : ce qui manque est dit, et rien ne s’ouvre', () => {
+    // La question 2 de la fixture n'a pas d'explication.
+    render(<EditeurBrouillon {...proprietes()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aperçu' })[0]!);
+    const dialogue = screen.getByRole('dialog', {
+      name: 'L’aperçu montre un brouillon complet : corrigez d’abord ce qui manque.',
+    });
+    expect(within(dialogue).getByRole('link', { name: /La question 2 n'a pas d'explication\./ })).toBeTruthy();
+    expect(screen.queryByText('Aperçu, rien n’est enregistré')).toBeNull();
+  });
+
+  it('un brouillon complet s’ouvre en aperçu, module chargé au clic, et se referme', async () => {
+    window.scrollTo = () => {};
+    const complet = contenu();
+    complet.questions[1] = { ...complet.questions[1]!, explication: 'Les deux.' };
+    render(<EditeurBrouillon {...proprietes({ contenu: complet })} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aperçu' })[0]!);
+    // Le premier import du module passe par la transformation de Vitest : plus d'une seconde, d'où l'attente bornée large.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('Aperçu, rien n’est enregistré', undefined, { timeout: 10_000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Quitter l’aperçu' }));
+    expect(screen.queryByText('Aperçu, rien n’est enregistré')).toBeNull();
   });
 });

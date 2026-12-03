@@ -32,6 +32,8 @@ export function ChoixSegmente<T extends string>({
   disabled?: boolean;
 }) {
   const boutons = useRef<(HTMLButtonElement | null)[]>([]);
+  // Sans valeur active — « Réussite / Sous le seuil » avant tout choix —, la première pastille reste atteignable.
+  const sansChoix = !items.some((item) => item.valeur === valeur);
 
   function deplacer(evenement: KeyboardEvent<HTMLDivElement>) {
     const courant = items.findIndex((item) => item.valeur === valeur);
@@ -84,7 +86,7 @@ export function ChoixSegmente<T extends string>({
             type="button"
             role="radio"
             aria-checked={actif}
-            tabIndex={actif ? 0 : -1}
+            tabIndex={actif || (sansChoix && rang === 0) ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(item.valeur)}
             className="choix-segmente"

@@ -10,6 +10,7 @@ import { EtatEnregistrement, type EtatDEnregistrement } from '@/composants/ds/Et
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton, Champ, ZoneDeTexte } from '@/composants/ds/primitives';
 import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
+import { useOuvrirDiffusion } from '@/composants/qualite/editeur/OuvrirDiffusion';
 import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import { SectionMails } from '@/composants/qualite/editeur/SectionMails';
 import { SectionPlans } from '@/composants/qualite/editeur/SectionPlans';
@@ -51,6 +52,21 @@ import {
   type ProblemeEdition,
 } from '@/lib/questionnaires/modele';
 
+// L'aperçu tire les écrans du salarié : il ne se charge qu'au clic sur « Aperçu ».
+/**
+ * L'aperçu (15 ko) n'est téléchargé qu'à l'intention — survol ou focus du bouton —, ou au clic.
+ *
+ * **Pas de `next/dynamic` ici, et c'est mesuré.** Un composant paresseux se suspend à son premier
+ * rendu même quand son module est déjà là, et React 19 retient alors la révélation d'environ
+ * 300 ms : le premier clic sur « Aperçu » prenait 445 à 494 ms, module préchargé ou non, contre
+ * 40 à 66 ms aux clics suivants. Le composant est donc gardé dans un état une fois chargé, et
+ * rendu directement : rien ne se suspend.
+ */
+const chargerApercu = () => import('@/composants/qualite/apercu/ApercuEdition');
+type ComposantApercu = Awaited<ReturnType<typeof chargerApercu>>['ApercuEdition'];
+
+const TITRE_APERCU_IMPOSSIBLE = 'L’aperçu montre un brouillon complet : corrigez d’abord ce qui manque.';
+
 /** Le délai au-delà duquel un enregistrement sans réponse est tenu pour perdu. */
 const DELAI_ENREGISTREMENT_MS = 15_000;
 
@@ -82,6 +98,10 @@ export type ProprietesEditeur = {
   maCopie: { contenu: ContenuEdition; versionDeBase: number; ecriteLeMs: number } | null;
   /** Les copies des autres : un nom et un instant, jamais leur contenu. */
   autres: readonly { par: string; ecriteLeMs: number }[];
+  /** Les destinataires du rapport d'état ; `null` s'ils sont illisibles. */
+  destinatairesRapport: readonly string[] | null;
+  /** Le lien de l'édition dans l'espace qualité, que le rapport d'état porte : l'aperçu le montre. */
+  lienQualite: string;
 };
 
 function libelleEnregistre(ms: number | null): string | undefined {
@@ -149,6 +169,11 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
   // Les saisies que le contenu ne peut pas porter, par champ ; et le dernier enregistrement qu'elles ont refusé.
   const [illisibles, setIllisibles] = useState<Readonly<Record<string, string>>>({});
   const [refuse, setRefuse] = useState(false);
+  const [apercu, setApercu] = useState(false);
+  const [ApercuEdition, setApercuEdition] = useState<ComposantApercu | null>(null);
+  // Le module de l'aperçu introuvable au clic : la frontière d'erreur de la page le dit, comme pour tout module.
+  const [panneApercu, setPanneApercu] = useState<{ erreur: unknown } | null>(null);
+  if (panneApercu) throw panneApercu.erreur;
 
   const abandon = useRef<AbortController | null>(null);
   const demande = useRef(false);
@@ -395,6 +420,48 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
   const peutEnregistrer = modifie && !enCours && conflit === null && plusBrouillon === null && copieEnSuspens === null;
   const retour = `/qualite/questionnaires/${encodeURIComponent(questionnaireId)}` as Route;
 
+  const ouverture = useOuvrirDiffusion({
+    editionId,
+    numero,
+    enregistre: enregistre.contenu,
+    version: enregistre.version,
+    modifie,
+    bloque: enCours || conflit !== null || plusBrouillon !== null || copieEnSuspens !== null,
+    destinataires: proprietes.destinatairesRapport,
+    onAller: allerAuChamp,
+  });
+
+  async function chargerLApercu() {
+    const charge = await chargerApercu();
+    setApercuEdition(() => charge.ApercuEdition);
+  }
+
+  function prechargerApercu() {
+    if (ApercuEdition) return;
+    chargerLApercu().catch(() => {
+      // Un préchargement manqué ne dit rien encore : le clic redemande le module, et c'est lui qui rend l'échec.
+    });
+  }
+
+  function montrerApercu() {
+    if (problemes.length > 0) ouverture.montrerManques(problemes, TITRE_APERCU_IMPOSSIBLE);
+    else if (ApercuEdition) setApercu(true);
+    else chargerLApercu().then(() => setApercu(true), (erreur: unknown) => setPanneApercu({ erreur }));
+  }
+
+  const boutonApercu = (taille: 'sm' | 'lg') => (
+    <Bouton
+      taille={taille}
+      variante={taille === 'sm' ? 'secondaire' : 'fantome'}
+      iconeGauche={<Icone nom="eye" taille={taille === 'sm' ? 14 : 16} />}
+      onPointerEnter={prechargerApercu}
+      onFocus={prechargerApercu}
+      onClick={montrerApercu}
+    >
+      Aperçu
+    </Bouton>
+  );
+
   const boutonEnregistrer = (pleine: boolean) => (
     <Bouton taille="lg" variante="secondaire" pleineLargeur={pleine} disabled={!peutEnregistrer} onClick={() => void enregistrer()}>
       Enregistrer
@@ -414,9 +481,20 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
       <div className="editeur-barre">
         <span className="editeur-barre-etat">
           <EtiquetteQuestionnaire ton="neutre">Brouillon</EtiquetteQuestionnaire>
-          <EtatEnregistrement etat={etat} libelle={libelleEtat} />
+          <span className="editeur-barre-etat-texte">
+            <EtatEnregistrement etat={etat} libelle={libelleEtat} />
+          </span>
+          {/* Au téléphone, les deux gestes de la barre passent à côté de l'étiquette (maquette 10, B3, 375). */}
+          <span className="editeur-barre-etroite">
+            {boutonApercu('sm')}
+            {ouverture.bouton('sm')}
+          </span>
         </span>
-        <span className="editeur-barre-action">{boutonEnregistrer(false)}</span>
+        <span className="editeur-barre-action">
+          {boutonApercu('lg')}
+          {boutonEnregistrer(false)}
+          {ouverture.bouton('lg')}
+        </span>
       </div>
       {copie.statut === 'enEchec' && modifie && <p className="editeur-copie-echec">{messageCopieEnEchec(copie.depuisMs)}</p>}
 
@@ -581,6 +659,18 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
           {boutonEnregistrer(false)}
         </div>
       </div>
+
+      {ouverture.dialogue}
+
+      {apercu && ApercuEdition && (
+        <ApercuEdition
+          contenu={contenu}
+          numero={numero}
+          destinataires={proprietes.destinatairesRapport ?? []}
+          lienQualite={proprietes.lienQualite}
+          onQuitter={() => setApercu(false)}
+        />
+      )}
 
       <Dialogue
         ouvert={copieEnSuspens !== null}

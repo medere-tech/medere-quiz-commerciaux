@@ -4,6 +4,8 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { useApercu } from '@/composants/questionnaires/canal';
+
 /** La passation (A3). */
 export function cheminPassation(editionId: string): Route {
   return `/questionnaires/${editionId}/passation` as Route;
@@ -33,6 +35,9 @@ export const MESSAGE_LANCEMENT_RESEAU = 'La tentative n’a pas pu être lancée
  *
  * `origine` dit d'où vient le lancement en cours, pour que l'état et l'avis
  * s'affichent sous le bouton touché, et sous lui seul.
+ *
+ * **Dans l'aperçu de la qualité** (`useApercu`), la tentative se crée en
+ * mémoire, sans requête, et la passation s'affiche sans navigation.
  */
 export function useLancerTentative(editionId: string): {
   lancer: (origine?: string) => Promise<void>;
@@ -43,6 +48,7 @@ export function useLancerTentative(editionId: string): {
   panneReseau: boolean;
 } {
   const routeur = useRouter();
+  const canal = useApercu();
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
   const [panneReseau, setPanneReseau] = useState(false);
@@ -54,6 +60,11 @@ export function useLancerTentative(editionId: string): {
 
   async function lancer(depuis?: string) {
     if (demandee.current) return;
+    if (canal) {
+      canal.commencer();
+      canal.aller({ ecran: 'passation' });
+      return;
+    }
     demandee.current = true;
     setOrigine(depuis ?? null);
     setEnCours(true);

@@ -257,6 +257,24 @@ describe('ChoixSegmente', () => {
     expect(screen.getByRole('radio', { name: 'Vrai ou faux' }).getAttribute('tabindex')).toBe('-1');
   });
 
+  it('sans valeur active, la première pastille reste dans la tabulation, et elle seule', () => {
+    // « Réussite / Sous le seuil » avant tout choix, dans l'aperçu (B4) : sinon le groupe est inatteignable au clavier.
+    render(
+      <ChoixSegmente
+        libelle="Fin de la tentative à montrer"
+        valeur={'aucune' as 'reussite' | 'echec'}
+        onChange={() => {}}
+        items={[
+          { valeur: 'reussite', libelle: 'Réussite' },
+          { valeur: 'echec', libelle: 'Sous le seuil' },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: 'Réussite' }).getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('radio', { name: 'Réussite' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('radio', { name: 'Sous le seuil' }).getAttribute('tabindex')).toBe('-1');
+  });
+
   it('les flèches déplacent la sélection et le focus, en boucle', () => {
     render(<Type />);
     const groupe = screen.getByRole('radiogroup');

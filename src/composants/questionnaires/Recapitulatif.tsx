@@ -1,7 +1,5 @@
 'use client';
 
-import type { Route } from 'next';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -10,6 +8,7 @@ import { Dialogue } from '@/composants/ds/Dialogue';
 import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton, Meta } from '@/composants/ds/primitives';
+import { cheminDe, LienParcours, useApercu, useVers } from '@/composants/questionnaires/canal';
 import { EnTeteFocus } from '@/composants/questionnaires/EnTeteFocus';
 import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import { JETONS_QUESTIONNAIRES } from '@/composants/questionnaires/jetons';
@@ -36,6 +35,10 @@ import type { LigneRecapitulatif } from '@/lib/questionnaires/presentation';
  * après une coupure), le serveur répond 409 avec le résultat de la tentative
  * déjà terminée : l'écran le traite comme une réussite de la demande, et mène
  * au même résultat.
+ *
+ * **Dans l'aperçu de la qualité** (`useApercu`), « Terminer » corrige en
+ * mémoire, par la règle du serveur, et l'en-tête ne dit pas que les réponses
+ * sont enregistrées : rien ne l'est.
  */
 
 const MESSAGE_RESEAU = 'Votre tentative n’a pas pu être terminée. Vérifiez votre connexion, puis réessayez.';
@@ -61,6 +64,8 @@ export function Recapitulatif({
   enjeux: readonly string[];
 }) {
   const routeur = useRouter();
+  const canal = useApercu();
+  const vers = useVers(editionId);
   const [confirmation, setConfirmation] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
@@ -74,14 +79,16 @@ export function Recapitulatif({
 
   const sansReponse = lignes.filter((ligne) => !ligne.repondue).map((ligne) => ligne.numero);
   const premiereVide = sansReponse[0];
-  const versQuestion = (numero: number) =>
-    `/questionnaires/${encodeURIComponent(editionId)}/passation?question=${numero}` as Route;
-  const versEdition = `/questionnaires/${encodeURIComponent(editionId)}` as Route;
-  // Le résultat (A5, A6), qu'une tentative ait réussi ou non.
-  const versResultat = `/questionnaires/${encodeURIComponent(editionId)}/resultat` as Route;
+  // Le numéro de la question (1 à N) : la destination la compte à partir de 0.
+  const versQuestion = (numero: number) => ({ ecran: 'passation', question: numero - 1 }) as const;
 
   async function terminer() {
     if (demandee.current) return;
+    if (canal) {
+      canal.terminer();
+      canal.aller({ ecran: 'resultat' });
+      return;
+    }
     demandee.current = true;
     setEnCours(true);
     setRefus(null);
@@ -96,7 +103,8 @@ export function Recapitulatif({
       const corps = (await reponse.json().catch(() => ({}))) as { erreur?: unknown; resultat?: unknown };
       // 200, ou 409 « déjà terminée » avec son résultat : la même issue, le même écran.
       if (reponse.ok || (reponse.status === 409 && corps.resultat)) {
-        routeur.push(versResultat);
+        // Le résultat (A5, A6), qu'une tentative ait réussi ou non.
+        routeur.push(cheminDe(editionId, { ecran: 'resultat' }));
         return;
       }
       // Un refus (édition close, tentative interrompue) : affiché tel quel, le geste reste figé.
@@ -115,7 +123,7 @@ export function Recapitulatif({
   return (
     <>
       <EnTeteFocus
-        aside={<EtatEnregistrement etat="enregistre" libelle="Toutes vos réponses sont enregistrées" />}
+        aside={canal ? undefined : <EtatEnregistrement etat="enregistre" libelle="Toutes vos réponses sont enregistrées" />}
       />
 
       <div className="focus-q-corps focus-q-avec-pied recap-q-corps" style={styleCorps}>
@@ -129,8 +137,9 @@ export function Recapitulatif({
         <ol className="recap-q-liste">
           {lignes.map((ligne) => (
             <li key={ligne.numero}>
-              <Link
-                href={versQuestion(ligne.numero)}
+              <LienParcours
+                editionId={editionId}
+                vers={versQuestion(ligne.numero)}
                 className="recap-q-ligne"
                 data-repondue={ligne.repondue ? 'oui' : 'non'}
                 style={
@@ -152,7 +161,7 @@ export function Recapitulatif({
                   {!ligne.repondue && <span className="recap-q-vide">Sans réponse, comptera comme fausse</span>}
                 </span>
                 <span className="recap-q-action">{ligne.repondue ? 'Revoir' : 'Répondre'}</span>
-              </Link>
+              </LienParcours>
             </li>
           ))}
         </ol>
@@ -166,7 +175,7 @@ export function Recapitulatif({
                 ton="neutre"
                 compact
                 action={
-                  <Bouton variante="secondaire" taille="sm" href={versEdition}>
+                  <Bouton variante="secondaire" taille="sm" {...vers({ ecran: 'edition' })}>
                     Retour au questionnaire
                   </Bouton>
                 }
@@ -193,7 +202,7 @@ export function Recapitulatif({
                 <Bouton
                   variante="secondaire"
                   taille="lg"
-                  href={versQuestion(premiereVide)}
+                  {...vers(versQuestion(premiereVide))}
                   className="recap-q-aller recap-q-aller-bureau"
                 >
                   Aller à la question {premiereVide}
@@ -201,7 +210,7 @@ export function Recapitulatif({
                 <Bouton
                   variante="fantome"
                   taille="lg"
-                  href={versQuestion(premiereVide)}
+                  {...vers(versQuestion(premiereVide))}
                   className="recap-q-aller recap-q-aller-telephone"
                 >
                   Aller à la question {premiereVide}

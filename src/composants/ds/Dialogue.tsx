@@ -23,6 +23,11 @@ import { usePanneauSuperpose } from '@/lib/navigation/panneau-superpose';
  * tabule pas : au clavier, on referme par Échap ou par « Annuler ».
  *
  * Contrôlé : l'écran décide s'il est ouvert, et ce que « fermer » veut dire.
+ *
+ * **`pleinEcranEtroit`** : sous 600 px, le dialogue prend tout l'écran, et ses
+ * actions passent en pied, en pleine largeur, le geste au-dessus d'« Annuler »
+ * (maquette 10, B5 au téléphone). Pour un dialogue qui a beaucoup à dire avant
+ * un geste irréversible : centré à 375 px, il défilerait sous ses boutons.
  */
 export function Dialogue({
   ouvert,
@@ -32,6 +37,7 @@ export function Dialogue({
   actions,
   largeur = 560,
   fermetureBloquee = false,
+  pleinEcranEtroit = false,
   children,
 }: {
   ouvert: boolean;
@@ -45,6 +51,8 @@ export function Dialogue({
   /** En pixels, bornée à la fenêtre moins une marge. */
   largeur?: number;
   fermetureBloquee?: boolean;
+  /** Sous 600 px, tout l'écran, les actions en pied. */
+  pleinEcranEtroit?: boolean;
   children?: ReactNode;
 }) {
   const panneau = useRef<HTMLDivElement | null>(null);
@@ -88,6 +96,7 @@ export function Dialogue({
         aria-modal="true"
         aria-labelledby={idTitre}
         aria-describedby={sousTitre ? idSousTitre : undefined}
+        className={pleinEcranEtroit ? 'dialogue-plein-ecran' : undefined}
         style={{
           position: 'fixed',
           zIndex: 41,
@@ -131,6 +140,7 @@ export function Dialogue({
           )}
           {children && <div style={{ marginTop: 20 }}>{children}</div>}
           <div
+            className="dialogue-actions"
             style={{
               marginTop: 24,
               display: 'flex',

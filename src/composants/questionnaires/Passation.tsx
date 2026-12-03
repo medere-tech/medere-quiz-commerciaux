@@ -1,6 +1,5 @@
 'use client';
 
-import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
@@ -9,6 +8,7 @@ import { EtatEnregistrement } from '@/composants/ds/EtatEnregistrement';
 import { Icone } from '@/composants/ds/Icone';
 import { ConsigneReponses, GroupeDeReponses } from '@/composants/ds/parcours';
 import { Bouton } from '@/composants/ds/primitives';
+import { cheminDe, useApercu, useVers, type Destination } from '@/composants/questionnaires/canal';
 import { EnTeteFocus } from '@/composants/questionnaires/EnTeteFocus';
 import { useReservePied } from '@/composants/questionnaires/reserve-pied';
 import { OptionQuestionnaire } from '@/composants/questionnaires/OptionQuestionnaire';
@@ -37,6 +37,10 @@ import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
  * **Une panne de réseau garde la sélection**, et « Réessayer » la renvoie. Un
  * refus du serveur s'affiche tel quel ; s'il dit que la tentative ne se
  * modifie plus, l'écran se fige et propose le retour au questionnaire.
+ *
+ * **Dans l'aperçu de la qualité** (`useApercu`), un choix part en mémoire, la
+ * question courante est tenue par l'aperçu, et « Réponse enregistrée » ne
+ * s'affiche jamais : rien ne l'est.
  */
 
 export type QuestionPassation = {
@@ -53,11 +57,6 @@ type EtatReponse = 'enCours' | 'enregistre' | 'erreur';
 const MESSAGE_RESEAU = 'Votre réponse n’a pas été enregistrée. Vérifiez votre connexion, puis réessayez.';
 const MARQUEURS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/** Le récapitulatif (A4), livré à la tâche 6. */
-export function cheminRecapitulatif(editionId: string): Route {
-  return `/questionnaires/${editionId}/recapitulatif` as Route;
-}
-
 export function Passation({
   editionId,
   questions,
@@ -71,12 +70,19 @@ export function Passation({
   positionDepart: number;
 }) {
   const routeur = useRouter();
+  const canal = useApercu();
+  const vers = useVers(editionId);
   const { valeurs, definir } = useParametresUrl({ question: '' });
   const total = questions.length;
-  // L'adresse dit la question (1 à N) ; sans elle, la première sans réponse.
-  const position = valeurs.question
-    ? entierBorne(valeurs.question, positionDepart + 1, 1) - 1
-    : positionDepart;
+  // La question de départ, figée à l'arrivée : le serveur la fixe une fois ; l'aperçu, qui
+  // relit les réponses à chaque choix, la ferait glisser à la suivante dès la première réponse.
+  const [questionDeDepart] = useState(positionDepart);
+  // L'adresse dit la question (1 à N) ; sans elle, la première sans réponse. Dans l'aperçu, c'est lui.
+  const position = canal
+    ? (canal.question ?? questionDeDepart)
+    : valeurs.question
+      ? entierBorne(valeurs.question, positionDepart + 1, 1) - 1
+      : positionDepart;
   const index = Math.min(Math.max(position, 0), total - 1);
   const question = questions[index];
 
@@ -166,6 +172,10 @@ export function Passation({
   }, [editionId, poser]);
 
   function envoyer(questionId: string, options: readonly string[]) {
+    if (canal) {
+      canal.repondre(questionId, options);
+      return;
+    }
     file.current.set(questionId, options);
     poser(questionId, 'enCours');
     void vider();
@@ -193,17 +203,19 @@ export function Passation({
     envoyer(question.id, courantes.current[question.id] ?? []);
   }
 
-  function aller(vers: number) {
-    definir({ question: String(vers + 1) });
+  function aller(cible: number) {
+    if (canal) canal.aller({ ecran: 'passation', question: cible });
+    else definir({ question: String(cible + 1) });
     window.scrollTo({ top: 0 });
     // Le lecteur d'écran annonce la nouvelle question, pas le bouton qu'on vient de quitter.
     requestAnimationFrame(() => titreQuestion.current?.focus());
   }
 
-  async function partir(vers: Route) {
+  async function partir(destination: Destination) {
     setDepart(true);
     await vider();
-    routeur.push(vers);
+    if (canal) canal.aller(destination);
+    else routeur.push(cheminDe(editionId, destination));
   }
 
   if (!question) return null;
@@ -220,7 +232,7 @@ export function Passation({
         compact
         action={
           fige ? (
-            <Bouton variante="secondaire" taille="sm" href={`/questionnaires/${editionId}` as Route}>
+            <Bouton variante="secondaire" taille="sm" {...vers({ ecran: 'edition' })}>
               Retour au questionnaire
             </Bouton>
           ) : undefined
@@ -254,7 +266,7 @@ export function Passation({
             type="button"
             className="focus-q-quitter"
             disabled={depart}
-            onClick={() => void partir('/questionnaires')}
+            onClick={() => void partir({ ecran: 'accueil' })}
           >
             <Icone nom="close" taille={16} />
             Quitter
@@ -327,7 +339,7 @@ export function Passation({
               <Bouton
                 taille="lg"
                 disabled={fige || depart}
-                onClick={() => (derniere ? void partir(cheminRecapitulatif(editionId)) : aller(index + 1))}
+                onClick={() => (derniere ? void partir({ ecran: 'recapitulatif' }) : aller(index + 1))}
                 className="question-q-suivante"
               >
                 Suivante
