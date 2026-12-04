@@ -7,8 +7,9 @@ import { Icone } from '@/composants/ds/Icone';
 import { Bouton } from '@/composants/ds/primitives';
 import { DestinatairesRapport } from '@/composants/qualite/DestinatairesRapport';
 import { EditionsQuestionnaire } from '@/composants/qualite/EditionsQuestionnaire';
+import { ArchiverQuestionnaire, BandeauArchive } from '@/composants/qualite/ArchiveQuestionnaire';
 import { SupprimerQuestionnaire } from '@/composants/qualite/SupprimerQuestionnaire';
-import type { LigneEdition, LigneHistorique } from '@/lib/qualite/questionnaire';
+import type { LigneEdition, LigneHistorique, RefusArchivage } from '@/lib/qualite/questionnaire';
 
 /**
  * B2 · Un questionnaire (maquette 10, `q-qual-list.jsx`, `B2Page`).
@@ -22,6 +23,11 @@ import type { LigneEdition, LigneHistorique } from '@/lib/qualite/questionnaire'
  * en bouton fantôme comme ce « Supprimer »-là, et son dialogue reprend celui du
  * brouillon (décision de Déthié du 1er décembre 2026, à faire valider au
  * dessin).
+ *
+ * **« Archiver le questionnaire » non plus** : il est posé à côté, de la même
+ * façon. Archivé, le questionnaire porte un bandeau sous son titre — qui,
+ * quand, ce que cela change, « Désarchiver » —, et « Nouvelle édition »
+ * disparaît.
  */
 
 /** Le retour vers la liste, au-dessus du titre : `BackTo` de la maquette. */
@@ -73,6 +79,8 @@ export function PageQuestionnaire({
   titre,
   editions,
   refusDeSuppression,
+  refusDArchivage,
+  archive,
   destinataires,
   historique,
   domaine,
@@ -82,6 +90,10 @@ export function PageQuestionnaire({
   editions: readonly LigneEdition[];
   /** `null` : le questionnaire se supprime. Sinon, pourquoi pas. */
   refusDeSuppression: string | null;
+  /** `null` : le questionnaire s'archive. Sinon, pourquoi pas encore, et l'édition en cause. */
+  refusDArchivage: RefusArchivage | null;
+  /** « Archivé le …, par … » ; `null` pour un questionnaire en cours. */
+  archive: string | null;
   /** `null` : la liste est illisible en base. */
   destinataires: readonly string[] | null;
   historique: readonly LigneHistorique[];
@@ -91,10 +103,18 @@ export function PageQuestionnaire({
     <div className="page-qualite">
       <EnTeteQuestionnaire
         titre={titre}
-        action={<SupprimerQuestionnaire questionnaireId={questionnaireId} titre={titre} refus={refusDeSuppression} />}
+        action={
+          <>
+            {archive === null && (
+              <ArchiverQuestionnaire questionnaireId={questionnaireId} titre={titre} refus={refusDArchivage} />
+            )}
+            <SupprimerQuestionnaire questionnaireId={questionnaireId} titre={titre} refus={refusDeSuppression} />
+          </>
+        }
       />
+      {archive !== null && <BandeauArchive questionnaireId={questionnaireId} phrase={archive} />}
       <div className="qualite-q-colonnes">
-        <EditionsQuestionnaire questionnaireId={questionnaireId} editions={editions} />
+        <EditionsQuestionnaire questionnaireId={questionnaireId} editions={editions} archive={archive !== null} />
         <DestinatairesRapport
           questionnaireId={questionnaireId}
           destinataires={destinataires}

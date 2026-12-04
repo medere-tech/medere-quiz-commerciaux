@@ -29,6 +29,9 @@ export function EtatEnvoi({ etat }: { etat: EtatEnvoiVue }) {
  * clôture en dernier. **Aucun nom de salarié, aucun chiffre nominatif** : la
  * liste ne dit que le sort de chaque mail.
  *
+ * Un échec dit, sous son état, ce qui ne va pas et qui prévenir
+ * (`phraseEchec`) ; le texte technique reste au journal du serveur.
+ *
  * « Relancer » n'est offert que sur un échec définitif, celui que la reprise
  * automatique ne retentera plus. Après la réponse, la page se relit : l'écran
  * ne se fie pas au message.
@@ -64,6 +67,7 @@ function Rapport({ rapport }: { rapport: LigneRapport }) {
           </Bouton>
         )}
       </span>
+      {rapport.motif && <span className="resultats-rapport-refuses">{rapport.motif}</span>}
       {rapport.refuses && <span className="resultats-rapport-refuses">{rapport.refuses}</span>}
       {refus && <Avis compact>{refus}</Avis>}
     </li>

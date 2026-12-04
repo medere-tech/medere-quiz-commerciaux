@@ -4,7 +4,7 @@ import { EtatVide } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
 import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
 import { NouveauQuestionnaire } from '@/composants/qualite/NouveauQuestionnaire';
-import type { LigneQuestionnaire } from '@/lib/qualite/liste';
+import { titreArchives, type LigneQuestionnaire } from '@/lib/qualite/liste';
 
 /**
  * B1 · La liste des questionnaires (maquette 10, `q-qual-list.jsx`).
@@ -16,6 +16,12 @@ import type { LigneQuestionnaire } from '@/lib/qualite/liste';
  *
  * Chaque ligne est un lien vers le questionnaire (B2). Aucune phrase n'est
  * composée ici : elles viennent de `ligneQuestionnaire`.
+ *
+ * **Les questionnaires archivés quittent la liste courante** et passent dans
+ * une section repliée, en bas, aux mêmes lignes : un essai archivé n'encombre
+ * plus la liste, et rien n'est caché pour autant. La maquette ne dessine pas
+ * l'archivage : la section reprend le repli des questions réussies de la
+ * correction (`details`, résumé en carte, chevron), sans JavaScript.
  */
 
 export function EnTeteListe({ action }: { action?: boolean }) {
@@ -111,22 +117,46 @@ export function ListeQuestionnaires({ lignes }: { lignes: readonly LigneQuestion
     );
   }
 
+  const courantes = lignes.filter((ligne) => !ligne.archive);
+  const archivees = lignes.filter((ligne) => ligne.archive);
+
   return (
     <div className="page-qualite">
       <EnTeteListe action />
       <div className="qualite-liste">
-        <div className="qualite-ligne-entetes" aria-hidden="true">
-          <span>Questionnaire</span>
-          <span>Édition courante</span>
-          <span>Ont terminé</span>
-          <span className="qualite-ligne-envois-colonne">Envois en échec</span>
-          <span />
-        </div>
-        <ul className="qualite-lignes" aria-label="Questionnaires">
-          {lignes.map((ligne) => (
-            <Ligne key={ligne.id} ligne={ligne} />
-          ))}
-        </ul>
+        {courantes.length > 0 ? (
+          <>
+            <div className="qualite-ligne-entetes" aria-hidden="true">
+              <span>Questionnaire</span>
+              <span>Édition courante</span>
+              <span>Ont terminé</span>
+              <span className="qualite-ligne-envois-colonne">Envois en échec</span>
+              <span />
+            </div>
+            <ul className="qualite-lignes" aria-label="Questionnaires">
+              {courantes.map((ligne) => (
+                <Ligne key={ligne.id} ligne={ligne} />
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="qualite-liste-note">Aucun questionnaire en cours : tous sont archivés.</p>
+        )}
+        {archivees.length > 0 && (
+          <details className="qualite-archives">
+            <summary className="qualite-archives-resume">
+              <span className="qualite-archives-titre">{titreArchives(archivees.length)}</span>
+              <span className="qualite-archives-chevron" aria-hidden="true">
+                <Icone nom="chevronDown" taille={16} couleur="var(--neutral-60)" />
+              </span>
+            </summary>
+            <ul className="qualite-lignes qualite-archives-lignes" aria-label="Questionnaires archivés">
+              {archivees.map((ligne) => (
+                <Ligne key={ligne.id} ligne={ligne} />
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
     </div>
   );

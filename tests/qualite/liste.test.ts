@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ligneQuestionnaire, phrasesEnvois, type ResumePourLaListe } from '@/lib/qualite/liste';
+import { ligneQuestionnaire, phrasesEnvois, titreArchives, type ResumePourLaListe } from '@/lib/qualite/liste';
 
 /**
  * B1 · Les phrases de la liste des questionnaires, écrites en dur.
@@ -14,6 +14,7 @@ function resume(remplacements: Partial<ResumePourLaListe> = {}): ResumePourLaLis
     salariesAyantTermine: 14,
     envoisEnEchec: 0,
     envoisEnAttenteDeReprise: 0,
+    archive: null,
     ...remplacements,
   };
 }
@@ -29,6 +30,7 @@ describe('ligneQuestionnaire', () => {
       terminesDiscret: false,
       aRelancer: null,
       repriseAutomatique: null,
+      archive: false,
     });
   });
 
@@ -61,6 +63,14 @@ describe('ligneQuestionnaire', () => {
       edition: null,
       termines: 'Aucune édition',
     });
+  });
+
+  it('archivé : la ligne le sait, sans dire qui l’a archivé — la liste ne porte aucune adresse', () => {
+    const ligne = ligneQuestionnaire(resume({ archive: { leMs: Date.UTC(2026, 11, 7, 9), par: 'justine@medere.fr' } }));
+    expect(ligne.archive).toBe(true);
+    expect(JSON.stringify(ligne)).not.toContain('@');
+    expect(ligneQuestionnaire(resume()).archive).toBe(false);
+    expect(titreArchives(2)).toBe('Questionnaires archivés (2)');
   });
 
   it('l’identifiant est encodé dans l’adresse', () => {
@@ -108,7 +118,17 @@ describe('ce que la liste ne montre jamais', () => {
     expect(texte).not.toContain('@');
     expect(texte).not.toMatch(/SMTP|Gmail|Recipient/i);
     expect(Object.keys(ligneQuestionnaire(lu)).sort()).toEqual(
-      ['aRelancer', 'edition', 'id', 'repriseAutomatique', 'route', 'termines', 'terminesDiscret', 'titre'].sort(),
+      [
+        'aRelancer',
+        'archive',
+        'edition',
+        'id',
+        'repriseAutomatique',
+        'route',
+        'termines',
+        'terminesDiscret',
+        'titre',
+      ].sort(),
     );
   });
 });

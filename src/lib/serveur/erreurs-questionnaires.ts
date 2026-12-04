@@ -42,13 +42,20 @@ export class ErreurConflit extends Error {
   }
 }
 
-/** 409 : l'édition n'est pas dans l'état qu'exige le geste (brouillon, ouverte…). */
+/**
+ * 409 : l'édition n'est pas dans l'état qu'exige le geste (brouillon, ouverte…).
+ * `edition` nomme celle qui empêche le geste, quand ce n'est pas celle qu'on
+ * vise — l'archivage d'un questionnaire refusé par une édition encore
+ * ouverte : la réponse la porte, et l'écran y mène.
+ */
 export class ErreurEtat extends Error {
   readonly statut = 409;
+  readonly edition: { id: string; numero: number } | null;
 
-  constructor(message: string) {
+  constructor(message: string, edition: { id: string; numero: number } | null = null) {
     super(message);
     this.name = 'ErreurEtat';
+    this.edition = edition;
   }
 }
 
@@ -142,7 +149,7 @@ export class ErreurIntrouvable extends Error {
 }
 
 /**
- * La réponse JSON `{ erreur, problemes?, resultat? }` d'un refus nommé, ou
+ * La réponse JSON `{ erreur, problemes?, resultat?, edition? }` d'un refus nommé, ou
  * `null` pour tout le reste.
  *
  * **`null` veut dire « relancez-la ».** L'appelant écrit
@@ -160,6 +167,9 @@ export function reponseDeRefus(erreur: unknown): NextResponse | null {
   }
   if (erreur instanceof ErreurDejaTerminee) {
     return NextResponse.json({ erreur: erreur.message, resultat: erreur.resultat }, { status: erreur.statut });
+  }
+  if (erreur instanceof ErreurEtat && erreur.edition) {
+    return NextResponse.json({ erreur: erreur.message, edition: erreur.edition }, { status: erreur.statut });
   }
   if (
     erreur instanceof ErreurAcces ||

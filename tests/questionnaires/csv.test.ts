@@ -27,6 +27,7 @@ function mail(surcharge: Partial<NonNullable<LignePassation['mail']>> = {}): Non
     tentatives: 0,
     derniereErreur: null,
     definitif: false,
+    natureErreur: null,
     ...surcharge,
   };
 }
@@ -254,7 +255,7 @@ describe('enCsv, une ligne par tentative', () => {
   });
 
   it('dit le rappel de chaque tentative dans sa colonne : envoyé le, en échec, sans objet, ou rien', () => {
-    const rappel = { envoiId: 'e1_u1_1_rappel', definitif: false, motifCaduc: null };
+    const rappel = { envoiId: 'e1_u1_1_rappel', definitif: false, natureErreur: null, motifCaduc: null };
     const colonne = (r: LignePassation['rappel']) => cellules(enCsv([ligne({ rappel: r })]))[1]?.[18];
     expect(cellules(enCsv([ligne()]))[0]?.[18]).toBe('Rappel');
     expect(colonne(null)).toBe('');
@@ -272,6 +273,7 @@ describe('enCsv, une ligne par tentative', () => {
       statut: 'envoye' as const,
       envoyeLeMs: JUILLET,
       definitif: false,
+      natureErreur: null,
       motifCaduc: null,
     };
     const [, premiere, seconde] = cellules(

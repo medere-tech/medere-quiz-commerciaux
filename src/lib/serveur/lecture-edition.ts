@@ -95,6 +95,30 @@ export function millisecondes(valeur: unknown): number | null {
   return valeur instanceof Timestamp ? valeur.toMillis() : null;
 }
 
+/**
+ * L'archivage d'un questionnaire : le champ `archive` de son document, posé
+ * par `archiverQuestionnaire` et remis à `null` par `desarchiverQuestionnaire`.
+ */
+export type Archive = { leMs: number | null; par: string };
+
+/**
+ * L'archivage d'un questionnaire, ou `null`. Seul `archiverQuestionnaire`
+ * écrit ce champ : une forme fausse est une panne, et elle remonte — un
+ * questionnaire qu'on croirait en cours ferait repartir des rapports.
+ */
+export function archiveDu(document: DocumentSnapshot<DocumentData>): Archive | null {
+  const brut: unknown = document.get('archive');
+  if (brut === undefined || brut === null) return null;
+  const par: unknown = typeof brut === 'object' ? (brut as { par?: unknown }).par : undefined;
+  if (typeof par !== 'string') throw new Error(`Questionnaire ${document.id} : archive mal formée.`);
+  return { leMs: millisecondes((brut as { le?: unknown }).le), par };
+}
+
+/** Un questionnaire archivé : les gestes qui le feraient revivre le refusent, et il ne déclenche aucun rapport. */
+export function estArchive(document: DocumentSnapshot<DocumentData>): boolean {
+  return archiveDu(document) !== null;
+}
+
 export function texteOuNull(valeur: unknown): string | null {
   return typeof valeur === 'string' ? valeur : null;
 }

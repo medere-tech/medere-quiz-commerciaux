@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { filtresSalaries, phraseAffiches, vueSalaries, type SalarieVue } from '@/lib/qualite/salaries';
+import { phraseEchec } from '@/lib/questionnaires/envoi';
 import type { ResultatsEdition } from '@/lib/serveur/questionnaires';
 
 import { MAINTENANT, passation, rappel, resultats, salarie } from '../aide/resultats';
@@ -120,7 +121,14 @@ describe('le rappel et les mails, dits sur l’envoi', () => {
       ],
       [],
     );
-    expect(lea?.rappel).toEqual({ envoiId: 'e2_lea_1_rappel', ton: 'echec', texte: 'En échec', motif: null, relancer: true });
+    // Un échec sans nature enregistrée le dit, plutôt que de se taire.
+    expect(lea?.rappel).toEqual({
+      envoiId: 'e2_lea_1_rappel',
+      ton: 'echec',
+      texte: 'En échec',
+      motif: phraseEchec('echec', null),
+      relancer: true,
+    });
     expect(ines?.rappel).toMatchObject({ texte: 'En échec : un nouvel essai partira automatiquement', relancer: false });
   });
 
@@ -153,7 +161,7 @@ describe('les tentatives, dépliées', () => {
           reussi: false,
           planRemis: 'consolidation',
           termineLeMs: Date.UTC(2026, 11, 1, 17, 10),
-          mail: { envoiId: 'e2_k_2', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550 refusé', definitif: true },
+          mail: { envoiId: 'e2_k_2', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550 refusé', definitif: true, natureErreur: 'refusServeur' },
           rappel: rappel('k', 2),
         }),
         passation('k', 1, {
@@ -191,7 +199,7 @@ describe('les tentatives, dépliées', () => {
         fin: '1er décembre à 18 h 10',
         score: '75 %',
         plan: 'Plan de consolidation',
-        mail: { envoiId: 'e2_k_2', ton: 'echec', texte: 'En échec', motif: null, relancer: true },
+        mail: { envoiId: 'e2_k_2', ton: 'echec', texte: 'En échec', motif: phraseEchec('echec', 'refusServeur'), relancer: true },
         rappel: { envoiId: 'e2_k_2_rappel', ton: 'fait', texte: 'Envoyé le 11 décembre à 9 h 02', motif: null, relancer: false },
       },
     ]);
@@ -237,7 +245,7 @@ describe('ce qui entre dans la charge de la page', () => {
       [salarie('k', 'Karim Diallo', { echangeOffert: true, echeanceMs: MAINTENANT + JOUR_MS })],
       [
         passation('k', 1, {
-          mail: { envoiId: 'e2_k_1', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550 5.1.1 karim@medere.fr inconnu', definitif: true },
+          mail: { envoiId: 'e2_k_1', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550 5.1.1 karim@medere.fr inconnu', definitif: true, natureErreur: 'refusServeur' },
         }),
       ],
     );

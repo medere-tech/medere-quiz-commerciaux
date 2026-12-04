@@ -194,6 +194,7 @@ describe('les rapports et le rapport final', () => {
     statut,
     envoyeLeMs: statut === 'envoye' ? Date.UTC(2026, 11, 14, 7) : null,
     definitif,
+    natureErreur: statut === 'echec' ? ('authentification' as const) : null,
     destinatairesRefuses: [],
   });
 
@@ -210,6 +211,13 @@ describe('les rapports et le rapport final', () => {
     monter(resultats({ rapports: [rapport('echec', false)] }));
     expect(screen.queryByRole('button', { name: 'Relancer' })).toBeNull();
     expect(screen.getByText('En échec : un nouvel essai partira automatiquement')).toBeTruthy();
+    // Le motif, en mots de la qualité : ce qui ne va pas et qui prévenir, jamais le code SMTP.
+    expect(screen.getByText(/refuse la connexion de l’outil.*prévenez l’administrateur technique/)).toBeTruthy();
+  });
+
+  it('un rapport parti ne dit aucun motif', () => {
+    monter(resultats({ rapports: [rapport('envoye', false)] }));
+    expect(screen.queryByText(/prévenez/)).toBeNull();
   });
 
   it('le marqueur d’une édition close sans rapport final : « Produire le rapport final », puis toujours relire', async () => {

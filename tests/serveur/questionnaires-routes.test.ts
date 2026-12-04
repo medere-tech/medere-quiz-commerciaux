@@ -205,6 +205,7 @@ describe('/api/qualite/questionnaires', () => {
           envoisEnAttenteDeReprise: 0,
           destinatairesRapport: ['justine@medere.fr'],
           historiqueDestinataires: [],
+          archive: null,
         },
       ],
     });

@@ -116,6 +116,7 @@ describe('vueAttestation, les tentatives', () => {
         tentatives: 3,
         derniereErreur: '550 5.1.1 <camille.roux@medere.fr>: Recipient address rejected',
         definitif: true,
+        natureErreur: 'refusServeur',
       },
     }),
     passation('camille', 2, { nom: 'Camille Roux' }),
@@ -204,6 +205,7 @@ describe('vueAttestation, les rapports d’état', () => {
             statut: 'envoye',
             envoyeLeMs: Date.UTC(2026, 11, 7, 7),
             definitif: false,
+            natureErreur: null,
             destinatairesRefuses: [],
           },
           {
@@ -213,6 +215,7 @@ describe('vueAttestation, les rapports d’état', () => {
             statut: 'envoye',
             envoyeLeMs: Date.UTC(2026, 11, 14, 7),
             definitif: false,
+            natureErreur: null,
             destinatairesRefuses: [{ adresse: 'harry@medere.fr', codeSmtp: 550 }],
           },
           {
@@ -222,6 +225,7 @@ describe('vueAttestation, les rapports d’état', () => {
             statut: 'echec',
             envoyeLeMs: null,
             definitif: true,
+            natureErreur: 'refusServeur',
             destinatairesRefuses: [],
           },
         ],

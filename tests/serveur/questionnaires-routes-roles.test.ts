@@ -96,6 +96,7 @@ const routeEffectif = await import('@/app/api/qualite/editions/[editionId]/effec
 const routeRapportFinal = await import('@/app/api/qualite/editions/[editionId]/rapport-final/route');
 const routeDestinataires = await import('@/app/api/qualite/questionnaires/[questionnaireId]/destinataires/route');
 const routeQuestionnaire = await import('@/app/api/qualite/questionnaires/[questionnaireId]/route');
+const routeArchive = await import('@/app/api/qualite/questionnaires/[questionnaireId]/archive/route');
 
 let app: App;
 
@@ -343,5 +344,67 @@ describe('La suppression d’un questionnaire, jugée par la vraie garde', () =>
         's’efface pas.',
     });
     expect((await etat.base!.collection('editions').doc(editionId).get()).get('statut')).toBe('ouverte');
+  });
+});
+
+const archiver = (questionnaireId: string) =>
+  routeArchive.POST(new Request(`${URL_BASE}/questionnaires/${questionnaireId}/archive`, { method: 'POST' }), {
+    params: Promise.resolve({ questionnaireId }),
+  });
+const desarchiver = (questionnaireId: string) =>
+  routeArchive.DELETE(new Request(`${URL_BASE}/questionnaires/${questionnaireId}/archive`, { method: 'DELETE' }), {
+    params: Promise.resolve({ questionnaireId }),
+  });
+
+describe('L’archive d’un questionnaire, jugée par la vraie garde', () => {
+  it('Noémie, administratrice seule, reçoit 403 dans les deux sens, et rien ne s’écrit', async () => {
+    const questionnaireId = await questionnaireCree();
+    connecte(NOEMIE);
+
+    for (const reponse of [await archiver(questionnaireId), await desarchiver(questionnaireId)]) {
+      expect(reponse.status).toBe(403);
+      expect(await reponse.json()).toEqual({ erreur: "Cet espace est réservé à l'équipe qualité." });
+    }
+    expect((await etat.base!.collection('questionnaires').doc(questionnaireId).get()).get('archive')).toBeUndefined();
+    expect((await etat.base!.collection('journalAudit').where('action', 'in', ['archivage', 'desarchivage']).get()).size).toBe(0);
+  });
+
+  it('une édition ouverte : 409, qui la nomme et la porte ; close, Justine archive, Harry désarchive, le journal dit qui', async () => {
+    const editionId = await ouverte();
+    const questionnaireId = String((await etat.base!.collection('editions').doc(editionId).get()).get('questionnaireId'));
+
+    connecte(JUSTINE);
+    const refus = await archiver(questionnaireId);
+    expect(refus.status).toBe(409);
+    expect(await refus.json()).toEqual({
+      erreur:
+        'L’édition n° 1 est encore ouverte. Un questionnaire ne s’archive qu’une fois toutes ses éditions closes : ' +
+        'clôturez-la depuis ses résultats, puis revenez archiver le questionnaire.',
+      edition: { id: editionId, numero: 1 },
+    });
+    expect((await etat.base!.collection('questionnaires').doc(questionnaireId).get()).get('archive')).toBeUndefined();
+
+    expect((await routeClore.POST(requete(`/editions/${editionId}/clore`), edition(editionId))).status).toBe(204);
+    const archive = await archiver(questionnaireId);
+    expect(archive.status).toBe(200);
+    expect(await archive.json()).toEqual({ archive: { leMs: expect.any(Number), par: 'justine@medere.fr' } });
+    // Une seconde fois : refusé, le premier archivage fait foi.
+    expect((await archiver(questionnaireId)).status).toBe(409);
+
+    connecte(HARRY);
+    expect((await desarchiver(questionnaireId)).status).toBe(204);
+    expect((await desarchiver(questionnaireId)).status).toBe(409);
+    expect((await etat.base!.collection('questionnaires').doc(questionnaireId).get()).get('archive')).toBeNull();
+
+    const journal = await etat.base!.collection('journalAudit').where('questionnaireId', '==', questionnaireId).get();
+    const gestes = journal.docs
+      .filter((entree) => ['archivage', 'desarchivage'].includes(String(entree.get('action'))))
+      .map((entree) => ({ action: entree.get('action') as unknown, par: entree.get('par') as unknown }));
+    expect(gestes.sort((a, b) => String(a.action).localeCompare(String(b.action)))).toEqual([
+      { action: 'archivage', par: 'justine@medere.fr' },
+      { action: 'desarchivage', par: 'harry@medere.fr' },
+    ]);
+    // Rien n'a été effacé : l'édition et ses traces sont là.
+    expect((await etat.base!.collection('editions').doc(editionId).get()).get('statut')).toBe('close');
   });
 });

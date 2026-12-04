@@ -42,9 +42,12 @@ async function refusDe(reponse: Response, defaut: string): Promise<string> {
 export function EditionsQuestionnaire({
   questionnaireId,
   editions,
+  archive = false,
 }: {
   questionnaireId: string;
   editions: readonly LigneEdition[];
+  /** Archivé : « Nouvelle édition » n'est pas offerte — le serveur la refuserait, et le bandeau dit pourquoi. */
+  archive?: boolean;
 }) {
   const routeur = useRouter();
   const [creation, setCreation] = useState(false);
@@ -147,9 +150,9 @@ export function EditionsQuestionnaire({
       <div className="qualite-q-section-titre">
         <h2 id="titre-editions">Éditions</h2>
         <span className="qualite-q-indice">de la plus récente à la plus ancienne</span>
-        <span className="qualite-q-section-action">{bouton(false)}</span>
+        {!archive && <span className="qualite-q-section-action">{bouton(false)}</span>}
       </div>
-      {bouton(true)}
+      {!archive && bouton(true)}
       {refusCreation && (
         <div className="qualite-q-avis">
           <Avis compact>{refusCreation}</Avis>

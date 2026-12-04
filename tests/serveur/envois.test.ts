@@ -113,7 +113,9 @@ const { envoyer, planifierRappels, planifierRapports, relancerEnvoi, reprendreEn
   '@/lib/serveur/envois'
 );
 const { ErreurEtat, ErreurIntrouvable } = await import('@/lib/serveur/erreurs-questionnaires');
-const { DETAIL_SANS_ADRESSE, MESSAGE_SANS_ADRESSE } = await import('@/lib/serveur/rapports');
+const { DETAIL_SANS_ADRESSE, MESSAGE_SANS_ADRESSE, MESSAGE_SANS_ADRESSE_RAPPORT_FINAL } = await import(
+  '@/lib/serveur/rapports'
+);
 const { ErreurAcces } = await import('@/lib/auth/session-serveur');
 const routeRelancer = await import('@/app/api/qualite/envois/[envoiId]/relancer/route');
 const {
@@ -522,6 +524,112 @@ describe('reprendreEnvois', () => {
   });
 });
 
+/* ------------------------------------------------- la trace d'un échec */
+
+describe('la trace d’un échec hors de la base', () => {
+  // Une réponse de Gmail à un mot de passe d'application révoqué, plus longue
+  // que ce que la base garde : le journal la prend entière.
+  const reponseRevoque = `535 5.7.8 Username and Password not accepted. ${'Learn more at support. '.repeat(30)}`;
+  const revoque: Reponse = () => {
+    throw erreurSmtp('Invalid login', 'EAUTH', reponseRevoque, 'AUTH PLAIN');
+  };
+
+  it('chaque échec écrit une ligne : un avertissement tant qu’une reprise viendra, une erreur au définitif', async () => {
+    const avertissements = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const id = await envoiPrepare('e1');
+      suite.push(revoque);
+      expect(await envoyer(id)).toBe('echec');
+
+      expect((await doc(id).get()).data()).toMatchObject({ statut: 'echec', tentatives: 1, natureErreur: 'authentification' });
+      expect(erreurs).not.toHaveBeenCalled();
+      expect(avertissements).toHaveBeenCalledTimes(1);
+      const premiere = String(avertissements.mock.calls[0]?.[0]);
+      expect(premiere).toContain(`Envoi ${id} (fin) en échec, tentative 1/3.`);
+      expect(premiere).toContain('Nature : authentification.');
+      // Le motif entier, au-delà des 500 caractères gardés en base.
+      expect(premiere).toContain('authentification (535)');
+      expect(premiere).toContain(reponseRevoque.trim().replace(/\s+/g, ' ').slice(-60));
+      expect(((await doc(id).get()).get('derniereErreur') as string).length).toBe(500);
+
+      // Les deux reprises suivantes : la troisième est définitive, et le dit.
+      await doc(id).update({ tentatives: 2 });
+      suite.push(revoque);
+      expect(await reprendreEnvois()).toMatchObject({ echecs: 1 });
+      expect((await doc(id).get()).data()).toMatchObject({ tentatives: 3, natureErreur: 'authentification' });
+      expect(avertissements).toHaveBeenCalledTimes(1);
+      expect(erreurs).toHaveBeenCalledTimes(1);
+      const definitive = String(erreurs.mock.calls[0]?.[0]);
+      expect(definitive).toContain(`Envoi ${id} (fin) en échec, tentative 3/3, définitif`);
+      expect(definitive).toContain('Nature : authentification.');
+      expect(definitive).toContain('authentification (535)');
+      // Aucune adresse : l'identifiant porte un uid.
+      expect(definitive).not.toContain(CAMILLE.email);
+    } finally {
+      avertissements.mockRestore();
+      erreurs.mockRestore();
+    }
+  });
+
+  it('un envoi interrompu trois fois : natureErreur « interrompu », et une erreur au journal', async () => {
+    const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const id = await envoiPrepare('e1');
+      await doc(id).update({ statut: 'enCours', tentatives: 2, reserveJusquA: ilYA(1_000) });
+
+      expect(await envoyer(id)).toBe('dejaPris');
+
+      expect((await doc(id).get()).data()).toMatchObject({ statut: 'echec', tentatives: 3, natureErreur: 'interrompu' });
+      expect(erreurs).toHaveBeenCalledTimes(1);
+      expect(String(erreurs.mock.calls[0]?.[0])).toMatch(
+        new RegExp(`^Envoi ${id} \\(fin\\) en échec, tentative 3/3, définitif.*Nature : interrompu\\. Motif : Envoi interrompu`),
+      );
+    } finally {
+      erreurs.mockRestore();
+    }
+  });
+
+  it('un envoi reparti efface la nature de son échec', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const id = await envoiPrepare('e1');
+    suite.push(revoque);
+    await envoyer(id);
+    suite.push(accepte);
+    expect(await reprendreEnvois()).toMatchObject({ envoyes: 1 });
+    expect((await doc(id).get()).data()).toMatchObject({ statut: 'envoye', derniereErreur: null, natureErreur: null });
+  });
+
+  it('chaque refus du module SMTP porte sa nature', async () => {
+    const { envoyerMail, ErreurEnvoi } = await import('@/lib/mail/smtp');
+    const nature = async (sort: Reponse | null, a: string | string[] = CAMILLE.email) => {
+      if (sort) suite.push(sort);
+      const erreur = await rejet(envoyerMail({ a, objet: 'Objet', corps: 'Corps' }));
+      if (!(erreur instanceof ErreurEnvoi)) throw new Error(`ErreurEnvoi attendue : ${String(erreur)}`);
+      return erreur.nature;
+    };
+    expect(await nature(revoque)).toBe('authentification');
+    expect(await nature(refuse)).toBe('refusServeur');
+    expect(
+      await nature(() => {
+        throw erreurSmtp('Message failed', 'EMESSAGE', '552 trop gros', 'DATA');
+      }),
+    ).toBe('refusServeur');
+    expect(
+      await nature(() => {
+        throw erreurSmtp('Connection timeout', 'ETIMEDOUT', false, 'CONN');
+      }),
+    ).toBe('injoignable');
+    expect(
+      await nature(() => {
+        throw erreurSmtp('connect ECONNREFUSED', 'ECONNECTION', false, 'CONN');
+      }),
+    ).toBe('injoignable');
+    expect(await nature(null, [])).toBe('adresse');
+    expect(await nature(null, 'pas une adresse')).toBe('adresse');
+  });
+});
+
 /* ------------------------------------------------------------ la relance */
 
 describe('relancerEnvoi', () => {
@@ -645,6 +753,7 @@ describe('relancerEnvoi', () => {
       for (const secret of secrets) expect(texte.toLowerCase()).not.toContain(secret.toLowerCase());
     };
     const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const avertissements = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       // 1. Le message de l'`ErreurEnvoi`, au plus près du module.
       const { envoyerMail, ErreurEnvoi } = await import('@/lib/mail/smtp');
@@ -683,8 +792,12 @@ describe('relancerEnvoi', () => {
       expect(await reprendreEnvois()).toMatchObject({ pannes: 1 });
       expect(journal).toHaveBeenCalledWith(expect.stringContaining(enPanne), expect.any(Error));
       for (const appel of journal.mock.calls) propre(inspect(appel, { depth: 5 }));
+      // Les lignes de chaque échec, elles aussi : le motif entier, et masqué.
+      expect(avertissements).toHaveBeenCalled();
+      for (const appel of avertissements.mock.calls) propre(inspect(appel, { depth: 5 }));
     } finally {
       journal.mockRestore();
+      avertissements.mockRestore();
     }
   });
 });
@@ -1077,6 +1190,7 @@ describe('le rappel au moment de partir', () => {
         statut: 'echec',
         tentatives: 1,
         reserveJusquA: null,
+        natureErreur: 'reglages',
         derniereErreur:
           'Le délai de rattrapage ou le rappel de l’édition sont illisibles : ce rappel n’est pas parti, faute de ' +
           'pouvoir vérifier qu’il est encore dû. Ces valeurs sont figées à l’ouverture : signalez-le, elles ont été ' +
@@ -1347,6 +1461,22 @@ describe('planifierRapports', () => {
     expect((await doc(ID_LUNDI).get()).exists).toBe(false);
   });
 
+  it('un questionnaire archivé ne déclenche aucun rapport, même sur une édition rouverte hors de l’outil', async () => {
+    await tentativeTerminee(CAMILLE, FIN);
+    // L'archivage exige toutes les éditions closes : cet état ne s'obtient qu'en écrivant la base directement.
+    await etat.base!.collection('questionnaires').doc('q-hygiene').update({
+      archive: { le: Timestamp.now(), par: 'justine@medere.fr' },
+    });
+    const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await planifierRapports({ maintenantMs: LUNDI })).toEqual({ planifies: 0, dejaLa: 0, erreurs: 1 });
+      expect(bruit).toHaveBeenCalledWith(expect.stringMatching(/^Rapport d'état de l'édition e1 non créé : .*archivé/));
+    } finally {
+      bruit.mockRestore();
+    }
+    expect((await etat.base!.collection('envois').where('type', '==', 'rapport').get()).size).toBe(0);
+  });
+
   it('une édition illisible n’arrête pas les autres : comptée en erreur et journalisée', async () => {
     await tentativeTerminee(CAMILLE, FIN, false, 'e1');
     await tentativeTerminee(BRUNO, FIN, false, 'e2');
@@ -1507,6 +1637,7 @@ describe('planifierRapports', () => {
     expect((await doc(ID_LUNDI).get()).data()).toMatchObject({
       statut: 'echec',
       tentatives: 1,
+      natureErreur: 'destinataires',
       derniereErreur:
         'La liste des destinataires du rapport d’état contient une adresse mal formée ou hors du domaine : il ' +
         'n’est pas parti. Corrigez la liste dans l’espace qualité, puis relancez-le.',
@@ -1694,7 +1825,9 @@ describe('planifierRapports', () => {
       // « Produire le rapport final » refuse de même tant que la configuration manque.
       const refus = await rejet(produireRapportFinal('e1'));
       expect(refus).toBeInstanceOf(ErreurEtat);
-      expect((refus as Error).message).toContain(MESSAGE_SANS_ADRESSE);
+      // Sans renvoyer au bouton qu'on vient de cliquer.
+      expect((refus as Error).message).toBe(MESSAGE_SANS_ADRESSE_RAPPORT_FINAL);
+      expect((refus as Error).message).not.toContain('« Produire le rapport final »');
       expect((refus as Error).message).not.toMatch(/VERCEL/);
       expect((await doc('e1_rapport_cloture').get()).exists).toBe(false);
     } finally {
@@ -1878,6 +2011,7 @@ describe('planifierRapports', () => {
         statut: 'envoye',
         envoyeLeMs: envoyeLe,
         definitif: false,
+        natureErreur: null,
         destinatairesRefuses: [],
       },
       {
@@ -1887,6 +2021,7 @@ describe('planifierRapports', () => {
         statut: 'aEnvoyer',
         envoyeLeMs: null,
         definitif: false,
+        natureErreur: null,
         destinatairesRefuses: [],
       },
       {
@@ -1896,6 +2031,7 @@ describe('planifierRapports', () => {
         statut: 'aEnvoyer',
         envoyeLeMs: null,
         definitif: false,
+        natureErreur: null,
         destinatairesRefuses: [],
       },
     ]);

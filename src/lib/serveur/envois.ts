@@ -19,6 +19,7 @@ import { ErreurEnvoi, envoyerMail, type EnvoiFait } from '@/lib/mail/smtp';
 import {
   estStatutEnvoi,
   TENTATIVES_AUTOMATIQUES,
+  type NatureEchec,
   type StatutEnvoi,
   type TypeEnvoi,
 } from '@/lib/questionnaires/envoi';
@@ -35,6 +36,7 @@ import { ErreurEtat, ErreurIntrouvable, ErreurReglagesRattrapage } from '@/lib/s
 import {
   contenuDu,
   destinatairesDu,
+  estArchive,
   identifiantOuIntrouvable,
   identifiantRappel,
   identifiantRapport,
@@ -114,6 +116,9 @@ type Reservation = {
   corps: string;
   /** Pourquoi l'envoi ne peut pas partir, jugé dans la transaction : un échec compté, sans connexion SMTP. */
   refus: string | null;
+  /** Pour la ligne de journal d'un échec : le type de l'envoi, et ses tentatives avant celle-ci. */
+  type: string;
+  tentativesAvant: number;
 };
 
 /**
@@ -346,7 +351,35 @@ async function reserver(
     objet: texte(document, 'objet'),
     corps: texte(document, 'corps'),
     refus,
+    type: String(document.get('type') ?? '?'),
+    tentativesAvant: tentatives ?? tentativesDe(document),
   };
+}
+
+/**
+ * La trace d'un échec hors de la base : **une ligne au journal du serveur**
+ * (les journaux de Vercel), avec le motif technique entier — le code SMTP et
+ * la réponse du serveur, masqués de tout secret par `smtp.ts`. L'écran de la
+ * qualité n'en montre qu'une phrase (`phraseEchec`) ; le détail est ici.
+ *
+ * **Chaque échec s'écrit, pas seulement le dernier** : un mot de passe révoqué
+ * n'atteint l'échec définitif qu'après trois passages de la tâche
+ * quotidienne, soit trois jours. Le premier échec est donc un avertissement
+ * (`console.warn`), le définitif une erreur (`console.error`), qui dit que
+ * plus rien ne repartira seul.
+ *
+ * Aucune adresse n'y est écrite par ce module : l'identifiant de l'envoi porte
+ * un uid, pas un courriel. Seul le motif « adresse inutilisable » de
+ * `smtp.ts` cite l'adresse refusée, tronquée.
+ */
+function journaliserEchec(envoiId: string, type: string, tentative: number, nature: NatureEchec, motif: string): void {
+  const definitif = tentative >= TENTATIVES_AUTOMATIQUES;
+  const ligne =
+    `Envoi ${envoiId} (${type}) en échec, tentative ${tentative}/${TENTATIVES_AUTOMATIQUES}` +
+    `${definitif ? ', définitif : plus aucune reprise automatique, seul « Relancer » le fera repartir' : ''}. ` +
+    `Nature : ${nature}. Motif : ${motif}`;
+  if (definitif) console.error(ligne);
+  else console.warn(ligne);
 }
 
 /**
@@ -365,9 +398,11 @@ async function fairePartir(ref: DocumentReference, reservation: Reservation): Pr
   const enListe = typeof destinataires !== 'string';
   try {
     // Un rappel dont l'édition a perdu ses réglages (`motifCaducite`), puis la liste relue d'un rapport.
-    const refus =
-      reservation.refus ?? (typeof destinataires === 'string' ? null : refusDesDestinataires(destinataires));
-    if (refus !== null || destinataires === null) throw new ErreurEnvoi(refus ?? MESSAGE_DESTINATAIRES_ILLISIBLES);
+    if (reservation.refus !== null) throw new ErreurEnvoi(reservation.refus, 'reglages');
+    const refus = typeof destinataires === 'string' ? null : refusDesDestinataires(destinataires);
+    if (refus !== null || destinataires === null) {
+      throw new ErreurEnvoi(refus ?? MESSAGE_DESTINATAIRES_ILLISIBLES, 'destinataires');
+    }
     fait = await envoyerMail({
       a: destinataires,
       objet: reservation.objet,
@@ -379,8 +414,10 @@ async function fairePartir(ref: DocumentReference, reservation: Reservation): Pr
       statut: 'echec' satisfies StatutEnvoi,
       tentatives: FieldValue.increment(1),
       derniereErreur: erreur.message.slice(0, LONGUEUR_ERREUR),
+      natureErreur: erreur.nature,
       reserveJusquA: null,
     });
+    journaliserEchec(ref.id, reservation.type, reservation.tentativesAvant + 1, erreur.nature, erreur.message);
     return 'echec';
   }
 
@@ -389,6 +426,7 @@ async function fairePartir(ref: DocumentReference, reservation: Reservation): Pr
     idMessage: fait.id,
     envoyeLe: FieldValue.serverTimestamp(),
     derniereErreur: null,
+    natureErreur: null,
     reserveJusquA: null,
     // La trace d'un envoi à une liste : les adresses que le serveur a
     // acceptées, et celles qu'il a refusées avec leur code SMTP. Un refus
@@ -417,8 +455,13 @@ function reference(base: Firestore, envoiId: string): DocumentReference {
 export async function envoyer(envoiId: string): Promise<'envoye' | 'echec' | 'dejaPris' | 'caduc'> {
   const base = firestoreAdmin();
   const ref = reference(base, envoiId);
+  // Posé par la transaction quand elle clôt un envoi interrompu ; journalisé
+  // après elle seulement, une fois l'écriture acquise.
+  const clos: { interrompu: { type: string; tentatives: number } | null } = { interrompu: null };
 
   const reservation = await base.runTransaction(async (transaction) => {
+    // Une transaction se rejoue : chaque essai repart de rien.
+    clos.interrompu = null;
     const document = await transaction.get(ref);
     if (!document.exists) throw new ErreurIntrouvable(MESSAGE_ENVOI_INTROUVABLE);
     const maintenant = Date.now();
@@ -440,13 +483,19 @@ export async function envoyer(envoiId: string): Promise<'envoye' | 'echec' | 'de
         statut: 'echec' satisfies StatutEnvoi,
         tentatives,
         derniereErreur: MESSAGE_INTERROMPU,
+        natureErreur: 'interrompu' satisfies NatureEchec,
         reserveJusquA: null,
       });
+      clos.interrompu = { type: String(document.get('type') ?? '?'), tentatives };
       return null;
     }
     return reserver(transaction, base, document, maintenant, tentatives, refus);
   });
 
+  if (clos.interrompu) {
+    const { type, tentatives } = clos.interrompu;
+    journaliserEchec(ref.id, type, tentatives, 'interrompu', MESSAGE_INTERROMPU);
+  }
   if (!reservation) return 'dejaPris';
   if (reservation === 'caduc') return 'caduc';
   return fairePartir(ref, reservation);
@@ -808,7 +857,7 @@ async function rapporterEdition(
   base: Firestore,
   edition: QueryDocumentSnapshot<DocumentData>,
   maintenantMs: number,
-): Promise<'cree' | 'dejaLa' | 'close'> {
+): Promise<'cree' | 'dejaLa' | 'close' | 'archive'> {
   const lesTentatives = await edition.ref.collection('passations').select(...CHAMPS_DU_RAPPORT).get();
   const refEnvoi = base.collection('envois').doc(identifiantRapport(edition.id, jourIsoParis(maintenantMs)));
   const requetes = requetesDuRapport(base, edition.id);
@@ -823,6 +872,11 @@ async function rapporterEdition(
       transaction.get(requetes.rapports),
     ]);
     if (!relue.exists || statutEditionDe(relue.get('statut')) !== 'ouverte') return 'close';
+    // Un questionnaire archivé ne déclenche plus aucun rapport d'état. L'archivage
+    // exige toutes ses éditions closes : une édition ouverte ici a été écrite hors
+    // de l'outil. Lu après l'édition : une transaction lit tout avant d'écrire.
+    const questionnaire = await transaction.get(base.collection('questionnaires').doc(questionnaireDu(relue)));
+    if (questionnaire.exists && estArchive(questionnaire)) return 'archive';
     if (envoi.exists) return 'dejaLa';
     // Sur l'édition relue : l'effectif est celui de l'instant de la planification,
     // même modifié depuis la requête (`modifierEffectif` écrit ce document).
@@ -852,6 +906,10 @@ async function rapporterEdition(
  *   compte dans `dejaLa`.
  * - Une édition close ne reçoit plus de rapport hebdomadaire : son dernier
  *   rapport est celui de la clôture (`cloreEdition`).
+ * - **Un questionnaire archivé n'en déclenche aucun** : l'archivage exige
+ *   toutes ses éditions closes, et une édition ouverte sous un questionnaire
+ *   archivé — écrite hors de l'outil — est comptée en erreur, journalisée.
+ *   Ses rappels aux salariés suivent leur édition : close, ils sont caducs.
  * - **Une édition illisible n'arrête pas les autres** (`allSettled`) : elle est
  *   journalisée et comptée dans `erreurs`.
  *
@@ -880,6 +938,13 @@ export async function planifierRapports({ maintenantMs }: { maintenantMs: number
       rapport.planifies += 1;
     } else if (issue.value === 'dejaLa') {
       rapport.dejaLa += 1;
+    } else if (issue.value === 'archive') {
+      // Un état que l'outil ne produit pas : compté et journalisé, sans rapport.
+      console.error(
+        `Rapport d'état de l'édition ${ouvertes.docs[index]?.id ?? '?'} non créé : elle est ouverte, ` +
+          'mais son questionnaire est archivé. L’édition a été rouverte hors de l’outil.',
+      );
+      rapport.erreurs += 1;
     }
   });
   return rapport;

@@ -13,7 +13,7 @@
  */
 
 import type { ComptesTentatives } from '@/lib/questionnaires/comptes';
-import type { StatutEnvoi } from '@/lib/questionnaires/envoi';
+import type { NatureEchec, StatutEnvoi } from '@/lib/questionnaires/envoi';
 import type { NaturePlan } from '@/lib/questionnaires/plan';
 import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
 
@@ -34,6 +34,8 @@ export type EtatRappel = {
   envoyeLeMs: number | null;
   /** Échec à bout de reprises automatiques : seul « Relancer » le fera repartir. */
   definitif: boolean;
+  /** Ce qui ne va pas, sur un échec (`phraseEchec`) ; `null` hors d'un échec, ou sur un échec plus ancien que le champ. */
+  natureErreur: NatureEchec | null;
   /**
    * Pourquoi le rappel n'est plus dû, sur un rappel `caduc` (« Le salarié a
    * réussi le questionnaire depuis. ») ; `null` sur tout autre statut. Une
@@ -88,6 +90,8 @@ export type LignePassation = {
     derniereErreur: string | null;
     /** Échec à bout de reprises automatiques : seul « Relancer » le fera repartir. */
     definitif: boolean;
+    /** Ce qui ne va pas, sur un échec (`phraseEchec`) ; `null` hors d'un échec, ou sur un échec plus ancien que le champ. */
+    natureErreur: NatureEchec | null;
   } | null;
   /**
    * Le rappel à l'échéance **de cette tentative** : `null` sans rappel planifié

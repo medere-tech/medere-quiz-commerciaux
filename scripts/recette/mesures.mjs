@@ -17,7 +17,7 @@
  * Un écran qui n'est pas prêt dans les temps est noté en échec, et la mesure
  * continue : une mesure manquante se dit, elle ne s'invente pas.
  */
-import { appel, compteJetable, DOSSIER, LARGEURS, lireEtat, mesuresEcran, navigateur, variable } from './commun.mjs';
+import { appel, compteJetable, DOSSIER, LARGEURS, lireEtat, mesuresEcran, navigateur, sdkAdmin, variable } from './commun.mjs';
 
 const domaine = variable('ALLOWED_EMAIL_DOMAIN');
 const etat = lireEtat();
@@ -75,6 +75,29 @@ const fichierSecond = await compteJetable({
 await appel(fichierSecond, 'POST', `/api/questionnaires/${ouverte.editionId}/commencer`);
 await appel(fichierSecond, 'POST', `/api/questionnaires/${ouverte.editionId}/reponse`, { questionId: 'q1', options: ['a'] });
 
+// Un questionnaire archivé (B1, section repliée ; B2, bandeau) : son brouillon
+// supprimé, il n'a plus d'édition qui ne soit close.
+const archive = await appel(fichierQualite, 'POST', '/api/qualite/questionnaires', { titre: 'Mesures : essai archivé' });
+await appel(fichierQualite, 'DELETE', `/api/qualite/editions/${archive.editionId}`);
+await appel(fichierQualite, 'POST', `/api/qualite/questionnaires/${archive.questionnaireId}/archive`);
+
+// Un mail de fin en échec définitif, de nature connue, sur l'édition close
+// (B6) : le serveur de recette jette les mails sans échouer, l'échec se pose
+// donc à la main, sur l'émulateur seul (`sdkAdmin` l'exige).
+{
+  const { base } = sdkAdmin();
+  const envois = await base.collection('envois').where('editionId', '==', etat.editionId).get();
+  const fin = envois.docs.find((d) => d.get('type') === 'fin');
+  if (!fin) throw new Error(`aucun mail de fin sur l'édition ${etat.editionId} : lancez recette:parcours d'abord`);
+  await fin.ref.update({
+    statut: 'echec',
+    tentatives: 3,
+    envoyeLe: null,
+    derniereErreur: 'Le serveur SMTP a refusé l’authentification (EAUTH) — semé par recette:mesures',
+    natureErreur: 'authentification',
+  });
+}
+
 /* ---------------------------------------------------------------- écrans */
 
 const pret = (texte, autre = 'true') =>
@@ -83,9 +106,32 @@ const pret = (texte, autre = 'true') =>
 
 const ECRANS = [
   { nom: 'B1 · liste des questionnaires', compte: fichierQualite, chemin: '/qualite', pret: pret('Mesures : brouillon') },
+  {
+    nom: 'B1 · section des archivés dépliée',
+    compte: fichierQualite,
+    chemin: '/qualite',
+    // L'affectation rend `true` : la section s'ouvre, puis l'écran se mesure ouvert.
+    pret: pret('Questionnaires archivés', `(document.querySelector('details.qualite-archives').open = true)`),
+  },
+  {
+    nom: 'B2 · un questionnaire archivé',
+    compte: fichierQualite,
+    chemin: `/qualite/questionnaires/${archive.questionnaireId}`,
+    pret: pret('Ce questionnaire est archivé'),
+  },
   { nom: 'B2 · un questionnaire', compte: fichierQualite, chemin: `/qualite/questionnaires/${etat.questionnaireId}`, pret: pret('Respect et égalité') },
   { nom: 'B3 · l’éditeur d’un brouillon', compte: fichierQualite, chemin: `/qualite/editions/${brouillon.editionId}`, pret: pret('Mesures : brouillon') },
   { nom: 'B6 · résultats d’une édition close', compte: fichierQualite, chemin: `/qualite/editions/${etat.editionId}`, pret: pret('Camille Recette') },
+  {
+    nom: 'B6 · un mail en échec, tentatives dépliées',
+    compte: fichierQualite,
+    chemin: `/qualite/editions/${etat.editionId}`,
+    // Déplie la ligne de Camille au premier passage, puis attend le motif.
+    pret: pret(
+      'Camille Recette',
+      `(() => { const b = [...document.querySelectorAll('button.salaries-deplier')].find((x) => x.textContent.includes('Camille Recette')); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return !!document.querySelector('.salaries-envoi-motif'); })()`,
+    ),
+  },
   {
     nom: 'B6 · résultats d’une édition ouverte',
     compte: fichierQualite,

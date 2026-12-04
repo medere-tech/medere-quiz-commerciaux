@@ -4,7 +4,7 @@ import { dateDuMail, pourcentageDuMail } from '@/lib/questionnaires/mail';
 import { heureParis, instantParis, jourParis, pluriel } from '@/lib/questionnaires/presentation';
 import type { Taux } from '@/lib/questionnaires/rapport';
 import { LIBELLES_ETAT, type EtatSalarie } from '@/lib/questionnaires/rattrapage';
-import type { DestinataireRefuse, StatutEnvoi } from '@/lib/questionnaires/envoi';
+import { phraseEchec, type DestinataireRefuse, type NatureEchec, type StatutEnvoi } from '@/lib/questionnaires/envoi';
 import type { NaturePlan } from '@/lib/questionnaires/plan';
 import type { StatutEdition } from '@/lib/serveur/lecture-edition';
 
@@ -46,6 +46,7 @@ export type RapportALEcran = {
   statut: StatutEnvoi;
   envoyeLeMs: number | null;
   definitif: boolean;
+  natureErreur: NatureEchec | null;
   destinatairesRefuses: DestinataireRefuse[];
 };
 
@@ -109,6 +110,8 @@ export type LigneRapport = {
   etat: EtatEnvoiVue;
   /** « Parti, mais refusé pour harry@medere.fr (code 550). … » ; `null` si rien n'a été refusé. */
   refuses: string | null;
+  /** Sur un échec, ce qui ne va pas et qui prévenir (`phraseEchec`) ; `null` sinon. */
+  motif: string | null;
 };
 
 export type LigneEffectif = { titre: string; detail: string };
@@ -414,6 +417,7 @@ export function vueResultats(resultats: ResultatsALEcran, maintenantMs: number):
       titre: titreRapport(rapport, maintenantMs),
       etat: etatEnvoi(rapport, maintenantMs),
       refuses: phraseRefuses(rapport.destinatairesRefuses),
+      motif: phraseEchec(rapport.statut, rapport.natureErreur),
     })),
     marqueur: statut === 'close' ? marqueur(resultats, maintenantMs) : null,
     empreinte: empreinte(resultats),

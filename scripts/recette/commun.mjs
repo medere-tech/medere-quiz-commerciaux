@@ -304,8 +304,15 @@ export async function navigateur(port = 9335) {
     async fermer() {
       ws.close();
       processus.kill();
-      await attendre(400);
-      rmSync(profil, { recursive: true, force: true });
+      // Windows garde les fichiers du profil verrouillés le temps que Chromium
+      // et ses enfants sortent : quatre cents millisecondes ne suffisent pas
+      // toujours (EPERM, 4 décembre 2026). On réessaie, et un profil qui
+      // résiste se signale au lieu d'emporter le passage avec lui.
+      try {
+        rmSync(profil, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      } catch (erreur) {
+        console.error(`Profil jetable non effacé, à effacer à la main : ${profil} (${erreur.code})`);
+      }
     },
   };
 }

@@ -88,6 +88,16 @@ export const MESSAGE_SANS_ADRESSE =
   'Le rapport n’a pas pu être produit : l’adresse de l’application n’est pas configurée sur le serveur. ' +
   'Prévenez l’administrateur technique ; une fois la configuration corrigée, utilisez « Produire le rapport final ».';
 
+/**
+ * Le même motif, rendu au clic sur « Produire le rapport final » : la consigne
+ * du marqueur — « utilisez Produire le rapport final » — vient d'être suivie,
+ * la répéter renverrait au bouton qu'on vient de cliquer.
+ */
+export const MESSAGE_SANS_ADRESSE_RAPPORT_FINAL =
+  'Le rapport final ne peut toujours pas être établi : l’adresse de l’application n’est toujours pas ' +
+  'configurée sur le serveur. Prévenez l’administrateur technique, puis réessayez une fois la configuration ' +
+  'corrigée.';
+
 /** Le détail technique, pour les journaux du serveur seulement (`console.error`). */
 export const DETAIL_SANS_ADRESSE =
   'VERCEL_PROJECT_PRODUCTION_URL est absente en production : le rapport d’état ne peut pas donner son lien, ' +

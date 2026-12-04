@@ -25,6 +25,8 @@ export type ResumePourLaListe = {
   salariesAyantTermine: number;
   envoisEnEchec: number;
   envoisEnAttenteDeReprise: number;
+  /** `null` pour un questionnaire en cours ; archivé, il quitte la liste courante. */
+  archive: { leMs: number | null; par: string } | null;
 };
 
 export const LIBELLE_STATUT_EDITION: Record<StatutEdition, string> = {
@@ -59,6 +61,8 @@ export type LigneQuestionnaire = {
   aRelancer: string | null;
   /** « 2 envois seront retentés automatiquement » : rien à faire. */
   repriseAutomatique: string | null;
+  /** Archivé : la ligne passe dans la section repliée « Questionnaires archivés », en bas de la liste. */
+  archive: boolean;
 };
 
 /** Le questionnaire, B2 : la ligne de la liste y mène. */
@@ -73,6 +77,29 @@ export function cheminQuestionnaire(questionnaireId: string): Route {
  */
 export function cheminEditionQualite(editionId: string): Route {
   return `/qualite/editions/${encodeURIComponent(editionId)}` as Route;
+}
+
+/** Pourquoi un questionnaire ne s'archive pas encore, et l'édition où aller (B2). */
+export type RefusArchivage = {
+  message: string;
+  /** L'édition en cause : le refus y mène. */
+  editionId: string;
+  route: Route;
+  /** « Voir l’édition n° 2 » */
+  lien: string;
+};
+
+/**
+ * Le refus d'archivage, mené vers l'édition en cause : annoncé par la page
+ * (`refusDArchivage`), ou rebâti depuis la réponse du serveur, qui la nomme.
+ */
+export function refusVers(editionId: string, numero: number | null, message: string): RefusArchivage {
+  return {
+    message,
+    editionId,
+    route: cheminEditionQualite(editionId),
+    lien: numero === null ? 'Voir l’édition' : `Voir l’édition n° ${numero}`,
+  };
 }
 
 function termines(resume: ResumePourLaListe): { termines: string; terminesDiscret: boolean } {
@@ -123,5 +150,11 @@ export function ligneQuestionnaire(resume: ResumePourLaListe): LigneQuestionnair
       : null,
     ...termines(resume),
     ...phrasesEnvois(resume),
+    archive: resume.archive !== null,
   };
+}
+
+/** « Questionnaires archivés (2) » : le résumé de la section repliée. */
+export function titreArchives(nombre: number): string {
+  return `Questionnaires archivés (${nombre})`;
 }

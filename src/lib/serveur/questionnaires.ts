@@ -18,8 +18,10 @@ import {
 } from '@/lib/questionnaires/csv';
 import {
   echecDefinitif,
+  estNatureEchec,
   estStatutEnvoi,
   type DestinataireRefuse,
+  type NatureEchec,
   type StatutEnvoi,
   type TypeEnvoi,
 } from '@/lib/questionnaires/envoi';
@@ -37,7 +39,11 @@ import {
   type ContenuEdition,
 } from '@/lib/questionnaires/modele';
 import { planRemisVerifie, type NaturePlan } from '@/lib/questionnaires/plan';
-import { messageSuppressionRefusee } from '@/lib/qualite/questionnaire';
+import {
+  editionQuiEmpecheLArchivage,
+  messageArchivageRefuse,
+  messageSuppressionRefusee,
+} from '@/lib/qualite/questionnaire';
 import { pasCommence, tauxDesSalaries, type Taux } from '@/lib/questionnaires/rapport';
 import {
   derniereTentative,
@@ -57,9 +63,11 @@ import {
   MESSAGE_QUESTIONNAIRE_INTROUVABLE,
 } from '@/lib/serveur/erreurs-questionnaires';
 import {
+  archiveDu,
   contenuDu,
   destinatairesDu,
   effectifDe,
+  estArchive,
   identifiant,
   identifiantEnvoi,
   identifiantOuIntrouvable,
@@ -71,6 +79,7 @@ import {
   reglagesDe,
   statutDe,
   texteOuNull,
+  type Archive,
   type StatutEdition,
 } from '@/lib/serveur/lecture-edition';
 import {
@@ -83,6 +92,8 @@ import {
 } from '@/lib/serveur/copies-de-travail';
 import {
   envoiDuRapportDeCloture,
+  MESSAGE_SANS_ADRESSE,
+  MESSAGE_SANS_ADRESSE_RAPPORT_FINAL,
   RapportIllisible,
   requetesDuRapport,
   type MomentRapport,
@@ -136,7 +147,7 @@ import {
  * d'état à la qualité (§13.8), sans aucun nom.
  */
 
-export type { StatutEdition } from '@/lib/serveur/lecture-edition';
+export type { Archive, StatutEdition } from '@/lib/serveur/lecture-edition';
 export type { EchangeSalarie, EtatRappel, LignePassation } from '@/lib/questionnaires/csv';
 export type { EtatSalarie } from '@/lib/questionnaires/rattrapage';
 export type { ComptesTentatives } from '@/lib/questionnaires/comptes';
@@ -181,6 +192,8 @@ export type ResumeQuestionnaire = {
    * journalisée : le reste de l'historique s'affiche.
    */
   historiqueDestinataires: ModificationDestinataires[];
+  /** Qui l'a archivé, et quand (`archiverQuestionnaire`) ; `null` pour un questionnaire en cours. */
+  archive: Archive | null;
 };
 
 /** Une modification des destinataires du rapport d'état, relue dans `journalAudit`. */
@@ -274,6 +287,7 @@ export type DetailQuestionnaire = {
   editions: EditionDuQuestionnaire[];
   destinatairesRapport: string[] | null;
   historiqueDestinataires: ModificationDestinataires[];
+  archive: Archive | null;
 };
 
 const MESSAGE_EFFECTIF_INVALIDE =
@@ -432,6 +446,7 @@ export async function listerQuestionnaires(): Promise<ResumeQuestionnaire[]> {
         envoisEnAttenteDeReprise,
         destinatairesRapport: destinatairesLisibles(document),
         historiqueDestinataires: historiqueTrie(historiques.get(document.id)),
+        archive: archiveDu(document),
       };
     }),
   );
@@ -529,8 +544,14 @@ export async function lireQuestionnaire(questionnaireId: string): Promise<Detail
     editions: lesEditions,
     destinatairesRapport: destinatairesLisibles(document),
     historiqueDestinataires: historiqueTrie(historiquesParQuestionnaire(entrees.docs).get(id)),
+    archive: archiveDu(document),
   };
 }
+
+const MESSAGE_ARCHIVE_NOUVELLE_EDITION =
+  'Ce questionnaire est archivé : il ne reçoit plus de nouvelle édition. Désarchivez-le d’abord, depuis sa page.';
+const MESSAGE_ARCHIVE_OUVERTURE =
+  'Ce questionnaire est archivé : aucune de ses éditions ne s’ouvre. Désarchivez-le d’abord, depuis sa page.';
 
 /** Les destinataires d'un questionnaire pour la liste, ou `null` (journalisé) s'ils sont illisibles. */
 function destinatairesLisibles(document: DocumentSnapshot<DocumentData>): string[] | null {
@@ -791,6 +812,8 @@ export async function ouvrirEdition(editionId: string, versionLue: unknown): Pro
       supprimerCopies(transaction, reference),
     ]);
     if (!verrou.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+    // Un archivé n'a plus de brouillon (`archiverQuestionnaire`) : défense en profondeur.
+    if (estArchive(verrou)) throw new ErreurEtat(MESSAGE_ARCHIVE_OUVERTURE);
 
     const contenu = contenuDu(document);
     const problemes = problemesAvantOuverture(contenu);
@@ -1224,7 +1247,11 @@ export async function produireRapportFinal(editionId: string): Promise<RapportFi
   } catch (erreur) {
     if (!(erreur instanceof RapportIllisible)) throw erreur;
     console.error(`Rapport final de l'édition ${id} non produit`, erreur);
-    throw new ErreurEtat(`Le rapport final ne peut toujours pas être établi. ${erreur.motif}`);
+    throw new ErreurEtat(
+      erreur.motif === MESSAGE_SANS_ADRESSE
+        ? MESSAGE_SANS_ADRESSE_RAPPORT_FINAL
+        : `Le rapport final ne peut toujours pas être établi. ${erreur.motif}`,
+    );
   }
   return { rapportCloture: refRapport.id };
 }
@@ -1248,6 +1275,7 @@ export async function nouvelleEdition(questionnaireId: string): Promise<EditionC
       transaction.get(editions(base).where('questionnaireId', '==', id)),
     ]);
     if (!verrou.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+    if (estArchive(verrou)) throw new ErreurEtat(MESSAGE_ARCHIVE_NOUVELLE_EDITION);
 
     let derniere: DocumentSnapshot<DocumentData> | undefined;
     for (const document of siennes.docs) {
@@ -1357,6 +1385,90 @@ export async function supprimerQuestionnaire(questionnaireId: string): Promise<v
   });
 }
 
+/**
+ * Archive un questionnaire : il sort de la liste courante (B1), ne reçoit plus
+ * de nouvelle édition et ne déclenche plus aucun rapport d'état. **Rien n'est
+ * effacé** — éditions, résultats, envois, journal — : c'est le point de ce
+ * geste, et il se défait (`desarchiverQuestionnaire`).
+ *
+ * **Toutes ses éditions doivent être closes** : une édition ouverte reçoit des
+ * passations et part chaque lundi en rapport, un brouillon pourrait encore
+ * s'ouvrir. Le refus (`ErreurEtat`, 409) nomme l'édition en cause et la porte,
+ * pour que l'écran y mène (`messageArchivageRefuse`). Aucun troisième état
+ * d'édition : clore existe déjà.
+ *
+ * **Dans une transaction**, le questionnaire et toutes ses éditions lus avant
+ * l'écriture : `ouvrirEdition` et `nouvelleEdition` écrivent le questionnaire
+ * qu'elles ont lu, et l'une des deux se rejoue après l'autre. Inscrit au
+ * journal : qui, quand. Archiver un questionnaire déjà archivé est refusé,
+ * sans rien écrire : le premier archivage reste celui qui fait foi.
+ */
+export async function archiverQuestionnaire(questionnaireId: string): Promise<Archive> {
+  const session = await exigerQualite();
+  const id = identifiantOuIntrouvable(questionnaireId, MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+  const base = firestoreAdmin();
+  const reference = questionnaires(base).doc(id);
+
+  await base.runTransaction(async (transaction) => {
+    const [document, siennes] = await Promise.all([
+      transaction.get(reference),
+      transaction.get(editions(base).where('questionnaireId', '==', id)),
+    ]);
+    if (!document.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+    if (estArchive(document)) throw new ErreurEtat('Ce questionnaire est déjà archivé.');
+
+    const lues = siennes.docs.map((edition) => ({
+      id: edition.id,
+      numero: numeroDu(edition),
+      statut: statutDe(edition.get('statut')),
+    }));
+    const enCause = editionQuiEmpecheLArchivage(lues);
+    if (enCause) {
+      throw new ErreurEtat(messageArchivageRefuse(enCause), { id: enCause.id, numero: enCause.numero });
+    }
+
+    const maintenant = FieldValue.serverTimestamp();
+    transaction.update(reference, { archive: { le: maintenant, par: session.email }, modifieLe: maintenant });
+    transaction.create(base.collection('journalAudit').doc(), {
+      action: 'archivage',
+      questionnaireId: id,
+      par: session.email,
+      le: maintenant,
+    });
+  });
+
+  // Relu après l'écriture : l'instant est celui que Firestore a posé.
+  const archive = archiveDu(await reference.get());
+  if (!archive) throw new Error(`Questionnaire ${id} : archivé, mais relu sans archive.`);
+  return archive;
+}
+
+/**
+ * Désarchive un questionnaire : il revient dans la liste courante, et peut de
+ * nouveau recevoir une édition. Inscrit au journal : qui, quand. Un
+ * questionnaire en cours est refusé, sans rien écrire.
+ */
+export async function desarchiverQuestionnaire(questionnaireId: string): Promise<void> {
+  const session = await exigerQualite();
+  const id = identifiantOuIntrouvable(questionnaireId, MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+  const base = firestoreAdmin();
+  const reference = questionnaires(base).doc(id);
+
+  await base.runTransaction(async (transaction) => {
+    const document = await transaction.get(reference);
+    if (!document.exists) throw new ErreurIntrouvable(MESSAGE_QUESTIONNAIRE_INTROUVABLE);
+    if (!estArchive(document)) throw new ErreurEtat('Ce questionnaire n’est pas archivé.');
+    const maintenant = FieldValue.serverTimestamp();
+    transaction.update(reference, { archive: null, modifieLe: maintenant });
+    transaction.create(base.collection('journalAudit').doc(), {
+      action: 'desarchivage',
+      questionnaireId: id,
+      par: session.email,
+      le: maintenant,
+    });
+  });
+}
+
 /* ------------------------------------------------- résultats, export, attestation */
 
 /**
@@ -1395,6 +1507,8 @@ export type RapportEdition = {
   envoyeLeMs: number | null;
   /** Échec à bout de reprises automatiques : seul « Relancer » le fera repartir. */
   definitif: boolean;
+  /** Ce qui ne va pas, sur un échec (`phraseEchec`) ; `null` sinon. */
+  natureErreur: NatureEchec | null;
   /**
    * Les adresses que le serveur SMTP a refusées lors d'un envoi parti aux
    * autres, avec le code de chaque refus (`550`…). Vide si tout est passé, ou
@@ -1606,7 +1720,21 @@ function mailDuDocument(envoi: DocumentSnapshot<DocumentData>): MailDeLigne {
     tentatives,
     derniereErreur: texteOuNull(envoi.get('derniereErreur')),
     definitif: echecDefinitif(statut, tentatives),
+    natureErreur: natureErreurDe(envoi, statut),
   };
+}
+
+/**
+ * La nature d'un échec, lue sur un envoi `echec` seulement : un envoi reparti
+ * depuis la remet à `null`, et une valeur restée sur un autre statut ne dirait
+ * rien de vrai. Absente sur un échec écrit avant le champ, ou inconnue : `null`,
+ * et l'écran dit que le motif n'a pas été enregistré — pas une panne, ce
+ * champ ne commande rien.
+ */
+function natureErreurDe(envoi: DocumentSnapshot<DocumentData>, statut: StatutEnvoi): NatureEchec | null {
+  if (statut !== 'echec') return null;
+  const nature: unknown = envoi.get('natureErreur');
+  return estNatureEchec(nature) ? nature : null;
 }
 
 /** Un rapport d'état relu. Seuls `planifierRapports` et `cloreEdition` les écrivent : une forme fausse est une panne. */
@@ -1624,6 +1752,7 @@ function rapportDe(envoi: DocumentSnapshot<DocumentData>): RapportEdition {
     statut: mail.statut,
     envoyeLeMs: mail.envoyeLeMs,
     definitif: mail.definitif,
+    natureErreur: mail.natureErreur,
     destinatairesRefuses: destinatairesRefusesDe(envoi),
   };
 }
@@ -1741,6 +1870,7 @@ function rappelDe(envoi: DocumentSnapshot<DocumentData> | undefined): EtatRappel
     statut: mail.statut,
     envoyeLeMs: mail.envoyeLeMs,
     definitif: mail.definitif,
+    natureErreur: mail.natureErreur,
     motifCaduc,
   };
 }

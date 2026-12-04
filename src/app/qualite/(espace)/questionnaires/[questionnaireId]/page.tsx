@@ -1,6 +1,12 @@
 import { PageQuestionnaire, QuestionnaireIntrouvable } from '@/composants/qualite/PageQuestionnaire';
 import { envServeur } from '@/lib/env/serveur';
-import { lignesEditions, lignesHistorique, refusDeSuppression } from '@/lib/qualite/questionnaire';
+import {
+  lignesEditions,
+  lignesHistorique,
+  phraseArchive,
+  refusDArchivage,
+  refusDeSuppression,
+} from '@/lib/qualite/questionnaire';
 import { accesQualite } from '@/lib/serveur/acces-qualite';
 import { lireQuestionnaire } from '@/lib/serveur/questionnaires';
 
@@ -33,6 +39,8 @@ export default async function PageQuestionnaireQualite({ params }: Parametres) {
       titre={detail.titre}
       editions={lignesEditions(detail)}
       refusDeSuppression={refusDeSuppression(detail)}
+      refusDArchivage={refusDArchivage(detail)}
+      archive={phraseArchive(detail.archive)}
       destinataires={detail.destinatairesRapport}
       historique={lignesHistorique(detail.historiqueDestinataires)}
       domaine={envServeur.domaineAutorise}

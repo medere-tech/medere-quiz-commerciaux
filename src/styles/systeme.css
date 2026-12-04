@@ -5907,6 +5907,76 @@ button.focus-q-quitter {
   gap: 6px;
 }
 
+/*
+ * Les questionnaires archivés (B1) : une section repliée en bas de la liste.
+ * La maquette ne dessine pas l'archivage ; le repli reprend celui des
+ * questions réussies de la correction (`.correction-q-resume`).
+ */
+.qualite-liste-note {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  font-size: var(--body-sm-size);
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-archives {
+  margin-top: 28px;
+}
+
+.qualite-archives-resume {
+  box-sizing: border-box;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.qualite-archives-resume::-webkit-details-marker {
+  display: none;
+}
+
+.qualite-archives-resume:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.qualite-archives-titre {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.qualite-archives-chevron {
+  flex: none;
+  display: flex;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.qualite-archives[open] .qualite-archives-chevron {
+  transform: rotate(180deg);
+}
+
+.qualite-archives[open] > .qualite-archives-lignes {
+  margin-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qualite-archives-chevron {
+    transition: none;
+  }
+}
+
 .qualite-ligne-entetes,
 .qualite-ligne {
   display: grid;
@@ -6045,6 +6115,11 @@ button.focus-q-quitter {
     flex-direction: column;
     align-items: stretch;
     gap: 16px;
+  }
+
+  /* Archiver et Supprimer (B2), l'un sous l'autre, chacun en pleine largeur. */
+  .qualite-entete-action {
+    flex-direction: column;
   }
 
   .qualite-entete-action > * {

@@ -102,6 +102,8 @@ const {
   resultatsEdition,
   supprimerBrouillon,
   supprimerQuestionnaire,
+  archiverQuestionnaire,
+  desarchiverQuestionnaire,
 } = await import('@/lib/serveur/questionnaires');
 const { messageSuppressionRefusee } = await import('@/lib/qualite/questionnaire');
 const { ErreurConflit, ErreurEtat, MESSAGE_GRAINE_REFUSEE, ErreurIntrouvable, ErreurReglagesRattrapage, ErreurRequete, ErreurValidation } =
@@ -806,6 +808,7 @@ describe('La liste des questionnaires', () => {
       envoisEnAttenteDeReprise: 2,
       destinatairesRapport: ['justine@medere.fr'],
       historiqueDestinataires: [],
+      archive: null,
     });
     expect(parId.get(autre)).toEqual({
       id: autre,
@@ -816,6 +819,7 @@ describe('La liste des questionnaires', () => {
       envoisEnAttenteDeReprise: 0,
       destinatairesRapport: ['justine@medere.fr'],
       historiqueDestinataires: [],
+      archive: null,
     });
   });
 
@@ -833,6 +837,7 @@ describe('La liste des questionnaires', () => {
         envoisEnAttenteDeReprise: 0,
         destinatairesRapport: ['justine@medere.fr'],
         historiqueDestinataires: [],
+        archive: null,
       },
     ]);
   });
@@ -991,8 +996,18 @@ describe('Les résultats d’une édition', () => {
   it('rend l’état du mail que lit l’espace qualité : identifiant, tentatives, erreur, échec définitif ou non', async () => {
     const { editionId, empreinte } = await editionOuverte();
     for (const uid of ['anne', 'bob', 'zoe']) await poserPassation(editionId, uid, { empreinteEdition: empreinte });
-    await poserEnvoi(editionId, 'anne', { statut: 'envoye', envoyeLe: Timestamp.fromMillis(T0 + 90_000) });
-    await poserEnvoi(editionId, 'bob', { statut: 'echec', tentatives: 2, derniereErreur: 'Google a répondu 503' });
+    // Une nature restée sur un envoi reparti ne dit rien de vrai : elle n'est pas lue.
+    await poserEnvoi(editionId, 'anne', {
+      statut: 'envoye',
+      envoyeLe: Timestamp.fromMillis(T0 + 90_000),
+      natureErreur: 'authentification',
+    });
+    await poserEnvoi(editionId, 'bob', {
+      statut: 'echec',
+      tentatives: 2,
+      derniereErreur: 'Google a répondu 503',
+      natureErreur: 'injoignable',
+    });
     await poserEnvoi(editionId, 'zoe', { statut: 'echec', tentatives: 3, derniereErreur: 'Boîte pleine' });
 
     const { passations } = await resultatsEdition(editionId);
@@ -1005,6 +1020,7 @@ describe('Les résultats d’une édition', () => {
       tentatives: 0,
       derniereErreur: null,
       definitif: false,
+      natureErreur: null,
     });
     // Deux tentatives : la reprise automatique le reprendra, « Relancer » n'est pas nécessaire.
     expect(parUid.get('bob')).toEqual({
@@ -1014,6 +1030,7 @@ describe('Les résultats d’une édition', () => {
       tentatives: 2,
       derniereErreur: 'Google a répondu 503',
       definitif: false,
+      natureErreur: 'injoignable',
     });
     expect(parUid.get('zoe')).toEqual({
       envoiId: `${editionId}_zoe_1`,
@@ -1022,6 +1039,8 @@ describe('Les résultats d’une édition', () => {
       tentatives: 3,
       derniereErreur: 'Boîte pleine',
       definitif: true,
+      // Écrit avant le champ : sans nature, l'écran dit que le motif n'a pas été enregistré.
+      natureErreur: null,
     });
   });
 
@@ -1654,6 +1673,7 @@ describe('La clôture ferme les tentatives en cours (§13.7)', () => {
         statut: 'aEnvoyer',
         envoyeLeMs: null,
         definitif: false,
+        natureErreur: null,
         destinatairesRefuses: [],
       },
     ]);
@@ -2766,6 +2786,7 @@ describe('L’export CSV, une ligne par tentative', () => {
         statut: 'envoye',
         envoyeLeMs: T0 + 10 * JOUR_MS,
         definitif: false,
+        natureErreur: null,
         motifCaduc: null,
       },
       david: {
@@ -2773,6 +2794,7 @@ describe('L’export CSV, une ligne par tentative', () => {
         statut: 'echec',
         envoyeLeMs: null,
         definitif: true,
+        natureErreur: null,
         motifCaduc: null,
       },
     });
@@ -2816,6 +2838,7 @@ describe('Les résultats : plans remis, motif d’un rappel caduc, salariés qui
       statut: 'caduc',
       envoyeLeMs: null,
       definitif: false,
+      natureErreur: null,
       motifCaduc: 'Le salarié a réussi le questionnaire depuis.',
     });
     expect(salaries.find((salarie) => salarie.uid === 'carla')?.rappel?.motifCaduc).toBe(
@@ -2951,6 +2974,7 @@ describe('La page d’un questionnaire (B2)', () => {
           nouveau: ['justine@medere.fr', 'harry@medere.fr'],
         },
       ],
+      archive: null,
     });
   });
 
@@ -3125,4 +3149,81 @@ describe('Supprimer un questionnaire : seulement si aucune édition n’a jamais
       }
     }
   }, 40_000);
+});
+
+describe('Archiver un questionnaire : toutes ses éditions closes, rien n’est effacé, et cela se défait', () => {
+  it('une édition ouverte, puis un brouillon : chacun refuse, nommé et porté par le refus', async () => {
+    const { questionnaireId, editionId } = await editionOuverte();
+    const ouverte = await rejet(archiverQuestionnaire(questionnaireId));
+    expect(ouverte).toBeInstanceOf(ErreurEtat);
+    expect((ouverte as InstanceType<typeof ErreurEtat>).edition).toEqual({ id: editionId, numero: 1 });
+    expect((ouverte as Error).message).toMatch(/^L’édition n° 1 est encore ouverte\./);
+
+    await cloreEdition(editionId);
+    const { editionId: brouillon } = await nouvelleEdition(questionnaireId);
+    const refus = await rejet(archiverQuestionnaire(questionnaireId));
+    expect((refus as InstanceType<typeof ErreurEtat>).edition).toEqual({ id: brouillon, numero: 2 });
+    expect((refus as Error).message).toMatch(/^L’édition n° 2 est un brouillon\. .*supprimez ce brouillon/);
+    expect((await etat.base!.collection('questionnaires').doc(questionnaireId).get()).get('archive')).toBeUndefined();
+    expect((await journal()).filter((entree) => entree.action === 'archivage')).toEqual([]);
+  });
+
+  it('archivé : qui et quand, au document et au journal ; la liste et la page le disent ; rien n’est effacé', async () => {
+    const { questionnaireId, editionId } = await editionOuverte();
+    await poserTentative(editionId, 'uid-a', 1, terminee('empreinte-de-fixture', T0, true));
+    await cloreEdition(editionId);
+    const envoisAvant = (await etat.base!.collection('envois').get()).size;
+
+    const archive = await archiverQuestionnaire(questionnaireId);
+
+    expect(archive).toEqual({ leMs: expect.any(Number), par: 'justine@medere.fr' });
+    expect((await journal()).filter((entree) => entree.action === 'archivage')).toEqual([
+      { action: 'archivage', questionnaireId, par: 'justine@medere.fr', le: expect.any(Timestamp) },
+    ]);
+    expect((await lireQuestionnaire(questionnaireId))?.archive).toEqual(archive);
+    expect((await listerQuestionnaires()).find((q) => q.id === questionnaireId)?.archive).toEqual(archive);
+    // Les résultats, leurs tentatives et leurs envois restent.
+    expect((await lireEdition(editionId))?.statut).toBe('close');
+    expect((await resultatsEdition(editionId)).compteurs.salaries).toBe(1);
+    expect((await etat.base!.collection('envois').get()).size).toBe(envoisAvant);
+  });
+
+  it('archivé, il ne reçoit plus d’édition ; désarchivé, il en reçoit de nouveau, et le journal garde les deux gestes', async () => {
+    const { questionnaireId, editionId } = await editionOuverte();
+    await cloreEdition(editionId);
+    await archiverQuestionnaire(questionnaireId);
+
+    const refus = await rejet(nouvelleEdition(questionnaireId));
+    expect(refus).toBeInstanceOf(ErreurEtat);
+    expect((refus as Error).message).toMatch(/archivé/);
+    expect(await rejet(archiverQuestionnaire(questionnaireId))).toBeInstanceOf(ErreurEtat);
+
+    await desarchiverQuestionnaire(questionnaireId);
+    expect((await lireQuestionnaire(questionnaireId))?.archive).toBeNull();
+    expect(await rejet(desarchiverQuestionnaire(questionnaireId))).toBeInstanceOf(ErreurEtat);
+    const { editionId: suivante } = await nouvelleEdition(questionnaireId);
+    expect((await lireEdition(suivante))?.numero).toBe(2);
+    expect((await journal()).map((entree) => entree.action).filter((a) => a === 'archivage' || a === 'desarchivage')).toEqual(
+      expect.arrayContaining(['archivage', 'desarchivage']),
+    );
+  });
+
+  it('un brouillon glissé sous un questionnaire archivé, hors de l’outil : il ne s’ouvre pas', async () => {
+    const { questionnaireId, editionId } = await editionOuverte();
+    await cloreEdition(editionId);
+    const { editionId: brouillon } = await nouvelleEdition(questionnaireId);
+    // L'archivage refuserait ce brouillon : il est posé directement en base.
+    await etat.base!.collection('questionnaires').doc(questionnaireId).update({
+      archive: { le: Timestamp.now(), par: 'justine@medere.fr' },
+    });
+    const refus = await rejet(ouvrir(brouillon));
+    expect(refus).toBeInstanceOf(ErreurEtat);
+    expect((refus as Error).message).toMatch(/archivé/);
+    expect((await lireEdition(brouillon))?.statut).toBe('brouillon');
+  });
+
+  it('exige la qualité, et un questionnaire qui existe', async () => {
+    expect(await rejet(archiverQuestionnaire('absent'))).toBeInstanceOf(ErreurIntrouvable);
+    expect(await rejet(desarchiverQuestionnaire('a/b'))).toBeInstanceOf(ErreurIntrouvable);
+  });
 });

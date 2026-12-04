@@ -5,7 +5,7 @@ import { createTransport, type NodemailerError, type SMTPSentMessageInfo, type T
 import { estAdresseSimple } from '@/lib/auth/domaine';
 import { recetteSansSmtp } from '@/lib/env/recette';
 import { envServeur } from '@/lib/env/serveur';
-import type { DestinataireRefuse } from '@/lib/questionnaires/envoi';
+import type { DestinataireRefuse, NatureEchec } from '@/lib/questionnaires/envoi';
 
 /**
  * L'envoi d'un mail par le SMTP de Gmail, de `MAIL_EXPEDITEUR`, authentifié
@@ -58,12 +58,15 @@ const DELAI_ENVOI_MS = 20_000;
  * `envois/…/derniereErreur`.
  */
 export class ErreurEnvoi extends Error {
+  /** Ce qui ne va pas, rangé pour l'écran de la qualité (`phraseEchec`) ; le message reste au journal. */
+  readonly nature: NatureEchec;
   /** Le code de réponse SMTP (`535`, `550`…), quand le serveur en a rendu un. */
   readonly codeSmtp: number | null;
 
-  constructor(message: string, codeSmtp: number | null = null) {
+  constructor(message: string, nature: NatureEchec, codeSmtp: number | null = null) {
     super(message);
     this.name = 'ErreurEnvoi';
+    this.nature = nature;
     this.codeSmtp = codeSmtp;
   }
 }
@@ -186,24 +189,34 @@ function erreurEnvoiDe(erreur: NodemailerError): ErreurEnvoi | null {
       return new ErreurEnvoi(
         `Le serveur SMTP a refusé l'authentification${entre} : vérifiez MAIL_EXPEDITEUR ` +
           `et le mot de passe d'application.${suite}`,
+        'authentification',
         code,
       );
     case 'EENVELOPE':
-      return new ErreurEnvoi(`Le serveur SMTP a refusé l'expéditeur ou les destinataires${entre}.${suite}`, code);
+      return new ErreurEnvoi(
+        `Le serveur SMTP a refusé l'expéditeur ou les destinataires${entre}.${suite}`,
+        'refusServeur',
+        code,
+      );
     case 'EMESSAGE':
-      return new ErreurEnvoi(`Le serveur SMTP a refusé le message${entre}.${suite}`, code);
+      return new ErreurEnvoi(`Le serveur SMTP a refusé le message${entre}.${suite}`, 'refusServeur', code);
     case 'ETIMEDOUT':
       return new ErreurEnvoi(
         `Serveur SMTP injoignable : aucune réponse dans les délais (${erreur.timeoutType ?? 'délai dépassé'}).`,
+        'injoignable',
         code,
       );
     // Le seul signal passé à `sendMail` est le délai d'ensemble.
     case 'EABORT':
-      return new ErreurEnvoi(`Serveur SMTP injoignable : envoi inachevé en ${DELAI_ENVOI_MS / 1000} secondes.`);
+      return new ErreurEnvoi(
+        `Serveur SMTP injoignable : envoi inachevé en ${DELAI_ENVOI_MS / 1000} secondes.`,
+        'injoignable',
+      );
     default:
       if (INJOIGNABLE.has(erreur.code ?? '')) {
         return new ErreurEnvoi(
           `Serveur SMTP injoignable (${erreur.code}${erreur.originalCode ? `, ${erreur.originalCode}` : ''})${entre}.${suite}`,
+          'injoignable',
           code,
         );
       }
@@ -228,10 +241,10 @@ function destinataires(a: MessageAEnvoyer['a']): readonly string[] {
  */
 export async function envoyerMail(message: MessageAEnvoyer): Promise<EnvoiFait> {
   const liste = destinataires(message.a);
-  if (liste.length === 0) throw new ErreurEnvoi('Aucun destinataire : le message ne peut pas partir.');
+  if (liste.length === 0) throw new ErreurEnvoi('Aucun destinataire : le message ne peut pas partir.', 'adresse');
   for (const adresse of liste) {
     if (!estAdresseSimple(adresse)) {
-      throw new ErreurEnvoi(`Adresse du destinataire inutilisable : « ${adresse.slice(0, 100)} ».`);
+      throw new ErreurEnvoi(`Adresse du destinataire inutilisable : « ${adresse.slice(0, 100)} ».`, 'adresse');
     }
   }
 
@@ -272,7 +285,10 @@ export async function envoyerMail(message: MessageAEnvoyer): Promise<EnvoiFait> 
   if (acceptes.length === 0) {
     // Nodemailer lève quand tous les destinataires sont refusés ; une réponse
     // sans aucun accepté est lue de même : rien n'est parti, c'est un échec.
-    throw new ErreurEnvoi('Le serveur SMTP n’a accepté aucun destinataire : le message n’est pas parti.');
+    throw new ErreurEnvoi(
+      'Le serveur SMTP n’a accepté aucun destinataire : le message n’est pas parti.',
+      'refusServeur',
+    );
   }
   // Le code de chaque refus vient de l'erreur que Nodemailer pose sur le
   // destinataire (`rejectedErrors`, `recipient`) ; son texte n'est pas gardé.

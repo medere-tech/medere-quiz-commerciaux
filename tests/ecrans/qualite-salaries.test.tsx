@@ -91,7 +91,7 @@ function donnees(remplacements: Partial<ResultatsEdition> = {}): ResultatsEditio
         pourcentage: 75,
         reussi: false,
         planRemis: 'consolidation',
-        mail: { envoiId: 'e2_karim_2', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550', definitif: true },
+        mail: { envoiId: 'e2_karim_2', statut: 'echec', envoyeLeMs: null, tentatives: 5, derniereErreur: '550', definitif: true, natureErreur: 'refusServeur' },
         rappel: rappel('karim', 2),
       }),
       passation('lea', 1, {
@@ -185,6 +185,13 @@ describe('une ligne par salarié', () => {
     const envoi = lea.querySelector('.salaries-rappel');
     expect(envoi?.textContent).toContain('Rappel');
     expect(envoi?.textContent).toContain('En échec');
+    // Le motif suit l'échec, neutre comme lui. Ce rappel est plus ancien que le champ : il le dit.
+    expect(envoi?.querySelector('.salaries-envoi-motif')?.textContent).toMatch(/^Le motif de cet échec n’a pas été enregistré/);
+    // Le mail de fin de Karim, refusé par le serveur, se lit dans ses tentatives : la cause probable, sans le code.
+    fireEvent.click(within(ligne('Karim Diallo')).getByRole('button', { name: /les tentatives de Karim Diallo/ }));
+    const motifs = [...container.querySelectorAll('.salaries-envoi-motif')].map((motif) => motif.textContent ?? '');
+    expect(motifs.filter((motif) => motif.startsWith('Le serveur de messagerie a refusé ce mail'))).toHaveLength(1);
+    expect(motifs.join(' ')).not.toContain('550');
     for (const salarieLigne of container.querySelectorAll('.salaries-ligne')) {
       expect(salarieLigne.innerHTML).not.toContain(TRACES.alert);
       expect(salarieLigne.innerHTML).not.toContain('danger');

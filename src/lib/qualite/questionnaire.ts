@@ -1,7 +1,13 @@
 import type { Route } from 'next';
 
 import type { TonEtiquette } from '@/composants/questionnaires/EtiquetteQuestionnaire';
-import { cheminEditionQualite, LIBELLE_STATUT_EDITION, TON_STATUT_EDITION } from '@/lib/qualite/liste';
+import {
+  cheminEditionQualite,
+  LIBELLE_STATUT_EDITION,
+  refusVers,
+  TON_STATUT_EDITION,
+  type RefusArchivage,
+} from '@/lib/qualite/liste';
 import { dateDuMail } from '@/lib/questionnaires/mail';
 import { heureParis } from '@/lib/questionnaires/presentation';
 import type { StatutEdition } from '@/lib/serveur/lecture-edition';
@@ -41,6 +47,67 @@ export function messageSuppressionRefusee(ouvertes: number): string {
   return `Ce questionnaire ne peut pas être supprimé : ${raisonSuppressionRefusee(ouvertes)}`;
 }
 
+/* ------------------------------------------------------------- archivage */
+
+/**
+ * Archiver un questionnaire le sort de la liste courante, sans rien effacer :
+ * ses éditions, leurs résultats, leurs envois et le journal restent, et il se
+ * désarchive. **Toutes ses éditions doivent être closes** : il n'y a pas de
+ * troisième état, clore existe déjà et dit ce qu'il fait.
+ *
+ * L'édition qui empêche l'archivage, ou `null` : une édition ouverte d'abord —
+ * c'est elle qui reçoit des passations —, sinon un brouillon. Le serveur juge
+ * avec cette fonction-ci, dans sa transaction ; la page l'annonce avec elle.
+ */
+export function editionQuiEmpecheLArchivage<E extends { id: string; numero: number; statut: StatutEdition }>(
+  editions: readonly E[],
+): E | null {
+  return (
+    editions.find((edition) => edition.statut === 'ouverte') ??
+    editions.find((edition) => edition.statut === 'brouillon') ??
+    null
+  );
+}
+
+/** Le refus, tel que le serveur le lève (`archiverQuestionnaire`, 409) et que la page l'annonce. */
+export function messageArchivageRefuse(edition: { numero: number; statut: StatutEdition }): string {
+  const regle = 'Un questionnaire ne s’archive qu’une fois toutes ses éditions closes';
+  if (edition.statut === 'ouverte') {
+    return (
+      `L’édition n° ${edition.numero} est encore ouverte. ${regle} : clôturez-la depuis ses résultats, ` +
+      'puis revenez archiver le questionnaire.'
+    );
+  }
+  return (
+    `L’édition n° ${edition.numero} est un brouillon. ${regle} : supprimez ce brouillon dans la liste des ` +
+    'éditions, puis revenez archiver le questionnaire.'
+  );
+}
+
+// Dans `liste.ts`, que le composant client d'archivage importe : ce module-ci
+// tirerait dans son paquet le rendu des mails et des dates (+7,8 ko pour B2,
+// mesuré le 4 décembre 2026).
+export { refusVers, type RefusArchivage } from '@/lib/qualite/liste';
+
+/** Le refus d'archivage que la page annonce avant de rien demander, ou `null`. Le serveur rejuge. */
+export function refusDArchivage(detail: Pick<DetailPourLaPage, 'editions'>): RefusArchivage | null {
+  const enCause = editionQuiEmpecheLArchivage(detail.editions);
+  return enCause && refusVers(enCause.id, enCause.numero, messageArchivageRefuse(enCause));
+}
+
+/**
+ * « Archivé le 7 décembre 2026 à 10 h 12, par justine@medere.fr. » ; `null`
+ * pour un questionnaire en cours.
+ */
+export function phraseArchive(archive: DetailPourLaPage['archive']): string | null {
+  if (archive === null) return null;
+  const quand =
+    archive.leMs === null
+      ? 'Archivé à une date inconnue'
+      : `Archivé le ${jour(archive.leMs)} à ${heureParis(archive.leMs)}`;
+  return `${quand}, par ${archive.par}.`;
+}
+
 /* ------------------------------------------------------------- éditions */
 
 /** Ce que l'écran lit d'un questionnaire : la forme de `DetailQuestionnaire`. */
@@ -56,6 +123,8 @@ export type DetailPourLaPage = {
     salariesAyantTermine: number;
   }[];
   destinatairesRapport: readonly string[] | null;
+  /** Qui l'a archivé, et quand ; `null` pour un questionnaire en cours. */
+  archive: { leMs: number | null; par: string } | null;
   historiqueDestinataires: readonly {
     par: string;
     leMs: number | null;

@@ -1773,6 +1773,36 @@ vaut 15,5 ko partout ; le JS, 59,6 ko pour l'attestation, 61,5 à 68 ko pour les
 édition (B3 à B6, qui porte l'éditeur), et 215,1 ko pour l'accueil commercial,
 que ce lot ne touche pas.
 
+### Après la tâche 16 — trace des échecs et archivage, mesurés le 4 décembre 2026
+
+Même harnais. Trois écrans de plus : la section des archivés dépliée (B1), un
+questionnaire archivé (B2), et B6 avec un mail en échec, ligne dépliée — l'échec
+posé sur l'émulateur par `recette:mesures`, le serveur de recette ne faisant
+échouer aucun envoi.
+
+**Aux trois largeurs, sur les quinze écrans : aucun débordement, aucun
+chevauchement, rien hors de la fenêtre.**
+
+| Écran | Prêt (360 · 375 · 1280) | Transféré |
+|---|---|---|
+| B1, section des archivés dépliée | 242 · 310 · 284 ms | 352 ko |
+| B2, un questionnaire archivé | 343 · 195 · 210 ms | 367 à 368 ko |
+| B6, un mail en échec, ligne dépliée | 514 · 365 · 473 ms | 396 à 404 ko |
+
+Les douze écrans de la tâche 16 restent dans leurs fourchettes, de même que
+les clics : B1 → B2, 38 à 61 ms puis 355 à 394 ms ; B6 → B7, 27 à 51 ms puis
+331 à 364 ms. Un second passage, sur une machine à 1,2 Go de mémoire libre, a
+doublé tous les délais, écrans non touchés compris : il ne mesure que la
+machine, et n'est pas retenu.
+
+**Par route, deux hausses, chiffrées** : B2 passe de 69,2 à **70,0 ko** de JS
+(le bouton, le dialogue et le bandeau d'archivage), B3 à B6 de 100,3 à
+**101,8 ko** (le motif d'un échec dit en clair). Une troisième a été attrapée
+avant livraison : le composant d'archivage importait `refusVers` depuis
+`lib/qualite/questionnaire.ts`, qui tire le rendu des mails et des dates — B2
+montait à **77,0 ko**. `refusVers` vit désormais dans `lib/qualite/liste.ts`,
+déjà chargé par B2.
+
 ### Lot 10 — ce que pèsent les écrans authentifiés
 
 Même harnais qu'au lot 8, mêmes conditions (Pixel 7 émulé, 9 Mbps, 85 ms,
@@ -3003,28 +3033,28 @@ plus urgente à la moins urgente.
 
 **Urgent, ou qui le deviendra à la mise en service**
 
-1. **Un échec d'envoi ne laisse aucune trace hors de la base.** Trouvé le
-   4 décembre 2026 en écrivant la séquence de mise en service. `envoyer`
-   (`src/lib/serveur/envois.ts`) écrit le motif dans `envois/{id}.derniereErreur`
-   et rend `'echec'`, sans rien journaliser ; et `derniereErreur` n'atteint
-   aucun écran (seul `rapportClotureEnEchec.motif` est affiché). Un mot de passe
-   d'application révoqué se lirait donc « En échec » dans B6, sans motif ni
-   ligne dans les journaux Vercel : seule la console Firebase le montre.
-   *Coût* : une ligne de journal par échec, et son test ; l'affichage du motif
-   à la qualité attend le point suivant. *Urgence* : réelle dès samedi, la
-   séquence de mise en service contourne en lisant la base
-   (`docs/mise-en-service.md`, étape 10).
-2. **Les motifs SMTP en langage de machine.** Noté seulement dans
+1. **Un échec d'envoi ne laisse aucune trace hors de la base — fermé le
+   5 décembre 2026.** Chaque échec écrit une ligne au journal du serveur
+   (`journaliserEchec`, `src/lib/serveur/envois.ts`), motif technique entier :
+   `console.warn` tant qu'une reprise viendra, `console.error` au troisième.
+   Et l'échec est rangé dans une nature (`envois/{id}.natureErreur`,
+   `NATURES_ECHEC`) que B6 dit en clair : ce qui ne va pas, et qui prévenir
+   (`phraseEchec`, `src/lib/questionnaires/envoi.ts`). Un échec antérieur au
+   champ dit que son motif n'a pas été enregistré.
+2. **Les motifs SMTP en langage de machine.** Ils ne s'affichent plus — B6
+   montre la nature, le texte reste au journal —, mais restent écrits pour
+   une machine dans `derniereErreur`, que seule la console Firebase lit. Noté seulement dans
    `.superpowers/sdd/2026-11-25-questionnaires/tentatives-M-report.md`
    (« Inventaire des textes qui remontent à l'écran qualité »), jusqu'à cette
    liste. Six textes de `src/lib/mail/smtp.ts` (l. 162 à 210) portent un code
    SMTP, une réponse brute du serveur, un identifiant Nodemailer, un nom de
    variable ou une adresse nominative. Restent ouverts trois points de ce
-   rapport : la formulation de « Aucun destinataire », le préfixe redondant du
-   refus de `produireRapportFinal` (« Le rapport final ne peut toujours pas être
-   établi. » devant un motif qui dit déjà de cliquer ce bouton), et la consigne
-   du motif d'adresse absente, juste pour la clôture mais fausse pour un rapport
-   hebdomadaire. *Coût* : réécrire ces textes avec deux registres — une phrase
+   rapport : la formulation de « Aucun destinataire » (un texte de `smtp.ts`,
+   avec les autres), et la consigne du motif d'adresse absente, juste pour la
+   clôture mais fausse pour un rapport hebdomadaire — sans effet visible : un
+   rapport hebdomadaire non établi ne s'affiche nulle part, il se journalise.
+   Le préfixe redondant du refus de `produireRapportFinal` est fermé le
+   5 décembre 2026 (`MESSAGE_SANS_ADRESSE_RAPPORT_FINAL`). *Coût* : réécrire ces textes avec deux registres — une phrase
    pour Justine, le détail pour le journal —, aligner les tests. *Urgence* : liée
    au point 1 ; aucune tant que les motifs ne s'affichent pas.
 3. **La composition de séance n'a pas de message d'erreur à elle** quand
@@ -3120,6 +3150,17 @@ couleur des marges de l'attestation est écrite `#302d2d` en dur dans les règle
 propriété personnalisée n'est pas assurée d'être héritée dans une zone de
 marge ; et la ligne « Effectif porté de A à B le … » du rapport reste dans le
 code (« Lot suivant — le document de réglages qualité »).
+
+**Ajouté et fermé le 5 décembre 2026 : l'archivage d'un questionnaire.**
+`archiverQuestionnaire` et `desarchiverQuestionnaire`
+(`src/lib/serveur/questionnaires.ts`), route
+`/api/qualite/questionnaires/{id}/archive`. Réversible ; refusé tant qu'une
+édition n'est pas close — un brouillon compris —, et le refus mène à elle ;
+journalisé (`archivage`, `desarchivage`) ; un questionnaire archivé ne reçoit
+plus d'édition, n'en ouvre plus, et ne déclenche plus aucun rapport d'état
+(`rapporterEdition` rend `'archive'`). Rien n'est effacé. Dans B1, une section
+repliée en bas ; dans B2, un bandeau et « Désarchiver ». Aucun dessin : bâti
+avec les composants du système, comme « Supprimer le questionnaire ».
 
 **Fermés depuis leur report, vérifiés dans le code** : les quatre mineurs
 reportés à la tâche 11 — `majLeMs` exposé, lecture des résultats en transaction

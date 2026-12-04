@@ -2,7 +2,7 @@ import type { TonEtiquette } from '@/composants/questionnaires/EtiquetteQuestion
 import { etatEnvoi, type EtatEnvoiVue } from '@/lib/qualite/resultats';
 import { decrireTentatives } from '@/lib/questionnaires/comptes';
 import { LIBELLES_STATUT, type StatutPassationLigne } from '@/lib/questionnaires/csv';
-import type { StatutEnvoi } from '@/lib/questionnaires/envoi';
+import { phraseEchec, type NatureEchec, type StatutEnvoi } from '@/lib/questionnaires/envoi';
 import { pourcentageDuMail } from '@/lib/questionnaires/mail';
 import type { NaturePlan } from '@/lib/questionnaires/plan';
 import { instantParis, jourParis, pluriel } from '@/lib/questionnaires/presentation';
@@ -33,6 +33,7 @@ type RappelALEcran = {
   statut: StatutEnvoi;
   envoyeLeMs: number | null;
   definitif: boolean;
+  natureErreur: NatureEchec | null;
   motifCaduc: string | null;
 };
 
@@ -59,7 +60,13 @@ export type PassationALEcran = {
   termineLeMs: number | null;
   pourcentage: number | null;
   planRemis: NaturePlan | null;
-  mail: { envoiId: string; statut: StatutEnvoi; envoyeLeMs: number | null; definitif: boolean } | null;
+  mail: {
+    envoiId: string;
+    statut: StatutEnvoi;
+    envoyeLeMs: number | null;
+    definitif: boolean;
+    natureErreur: NatureEchec | null;
+  } | null;
   rappel: RappelALEcran | null;
   interrompueLeMs: number | null;
 };
@@ -67,7 +74,10 @@ export type PassationALEcran = {
 export type EnvoiSalarieVue = EtatEnvoiVue & {
   /** L'identifiant du document `envois/…`, celui que « Relancer » attend. */
   envoiId: string;
-  /** Pourquoi un rappel n'est plus dû, tel que le serveur l'écrit ; `null` sinon. */
+  /**
+   * Pourquoi un rappel n'est plus dû, tel que le serveur l'écrit, ou, sur un
+   * échec, ce qui ne va pas et qui prévenir (`phraseEchec`) ; `null` sinon.
+   */
   motif: string | null;
 };
 
@@ -134,7 +144,14 @@ const LIBELLES_PLAN_TABLEAU: Readonly<Record<NaturePlan, string>> = {
 };
 
 function envoi(
-  source: { envoiId: string; statut: StatutEnvoi; envoyeLeMs: number | null; definitif: boolean; motifCaduc?: string | null },
+  source: {
+    envoiId: string;
+    statut: StatutEnvoi;
+    envoyeLeMs: number | null;
+    definitif: boolean;
+    natureErreur: NatureEchec | null;
+    motifCaduc?: string | null;
+  },
   maintenantMs: number,
 ): EnvoiSalarieVue {
   const { ton, texte, relancer } = etatEnvoi(source, maintenantMs);
@@ -142,7 +159,7 @@ function envoi(
     envoiId: source.envoiId,
     ton,
     texte,
-    motif: source.statut === 'caduc' ? (source.motifCaduc ?? null) : null,
+    motif: source.statut === 'caduc' ? (source.motifCaduc ?? null) : phraseEchec(source.statut, source.natureErreur),
     relancer,
   };
 }

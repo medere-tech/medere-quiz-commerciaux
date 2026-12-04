@@ -255,8 +255,9 @@ le lien du rapport.
 
 **Ce qu'il laisse en base, et c'est définitif** : une édition ouverte ne se
 supprime plus (`supprimerQuestionnaire` refuse dès qu'une édition a été
-ouverte). Le questionnaire d'essai restera dans la liste de Justine. D'où un
-titre qui le dit.
+ouverte). Rien ne s'efface, mais une fois l'édition close, l'essai **s'archive**
+(étape 7) : il quitte la liste de Justine pour la section repliée « Questionnaires
+archivés », sans rien perdre. D'où un titre qui le dit quand même.
 
 1. `/qualite` → **Nouveau questionnaire**, titre
    **« Essai de mise en service — ne pas diffuser »**.
@@ -270,14 +271,19 @@ titre qui le dit.
    le seul destinataire — et vérifie au passage le lien
    `VERCEL_PROJECT_PRODUCTION_URL` : il doit mener au site de production.
 
-**Si le mail n'arrive pas** : B6 dit « En échec ». Le motif exact n'est **ni à
-l'écran ni dans les journaux Vercel** — un échec d'envoi ne journalise rien.
-Il est en base : console Firebase → Firestore → `envois` → le document qui
-commence par l'identifiant de l'édition → champ `derniereErreur`. Lecture
-seule : ne rien modifier là. Un `535` est un mot de passe
-d'application refusé — mauvaise boîte, ou révoqué : en recréer un (Annexe A),
-remplacer la variable, **Redeploy**. La reprise de 8 h UTC renverra le mail ;
-« Relancer » ne s'offre qu'après trois échecs automatiques.
+7. **Archiver l'essai** : page du questionnaire → **Archiver le questionnaire**.
+   Il quitte la liste courante ; le journal garde qui et quand.
+
+**Si le mail n'arrive pas** : B6 dit « En échec », avec le motif en clair sous
+la ligne — ce qui ne va pas, et qui prévenir. **Le détail technique est dans
+les journaux Vercel** : Logs, recherche `en échec`. Chaque échec y écrit une
+ligne `Envoi {id} ({type}) en échec, tentative n/3 … Nature : … Motif : …` —
+en avertissement tant qu'une reprise automatique viendra, en erreur au
+troisième échec, quand seul « Relancer » le fera repartir. Le motif y est
+entier, non tronqué. Un `535` est un mot de passe d'application refusé —
+mauvaise boîte, ou révoqué : en recréer un (Annexe A), remplacer la variable,
+**Redeploy**. La reprise de 8 h UTC renverra le mail ; « Relancer » ne s'offre
+qu'après trois échecs automatiques.
 **Si le rapport de clôture échoue** sur le lien : vérifier le réglage des
 variables système (étape 1), **Redeploy**.
 
@@ -291,6 +297,38 @@ vraies règles, que rien de ce lot ne l'a touché. Mêmes trois sources que
 l'Annexe B, étape 5 : l'écran, la console du navigateur (F12), les journaux
 Vercel (recherche `Panne navigateur`). **Une seule qui signale un refus : retour
 arrière.**
+
+---
+
+## 12. Après la fusion : l'essai d'abord, les salariés ensuite
+
+La mise en service s'arrête à l'étape 11. **Aucun questionnaire n'est ouvert aux
+salariés ce jour-là.** Les textes sont ceux de Justine — quinze questions, deux
+plans d'action, les mails —, remis à Déthié ; c'est Claude qui les saisit, ni
+Justine à la main, ni Déthié.
+
+1. **Deux questionnaires, même contenu, remplis par les routes qualité** — jamais
+   écrits par le SDK Admin : les validations du serveur s'exercent, c'est aussi
+   leur épreuve.
+   - **« Respect et égalité »** : le vrai. Il **reste en brouillon**.
+   - **« Essai — ne pas diffuser »** : la copie, qui sert au test.
+
+   Deux questionnaires, pas deux éditions du même : archiver l'essai
+   emporterait le vrai. Le remplissage passe d'abord sur les émulateurs, avec
+   les mêmes routes : un texte que le serveur refuse se découvre là, pas en
+   production. Tant qu'aucune édition n'est ouverte, les deux se suppriment
+   entièrement.
+2. **On ouvre l'essai.** Justine et Déthié le passent en entier, du lien reçu
+   jusqu'à l'attestation.
+3. **Les retours de Justine.** Un texte qui change se corrige dans le vrai,
+   encore brouillon.
+4. **Elle archive l'essai** — page du questionnaire → **Archiver le
+   questionnaire**. Il quitte sa liste, ne déclenche plus de rapport, et reste
+   consultable dans « Questionnaires archivés » : rien n'est effacé.
+   **Alors seulement, on ouvre le vrai aux salariés.**
+
+Pendant ces jours-là, **les journaux Vercel sont le témoin** : une ligne
+`Envoi … en échec` en erreur veut dire qu'un mail ne repartira plus seul.
 
 ---
 

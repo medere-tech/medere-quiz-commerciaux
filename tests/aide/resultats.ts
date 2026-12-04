@@ -110,6 +110,7 @@ export function passation(uid: string, numero: number, remplacements: Partial<Pa
       tentatives: 1,
       derniereErreur: null,
       definitif: false,
+      natureErreur: null,
     },
     rappel: null,
     interrompueLeMs: null,
@@ -123,6 +124,7 @@ export function rappel(uid: string, numero: number, remplacements: Partial<Rappe
     statut: 'envoye',
     envoyeLeMs: Date.UTC(2026, 11, 11, 8, 2),
     definitif: false,
+    natureErreur: null,
     motifCaduc: null,
     ...remplacements,
   };

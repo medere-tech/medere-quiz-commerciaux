@@ -31,6 +31,7 @@ const RESUMES: ResumePourLaListe[] = [
     salariesAyantTermine: 14,
     envoisEnEchec: 1,
     envoisEnAttenteDeReprise: 1,
+    archive: null,
   },
   {
     id: 'q2',
@@ -39,6 +40,7 @@ const RESUMES: ResumePourLaListe[] = [
     salariesAyantTermine: 31,
     envoisEnEchec: 0,
     envoisEnAttenteDeReprise: 0,
+    archive: null,
   },
   {
     id: 'q3',
@@ -47,6 +49,7 @@ const RESUMES: ResumePourLaListe[] = [
     salariesAyantTermine: 0,
     envoisEnEchec: 0,
     envoisEnAttenteDeReprise: 0,
+    archive: null,
   },
 ];
 
@@ -99,6 +102,34 @@ describe('B1 · la liste', () => {
     expect(seconde!.querySelector('.qualite-ligne-envois-colonne')?.textContent).toBe('Aucun envoi en échec');
     // Sous le titre (1024, téléphone), seulement quand il y a quelque chose à dire.
     expect(seconde!.querySelector('.qualite-ligne-envois-sous')).toBeNull();
+  });
+
+  it('un questionnaire archivé quitte la liste courante pour la section repliée du bas, toujours un lien', () => {
+    const archive = { leMs: Date.UTC(2026, 11, 7, 9), par: 'justine@medere.fr' };
+    const { container } = render(
+      <ListeQuestionnaires lignes={[...RESUMES, { ...RESUMES[1]!, id: 'q4', titre: 'Essai de Justine', archive }].map(ligneQuestionnaire)} />,
+    );
+    const courante = screen.getByRole('list', { name: 'Questionnaires' });
+    expect(within(courante).queryByText('Essai de Justine')).toBeNull();
+    const section = container.querySelector('details.qualite-archives');
+    expect(section).toBeTruthy();
+    // Repliée par défaut : l'essai n'encombre pas la liste.
+    expect((section as HTMLDetailsElement).open).toBe(false);
+    expect(section?.querySelector('summary')?.textContent).toBe('Questionnaires archivés (1)');
+    const archives = within(section as HTMLElement).getByRole('list', { name: 'Questionnaires archivés', hidden: true });
+    expect(within(archives).getAllByRole('link', { hidden: true }).map((lien) => lien.getAttribute('href'))).toEqual([
+      '/qualite/questionnaires/q4',
+    ]);
+  });
+
+  it('sans questionnaire archivé, pas de section ; tous archivés, la liste courante le dit', () => {
+    const { container, unmount } = render(<ListeQuestionnaires lignes={RESUMES.map(ligneQuestionnaire)} />);
+    expect(container.querySelector('.qualite-archives')).toBeNull();
+    unmount();
+    const archive = { leMs: null, par: 'justine@medere.fr' };
+    render(<ListeQuestionnaires lignes={RESUMES.map((r) => ligneQuestionnaire({ ...r, archive }))} />);
+    expect(screen.getByText('Aucun questionnaire en cours : tous sont archivés.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Questionnaires' })).toBeNull();
   });
 
   it('vide au premier usage : une invitation à créer le premier', () => {

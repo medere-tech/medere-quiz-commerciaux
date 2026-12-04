@@ -7,6 +7,8 @@ import {
   lignesEditions,
   lignesHistorique,
   messageSuppressionRefusee,
+  phraseArchive,
+  refusDArchivage,
   refusDeSuppression,
   type DetailPourLaPage,
 } from '@/lib/qualite/questionnaire';
@@ -46,6 +48,7 @@ const DETAIL: DetailPourLaPage = {
     { id: 'e1', numero: 1, statut: 'close', ouverteLeMs: JUIN, closeLeMs: JUIN_FIN, salariesAyantTermine: 1 },
   ],
   destinatairesRapport: ['justine@medere.fr', 'harry@medere.fr'],
+  archive: null,
   historiqueDestinataires: [
     {
       par: 'justine@medere.fr',
@@ -63,6 +66,8 @@ function page(detail: DetailPourLaPage = DETAIL) {
       titre={detail.titre}
       editions={lignesEditions(detail)}
       refusDeSuppression={refusDeSuppression(detail)}
+      refusDArchivage={refusDArchivage(detail)}
+      archive={phraseArchive(detail.archive)}
       destinataires={detail.destinatairesRapport}
       historique={lignesHistorique(detail.historiqueDestinataires)}
       domaine="medere.fr"
@@ -196,6 +201,61 @@ describe('B2 · supprimer le questionnaire', () => {
     expect(await within(dialogue).findByRole('alert')).toHaveProperty('textContent', messageSuppressionRefusee(1));
     expect(remplacer).not.toHaveBeenCalled();
     sansRienDeTechnique();
+  });
+});
+
+describe('B2 · archiver le questionnaire', () => {
+  const CLOS = { ...DETAIL, editions: [DETAIL.editions[2]!] };
+
+  it('une édition ouverte : le dialogue le dit, mène à elle, et ne demande rien au serveur', () => {
+    page();
+    fireEvent.click(screen.getByRole('button', { name: 'Archiver le questionnaire' }));
+    const dialogue = screen.getByRole('dialog', { name: 'Ce questionnaire ne peut pas encore être archivé' });
+    expect(dialogue.textContent).toContain('L’édition n° 2 est encore ouverte.');
+    expect(within(dialogue).getByRole('link', { name: 'Voir l’édition n° 2' }).getAttribute('href')).toBe('/qualite/editions/e2');
+    expect(within(dialogue).queryByRole('button', { name: 'Archiver le questionnaire' })).toBeNull();
+    expect(appels).toEqual([]);
+  });
+
+  it('toutes closes : une confirmation qui dit que rien n’est effacé, puis l’archivage et la relecture de la page', async () => {
+    serveur(() => reponse(200, { archive: { leMs: DECEMBRE, par: 'justine@medere.fr' } }));
+    page(CLOS);
+    fireEvent.click(screen.getByRole('button', { name: 'Archiver le questionnaire' }));
+    const dialogue = screen.getByRole('dialog', { name: `Archiver le questionnaire « ${DETAIL.titre} » ?` });
+    expect(dialogue.textContent).toContain('Rien n’est effacé');
+    expect(dialogue.textContent).toContain('vous pourrez le désarchiver');
+    fireEvent.click(within(dialogue).getByRole('button', { name: 'Archiver le questionnaire' }));
+
+    await waitFor(() => expect(relire).toHaveBeenCalledTimes(1));
+    expect(appels).toEqual([{ url: '/api/qualite/questionnaires/q1/archive', methode: 'POST', corps: undefined }]);
+  });
+
+  it('une édition ouverte entre-temps : le refus du serveur, et le lien vers l’édition qu’il nomme', async () => {
+    const message = 'L’édition n° 4 est encore ouverte. Un questionnaire ne s’archive qu’une fois toutes ses éditions closes.';
+    serveur(() => reponse(409, { erreur: message, edition: { id: 'e4', numero: 4 } }));
+    page(CLOS);
+    fireEvent.click(screen.getByRole('button', { name: 'Archiver le questionnaire' }));
+    const dialogue = screen.getByRole('dialog');
+    fireEvent.click(within(dialogue).getByRole('button', { name: 'Archiver le questionnaire' }));
+
+    expect(await within(dialogue).findByRole('alert')).toHaveProperty('textContent', message);
+    expect(within(dialogue).getByRole('link', { name: 'Voir l’édition n° 4' }).getAttribute('href')).toBe('/qualite/editions/e4');
+    expect(relire).not.toHaveBeenCalled();
+    sansRienDeTechnique();
+  });
+
+  it('archivé : le bandeau dit qui et quand, « Nouvelle édition » disparaît, « Désarchiver » relit la page', async () => {
+    serveur(() => reponse(204));
+    page({ ...CLOS, archive: { leMs: MODIFICATION, par: 'justine@medere.fr' } });
+    const bandeau = screen.getByRole('status');
+    expect(bandeau.textContent).toContain('Ce questionnaire est archivé');
+    expect(bandeau.textContent).toContain('Archivé le 3 juin 2026 à 10 h 12, par justine@medere.fr.');
+    expect(screen.queryByRole('button', { name: 'Archiver le questionnaire' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nouvelle édition' })).toBeNull();
+
+    fireEvent.click(within(bandeau).getByRole('button', { name: 'Désarchiver' }));
+    await waitFor(() => expect(relire).toHaveBeenCalledTimes(1));
+    expect(appels).toEqual([{ url: '/api/qualite/questionnaires/q1/archive', methode: 'DELETE', corps: undefined }]);
   });
 });
 
