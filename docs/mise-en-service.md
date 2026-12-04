@@ -110,6 +110,17 @@ une vérification ne donne pas le résultat attendu, on s'arrête là.
   **Le premier envoi réel se fait à la main**, sur une édition de recette,
   vers sa propre adresse : c'est lui qui vérifie la boîte et son mot de passe
   d'application, aucun test ne le peut.
+  **« Relancer » n'a jamais été cliqué hors des tests** (recette de la tâche 14,
+  4 décembre 2026) : même sur l'émulateur, il aurait tenté un envoi SMTP réel.
+  Il emprunte le chemin d'envoi du mail de fin, que le premier envoi réel
+  exerce. Mais le bouton ne s'offre que sur un envoi **en échec définitif**,
+  après trois tentatives automatiques, réparties sur plusieurs reprises
+  nocturnes : le jour de la mise en service, il n'y en aura aucun, et il ne
+  faut pas en provoquer un en production. Le geste se fait donc **au premier
+  « En échec » qui apparaît** dans les résultats d'une édition : cliquer
+  « Relancer », puis vérifier que la ligne passe à « Envoyé le … », que le
+  destinataire a reçu le mail. Tant que ce
+  geste n'a pas été fait, « Relancer » reste vérifié par les tests seuls.
 
 ---
 

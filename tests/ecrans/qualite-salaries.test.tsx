@@ -303,6 +303,21 @@ describe('« Relancer » le rappel d’un salarié', () => {
   });
 });
 
+describe('l’attestation', () => {
+  it('s’ouvre depuis l’en-tête, comme une page : un lien, pas un téléchargement', () => {
+    monter();
+    const lien = screen.getByRole('link', { name: 'Attestation' });
+    expect(lien.getAttribute('href')).toBe('/qualite/editions/e2/attestation');
+    expect(lien.hasAttribute('download')).toBe(false);
+  });
+
+  it('absente tant que personne n’a commencé', () => {
+    const base = resultats();
+    monter(resultats({ compteurs: { ...base.compteurs, salaries: 0 } }));
+    expect(screen.queryByRole('link', { name: 'Attestation' })).toBeNull();
+  });
+});
+
 describe('l’export CSV', () => {
   it('se télécharge depuis l’en-tête, par la route de l’export', () => {
     monter();

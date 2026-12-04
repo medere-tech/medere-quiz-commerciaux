@@ -102,8 +102,8 @@ vi.mock(import('@/lib/auth/connexion-client'), () => ({
   seDeconnecter: async () => {},
 }));
 
-const { default: DispositionQualite } = await import('@/app/qualite/layout');
-const { default: PageQualite } = await import('@/app/qualite/page');
+const { default: DispositionQualite } = await import('@/app/qualite/(espace)/layout');
+const { default: PageQualite } = await import('@/app/qualite/(espace)/page');
 
 const RESULTATS_CONFIDENTIELS = 'Contenu réservé à la qualité';
 
@@ -223,7 +223,8 @@ describe('La page B1, jugée à part de sa disposition', () => {
 });
 
 describe('Chaque page de l’espace qualité juge l’accès elle-même', () => {
-  // B2 à B7 viendront s'ajouter : la règle les attend, chacune avant toute lecture.
+  // B1, B2, B6 et B7, dans les groupes `(espace)` et `(impression)` : chacune juge
+  // l'accès avant toute lecture, et `generateMetadata` aussi quand elle existe (B7).
   it('la première instruction de chaque page est `accesQualite()`, suivie du refus', () => {
     const pages: string[] = [];
     const parcourir = (dossier: string) => {
@@ -234,7 +235,7 @@ describe('Chaque page de l’espace qualité juge l’accès elle-même', () => 
       }
     };
     parcourir('src/app/qualite');
-    expect(pages.length).toBeGreaterThan(0);
+    expect(pages).toHaveLength(4);
 
     for (const page of pages) {
       const code = readFileSync(page, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -242,6 +243,12 @@ describe('Chaque page de l’espace qualité juge l’accès elle-même', () => 
       expect(corps, page).not.toBeNull();
       expect(corps![1]!.trim(), page).toBe('const acces = await accesQualite();');
       expect(corps![2]!.trim(), page).toMatch(/^if \(acces\.statut !== 'ouvert'\) return /);
+      const metadonnees = /export\s+async\s+function\s+generateMetadata\s*\([^)]*\)[^{]*\{\s*([^\r\n]*)\r?\n\s*([^\r\n]*)/.exec(code);
+      if (code.includes('generateMetadata')) expect(metadonnees, `${page} (generateMetadata)`).not.toBeNull();
+      if (metadonnees) {
+        expect(metadonnees[1]!.trim(), `${page} (generateMetadata)`).toBe('const acces = await accesQualite();');
+        expect(metadonnees[2]!.trim(), `${page} (generateMetadata)`).toMatch(/^if \(acces\.statut !== 'ouvert'\) return /);
+      }
     }
   });
 });

@@ -2250,6 +2250,12 @@ Relevé le 26 novembre 2026, chaque point lu dans le code.
   définitifs (trois tentatives, `TENTATIVES_AUTOMATIQUES`) : ce sont ceux qui
   appellent « Relancer ». `envoisEnAttenteDeReprise` compte les échecs que la
   tâche planifiée reprendra d'elle-même.
+- **Chaque « Relancer » accepté s'inscrit dans `journalAudit`** (depuis le
+  4 décembre 2026) : `{ action: 'relance', envoiId, par, le }`, qui, quand, quel
+  envoi, rien de plus, dans la transaction qui réserve l'envoi. Une relance
+  refusée — mail déjà parti, bail tenu ailleurs, rappel sans objet — n'a rien
+  fait partir et ne s'inscrit pas. C'était la seule action de l'espace qualité
+  sans trace.
 - **Les statuts d'un envoi vivent à un seul endroit**,
   `src/lib/questionnaires/envoi.ts` : la liste des statuts (dont `caduc`, pour un
   rappel qui n'est plus dû), les types d'envoi (`fin`, `rappel`, `rapport`), le nombre de

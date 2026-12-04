@@ -76,6 +76,16 @@ export function ResultatsEdition({
                   Exporter en CSV
                 </Bouton>
               )}
+              {salaries.length > 0 && (
+                <Bouton
+                  taille="lg"
+                  variante="fantome"
+                  href={`/qualite/editions/${encodeURIComponent(vue.editionId)}/attestation` as Route}
+                  iconeGauche={<Icone nom="printer" taille={16} couleur="currentColor" />}
+                >
+                  Attestation
+                </Bouton>
+              )}
               {vue.cloture && (
                 <CloreEdition editionId={vue.editionId} numero={vue.numero} phrases={vue.cloture} taille="lg" />
               )}

@@ -541,6 +541,46 @@ describe('relancerEnvoi', () => {
     expect((await doc(id).get()).data()).toMatchObject({ statut: 'envoye', tentatives: 0, derniereErreur: null });
   });
 
+  it('inscrit chaque relance au journal : qui, quand, quel envoi, rien de plus', async () => {
+    const id = await envoiPrepare('e1');
+    await doc(id).update({ statut: 'echec', tentatives: 3 });
+    etat.qualite = true;
+    suite.push(refuse);
+    const avant = Date.now();
+    await relancerEnvoi(id);
+    await doc(id).update({ tentatives: 3 });
+    suite.push(accepte);
+    await relancerEnvoi(id);
+
+    const entrees = (await etat.base!.collection('journalAudit').where('action', '==', 'relance').get()).docs.map(
+      (d) => d.data(),
+    );
+    // Deux relances, deux traces : celle qui a encore échoué compte autant que l'autre.
+    expect(entrees).toHaveLength(2);
+    for (const entree of entrees) {
+      expect(Object.keys(entree).sort()).toEqual(['action', 'envoiId', 'le', 'par']);
+      expect(entree).toMatchObject({ action: 'relance', envoiId: id, par: CAMILLE.email });
+      expect((entree.le as Timestamp).toMillis()).toBeGreaterThanOrEqual(avant - 1000);
+    }
+  });
+
+  it('une relance refusée ne laisse aucune trace', async () => {
+    etat.qualite = true;
+    const parti = await envoiPrepare('e1');
+    suite.push(accepte);
+    await envoyer(parti);
+    await rejet(relancerEnvoi(parti));
+    const tenu = await envoiPrepare('e2');
+    await doc(tenu).update({ statut: 'enCours', reserveJusquA: dans(60_000) });
+    await rejet(relancerEnvoi(tenu));
+    etat.qualite = false;
+    const echoue = await envoiPrepare('e3');
+    await doc(echoue).update({ statut: 'echec', tentatives: 3 });
+    await rejet(relancerEnvoi(echoue));
+
+    expect((await etat.base!.collection('journalAudit').where('action', '==', 'relance').get()).size).toBe(0);
+  });
+
   it('refuse un mail déjà parti, et un envoi en cours ailleurs', async () => {
     etat.qualite = true;
     const parti = await envoiPrepare('e1');
@@ -978,6 +1018,8 @@ describe('le rappel au moment de partir', () => {
     expect(erreur).toBeInstanceOf(ErreurEtat);
     expect((erreur as Error).message).toBe("Ce rappel n’a plus d’objet : L'échéance est passée. Il ne se relance pas.");
     expect(envoisSmtp).toEqual([]);
+    // Rien n'est parti : la relance refusée n'est pas inscrite.
+    expect((await etat.base!.collection('journalAudit').where('action', '==', 'relance').get()).size).toBe(0);
     // Refusé, mais écrit : il sort de la file, et des envois en échec.
     expect((await doc(id).get()).data()).toMatchObject({ statut: 'caduc', motifCaduc: "L'échéance est passée." });
 

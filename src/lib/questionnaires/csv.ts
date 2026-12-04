@@ -160,6 +160,21 @@ export function dateParisCourte(ms: number): string {
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
 }
 
+/** `JJ/MM/AAAA`, à l'heure de Paris : le jour d'une pièce, sans ambiguïté d'année. */
+export function jourParisCourt(ms: number): string {
+  const p = parties(ms);
+  return `${p.day}/${p.month}/${p.year}`;
+}
+
+/**
+ * `JJ/MM/AAAA à HH:MM`, à l'heure de Paris : l'instant que la première ligne
+ * d'une pièce nominative donne de sa production — export ou attestation.
+ */
+export function instantDeProvenance(ms: number): string {
+  const p = parties(ms);
+  return `${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute}`;
+}
+
 /** `AAAA-MM-JJ`, à l'heure de Paris. */
 function jourParis(ms: number): string {
   const p = parties(ms);
@@ -218,10 +233,9 @@ export type ProvenanceCsv = { titre: string; numero: number; exporteLeMs: number
  * questionnaire de conformité, et à qui ils sont destinés. Une seule cellule.
  */
 function phraseDeProvenance({ titre, numero, exporteLeMs, par }: ProvenanceCsv): string {
-  const p = parties(exporteLeMs);
   return (
     `Résultats nominatifs du questionnaire de conformité « ${titre.trim() || 'sans titre'} », ` +
-    `édition n° ${String(numero)}, exportés le ${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute} par ${par}. ` +
+    `édition n° ${String(numero)}, exportés le ${instantDeProvenance(exporteLeMs)} par ${par}. ` +
     'Document confidentiel, destiné à la seule équipe qualité de Médéré.'
   );
 }
@@ -286,6 +300,16 @@ const LONGUEUR_BASE_ASCII = 80;
  * caractères non sûrs.
  */
 export function nomDeFichierCsv(titre: string, numero: number, instantMs: number): string {
+  return `${nomDePiece(titre, numero, instantMs)}.csv`;
+}
+
+/**
+ * Le nom d'une pièce, sans extension : `respect-et-egalite-edition-2-2026-12-04`,
+ * ou, avec une nature, `respect-et-egalite-edition-2-attestation-2026-12-04`.
+ * Les règles de `nomDeFichierCsv`, qui l'emploie : l'attestation s'appelle
+ * comme l'export, à sa nature près.
+ */
+export function nomDePiece(titre: string, numero: number, instantMs: number, nature: string | null = null): string {
   const base =
     titre
       .normalize('NFD')
@@ -295,5 +319,5 @@ export function nomDeFichierCsv(titre: string, numero: number, instantMs: number
       .replace(/^-/, '')
       .slice(0, LONGUEUR_BASE_ASCII)
       .replace(/-$/, '') || 'questionnaire';
-  return `${base}-edition-${String(numero)}-${jourParis(instantMs)}.csv`;
+  return `${base}-edition-${String(numero)}${nature === null ? '' : `-${nature}`}-${jourParis(instantMs)}`;
 }

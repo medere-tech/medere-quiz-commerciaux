@@ -8531,3 +8531,354 @@ html.apercu-q-page-cadre {
     background: var(--surface-page);
   }
 }
+
+/*
+ * B7 · L'attestation (maquette 10, B7Screen, B7ScreenMobile, B7Print1,
+ * B7Print2). Sans la coquille, en encre sur blanc : lisible en noir et blanc.
+ * Aucune bordure sur un seul côté : le tableau et les totaux ont un cadre
+ * complet, les lignes se distinguent par l'alternance des fonds.
+ *
+ * **Les règles du téléphone sont bornées à l'écran** (`screen and`) : la page
+ * A4, marges ôtées, mesure environ 680 px, et une règle de largeur seule
+ * empilerait le tableau imprimé comme sur un téléphone.
+ */
+.attestation {
+  min-height: 100vh;
+  background: var(--surface-page);
+  color: var(--neutral-100);
+}
+
+.attestation-barre {
+  height: 68px;
+  padding: 0 40px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  background: var(--surface-card);
+}
+
+.attestation-retour-court {
+  display: none;
+}
+
+.attestation-feuille {
+  width: min(900px, calc(100% - 48px));
+  margin: 40px auto;
+  padding: 44px 48px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.attestation-provenance {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.attestation-titre {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.18;
+  color: var(--neutral-100);
+}
+
+.attestation-edition {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.attestation-empreinte {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.attestation-totaux {
+  margin: 26px 0 0;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 18px;
+  border: 1px solid var(--neutral-100);
+  border-radius: 4px;
+}
+
+.attestation-total dt {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.attestation-total dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.attestation-section {
+  margin: 28px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--neutral-100);
+}
+
+.attestation-texte {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.attestation-tentatives {
+  width: 100%;
+  border: 1px solid var(--neutral-100);
+  border-radius: 4px;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.attestation-tentatives th,
+.attestation-tentatives td {
+  padding: 6px 7px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.attestation-tentatives thead th {
+  font-weight: 700;
+  background: var(--brand-chip);
+}
+
+.attestation-tentatives tbody tr:nth-child(even) {
+  background: var(--neutral-10);
+}
+
+.attestation-tentatives .attestation-salarie {
+  font-weight: 600;
+}
+
+.attestation-numero-court {
+  display: none;
+}
+
+.attestation-rapports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.attestation-vide {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+@media screen and (max-width: 719px) {
+  .attestation-barre {
+    height: 60px;
+    padding: 0 16px 0 20px;
+  }
+
+  .attestation-retour-long {
+    display: none;
+  }
+
+  .attestation-retour-court {
+    display: inline;
+  }
+
+  .attestation-feuille {
+    width: auto;
+    margin: 0;
+    padding: 24px 20px 32px;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  .attestation-totaux {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Le tableau devient une liste de lignes empilées : une carte par tentative. */
+  .attestation-tentatives,
+  .attestation-tentatives tbody,
+  .attestation-tentatives tr,
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    display: block;
+  }
+
+  .attestation-tentatives {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .attestation-tentatives thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .attestation-tentatives tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .attestation-tentatives tbody tr,
+  .attestation-tentatives tbody tr:nth-child(even) {
+    padding: 10px 12px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    padding: 0;
+  }
+
+  .attestation-tentatives .attestation-salarie {
+    font-size: 13px;
+  }
+
+  .attestation-numero-court {
+    display: inline;
+  }
+
+  .attestation-tentatives td.attestation-numero {
+    display: none;
+  }
+
+  .attestation-tentatives td {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .attestation-tentatives td::before {
+    content: attr(data-libelle) ' : ';
+  }
+}
+
+@media print {
+  html,
+  body,
+  .attestation {
+    min-height: 0;
+    background: none;
+  }
+
+  .attestation {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .attestation-barre {
+    display: none;
+  }
+
+  .attestation-feuille {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+
+  .attestation-provenance {
+    font-size: 10px;
+  }
+
+  .attestation-titre {
+    margin-top: 8px;
+    font-size: 22px;
+  }
+
+  .attestation-edition {
+    font-size: 11.5px;
+  }
+
+  .attestation-empreinte {
+    font-size: 10.5px;
+  }
+
+  .attestation-totaux {
+    margin-top: 18px;
+    padding: 10px 12px;
+    gap: 8px 16px;
+    break-inside: avoid;
+  }
+
+  .attestation-total dt {
+    font-size: 9.5px;
+  }
+
+  .attestation-total dd {
+    font-size: 12px;
+  }
+
+  .attestation-section {
+    margin: 22px 0 8px;
+    font-size: 12px;
+    break-after: avoid;
+  }
+
+  .attestation-texte,
+  .attestation-rapports {
+    font-size: 10px;
+  }
+
+  .attestation-tentatives {
+    font-size: 10px;
+  }
+
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    padding: 5px 6px;
+  }
+
+  .attestation-tentatives thead {
+    display: table-header-group;
+  }
+
+  .attestation-tentatives tr {
+    break-inside: avoid;
+  }
+}
+
+/* Les zones de marge : leur texte est écrit par la page (`Attestation.tsx`). */
+@page {
+  @top-left {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    color: #302d2d;
+    vertical-align: bottom;
+  }
+
+  @bottom-right {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    color: #302d2d;
+  }
+}

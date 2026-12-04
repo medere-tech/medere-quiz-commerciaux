@@ -391,7 +391,7 @@ describe('La page de l’éditeur', () => {
    * trouver nulle part ; son nom et son instant, si.
    */
   it('n’envoie au navigateur que le nom et l’instant de la copie d’un autre', async () => {
-    const { default: PageEdition } = await import('@/app/qualite/editions/[editionId]/page');
+    const { default: PageEdition } = await import('@/app/qualite/(espace)/editions/[editionId]/page');
     const { editionId } = await creerQuestionnaire('Prévention');
     await laisserLHorlogeAvancer();
     en(HARRY);
@@ -409,7 +409,7 @@ describe('La page de l’éditeur', () => {
   });
 
   it('rend sa propre copie à son auteur', async () => {
-    const { default: PageEdition } = await import('@/app/qualite/editions/[editionId]/page');
+    const { default: PageEdition } = await import('@/app/qualite/(espace)/editions/[editionId]/page');
     const { editionId } = await creerQuestionnaire('Prévention');
     await laisserLHorlogeAvancer();
     await ecrireCopieDeTravail(editionId, contenuComplet('Ma copie de Justine'), 1);

@@ -10,7 +10,8 @@ import { lireSession, type Session } from '@/lib/auth/session-serveur';
  *
  * **Un seul endroit décide**, et trois s'en servent :
  *
- * 1. la disposition `src/app/qualite/layout.tsx`, qui rend l'écran de refus à
+ * 1. la disposition `src/app/qualite/(espace)/layout.tsx` — et celle de
+ *    `(impression)`, sans coquille, pour l'attestation —, qui rend l'écran de refus à
  *    la place de la coquille ;
  * 2. **chaque page** de `src/app/qualite/`, avant toute lecture. Une
  *    disposition qui remplace ses enfants ne les empêche ni de s'exécuter ni

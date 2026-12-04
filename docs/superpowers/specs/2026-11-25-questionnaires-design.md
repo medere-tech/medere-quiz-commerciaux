@@ -234,6 +234,7 @@ envois/{editionId}_rapport_cloture    // le dernier rapport d'état, créé par 
 
 journalAudit/{id}
   action : 'ouverture' | 'cloture' | 'export' | 'echange' | 'effectif' | 'rapportFinal'
+  // relance (4 décembre 2026) : { action, envoiId, par, le }, rien d'autre — qui, quand, quel envoi
   questionnaireId, editionId : string
   par : string                          // email
   le : timestamp

@@ -533,9 +533,15 @@ export async function reprendreEnvois({ budgetMs = BUDGET_REPRISE_MS }: { budget
  * le … » d'une date passée, ou relancerait un salarié qui a fait le nécessaire.
  * Un rappel trouvé sans objet passe en `caduc` avant le refus : il sort ainsi
  * des envois en échec que l'espace qualité compte.
+ *
+ * **Chaque relance acceptée s'inscrit dans `journalAudit`** — qui, quand,
+ * quel envoi, rien de plus —, dans la transaction même qui réserve l'envoi :
+ * pas de relance sans trace, pas de trace sans relance. Le jour où un salarié
+ * dit n'avoir jamais reçu un rappel, la qualité montre qu'elle l'a relancé, et
+ * quand. Une relance refusée n'a rien fait partir : elle ne s'inscrit pas.
  */
 export async function relancerEnvoi(envoiId: string): Promise<'envoye' | 'echec'> {
-  await exigerQualite();
+  const session = await exigerQualite();
   const base = firestoreAdmin();
   const ref = reference(base, envoiId);
 
@@ -564,7 +570,14 @@ export async function relancerEnvoi(envoiId: string): Promise<'envoye' | 'echec'
       return { caduc: verdict.caduc };
     }
     // Des réglages illisibles : la relance se solde par un échec compté qui le dit.
-    return reserver(transaction, base, document, maintenant, 0, verdict?.refus ?? null);
+    const reservee = await reserver(transaction, base, document, maintenant, 0, verdict?.refus ?? null);
+    transaction.create(base.collection('journalAudit').doc(), {
+      action: 'relance',
+      envoiId: ref.id,
+      par: session.email,
+      le: FieldValue.serverTimestamp(),
+    });
+    return reservee;
   });
 
   if ('caduc' in reservation) {
