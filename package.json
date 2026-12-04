@@ -31,7 +31,8 @@
     "recette:serveur": "node scripts/recette/serveur.mjs",
     "recette:parcours": "node scripts/recette/parcours.mjs",
     "recette:mesures": "node scripts/recette/mesures.mjs",
-    "recette:poids": "node scripts/recette/poids.mjs"
+    "recette:poids": "node scripts/recette/poids.mjs",
+    "recette:fenetre": "node scripts/recette/fenetre.mjs"
   },
   "dependencies": {
     "firebase": "12.18.0",

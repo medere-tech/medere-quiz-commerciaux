@@ -1655,7 +1655,7 @@ cette clé est déjà publique dans le HTML de chaque page.
 
 ### Le harnais de recette — `scripts/recette/`
 
-Remonté le 4 décembre 2026, à la tâche 16 des questionnaires. Cinq commandes,
+Remonté le 4 décembre 2026, à la tâche 16 des questionnaires. Les commandes,
 dans cet ordre :
 
 ```
@@ -1665,8 +1665,21 @@ npm run recette:serveur         # next start sur 3100, branché sur les émulate
 npm run recette:parcours        # les deux parcours du lot, de bout en bout
 npm run recette:mesures         # chaque écran du lot, aux trois largeurs
 npm run recette:poids           # le JS et le CSS de chaque route, lus dans son manifeste
+npm run recette:fenetre         # une fenêtre pour naviguer soi-même (ci-dessous)
 npm run recette:parcours -- --ranger
 ```
+
+**`recette:fenetre`** ouvre une fenêtre Chromium **avec interface**, profil
+jetable, déjà connectée au serveur de recette : la qualité par défaut, un
+salarié avec `--salarie`, une page précise avec `--chemin=/…`. Le cookie du
+compte de l'émulateur y est posé par le protocole DevTools ; il n'est ni affiché
+ni valable en production, et il vaut une heure — au-delà, relancer la commande.
+**On ne se connecte pas par Google dans cette fenêtre, ni dans son propre
+Chrome** : ce bouton passe par le vrai projet Firebase, que l'émulateur ignore.
+Le profil reste dans `%TEMP%` (`medere-recette-fenetre-*`), à effacer après
+fermeture. C'est par elle que Déthié a parcouru les textes de Justine le
+4 décembre 2026 (`docs/mise-en-service.md`, section 12, qui décrit aussi
+`scripts/remplir-questionnaires.mjs`).
 
 **Ce qu'il garantit, par construction et pas par discipline :**
 
@@ -2833,6 +2846,25 @@ même. **Aucun écran n'existe encore.**
   appel : ce qui est vérifié, c'est que la vraie transaction de l'émulateur ne
   commet rien. Aucun moyen de faire échouer une écriture entre deux autres sans
   injection n'a été trouvé.
+
+### Décision du 4 décembre 2026 — les mails restent en texte brut
+
+**Les trois mails des questionnaires — fin, rappel, rapport d'état — partent en
+`text/plain`, et y restent.** Ce n'est pas un report : la question est tranchée,
+et ne se rouvre pas sans un fait nouveau.
+
+Elle s'est posée sur le mail de fin de Justine, dont les listes avaient perdu
+leurs puces au collage et qu'elle avait peut-être souligné. Le texte brut ne
+connaît ni soulignement ni gras ; les listes, elles, s'y écrivent avec des
+numéros et des tirets, et c'est ainsi que le mail est saisi.
+
+Passer en HTML, avec sa version texte, coûtait un lot d'une journée et demie à
+deux : un format d'écriture à étendre (gras, listes numérotées) avec son
+analyseur et ses refus, un rendu double où chaque variable s'échappe côté HTML,
+un gabarit que les maquettes ne dessinent pas et qu'Outlook déforme, un aperçu
+fidèle dans l'éditeur, des tests et un vrai envoi vers deux messageries. **Le
+gain se limitait au rendu de quelques listes**, que les puces en texte brut
+couvrent déjà. Décidé par Déthié, sur cette analyse.
 
 ### Lot 18 — l'écran des récompenses, et l'accueil corrigé
 

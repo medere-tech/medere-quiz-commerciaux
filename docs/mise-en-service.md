@@ -300,29 +300,78 @@ arrière.**
 
 ---
 
-## 12. Après la fusion : l'essai d'abord, les salariés ensuite
+## 12. Les textes de Justine : l'émulateur avant la fusion, la production après
 
 La mise en service s'arrête à l'étape 11. **Aucun questionnaire n'est ouvert aux
 salariés ce jour-là.** Les textes sont ceux de Justine — quinze questions, deux
-plans d'action, les mails —, remis à Déthié ; c'est Claude qui les saisit, ni
-Justine à la main, ni Déthié.
+plans d'action, le mail de fin —, remis à Déthié ; c'est Claude qui les saisit,
+ni Justine à la main, ni Déthié.
 
-1. **Deux questionnaires, même contenu, remplis par les routes qualité** — jamais
-   écrits par le SDK Admin : les validations du serveur s'exercent, c'est aussi
-   leur épreuve.
-   - **« Respect et égalité »** : le vrai. Il **reste en brouillon**.
-   - **« Essai — ne pas diffuser »** : la copie, qui sert au test.
+**Le fichier source reste hors du dépôt**, qui est public : il vit dans
+`Documents/medere-contenus/`, sur le poste de Déthié, et le script refuse un
+chemin qui serait dans le dépôt. Une valeur `null` y est une valeur attendue :
+elle part vide, comme dans un brouillon inachevé. Ce qu'il reste à demander à
+Justine y est listé (`aDemanderAJustine`).
 
-   Deux questionnaires, pas deux éditions du même : archiver l'essai
-   emporterait le vrai. Le remplissage passe d'abord sur les émulateurs, avec
-   les mêmes routes : un texte que le serveur refuse se découvre là, pas en
-   production. Tant qu'aucune édition n'est ouverte, les deux se suppriment
-   entièrement.
-2. **On ouvre l'essai.** Justine et Déthié le passent en entier, du lien reçu
+**Un seul script, deux passages** : `scripts/remplir-questionnaires.mjs`. Il
+écrit **par les routes qualité**, jamais par le SDK Admin — les validations du
+serveur s'exercent, c'est aussi leur épreuve —, relit chaque édition et la
+compare à l'envoyé. **Au premier refus, il s'arrête** et l'imprime mot pour mot ;
+le texte se corrige dans le fichier source, après décision de Justine. Si c'est
+la validation qui a tort, c'est une correction de code, sur sa propre branche.
+
+Il crée deux questionnaires, même contenu :
+
+- **« Quiz respect et égalité »** : le vrai. Il **reste en brouillon**. Ses
+  destinataires du rapport restent la liste initiale tirée de `QUALITE_EMAILS`
+  tant que Justine n'en donne pas d'autres.
+- **« Essai — ne pas diffuser »** : la copie, qui sert au test. Effectif 2.
+
+Deux questionnaires, pas deux éditions du même : archiver l'essai emporterait le
+vrai. Tant qu'aucune édition n'est ouverte, les deux se suppriment entièrement.
+
+### Avant la fusion : sur les émulateurs
+
+Fait le 4 décembre 2026 : aucun refus à l'enregistrement ; à l'ouverture, le
+vrai n'est refusé que pour son effectif concerné, encore attendu.
+
+```
+npm run recette:emulateurs
+npm run build
+npm run recette:serveur
+node scripts/remplir-questionnaires.mjs --source=<fichier> --ouvrir-essai
+npm run recette:fenetre                  # naviguer soi-même, côté qualité
+npm run recette:fenetre -- --salarie --chemin=/questionnaires/<édition>
+npm run recette:parcours -- --ranger     # efface aussi ce que le script a créé
+```
+
+Sur les émulateurs, le rapport de l'essai ne vise que Déthié, et aucun mail ne
+part (`RECETTE_SANS_SMTP`).
+
+### Après la fusion : en production
+
+1. **À blanc** — rien n'est écrit ; le script lit la liste et dit ce qu'il
+   créerait :
+
+   ```
+   node --env-file=.env.local scripts/remplir-questionnaires.mjs \
+     --source=<fichier> --cible=production --url=https://<domaine> \
+     --compte=<adresse de Déthié>
+   ```
+
+   Le cookie est fabriqué sur ce compte, pour cinq minutes, dans un fichier hors
+   du dépôt, jamais imprimé, effacé à la fin. **Le script ne pose aucun claim** :
+   le rôle `qualite` vient de `QUALITE_EMAILS`, à la dernière connexion du
+   compte, et le script refuse un compte qui ne l'a pas. **Cette voie n'a jamais
+   tourné avant la fusion** : le premier passage à blanc est aussi son épreuve.
+2. **Puis avec `--confirmer`.** En production, le rapport de l'essai vise
+   Justine et Déthié. **Le script n'ouvre rien** : `--ouvrir-essai` y est
+   refusé, ouvrir reste le geste de la qualité, à l'écran.
+3. **On ouvre l'essai.** Justine et Déthié le passent en entier, du lien reçu
    jusqu'à l'attestation.
-3. **Les retours de Justine.** Un texte qui change se corrige dans le vrai,
-   encore brouillon.
-4. **Elle archive l'essai** — page du questionnaire → **Archiver le
+4. **Les retours de Justine.** Un texte qui change se corrige dans le vrai,
+   encore brouillon, et dans le fichier source.
+5. **Elle archive l'essai** — page du questionnaire → **Archiver le
    questionnaire**. Il quitte sa liste, ne déclenche plus de rapport, et reste
    consultable dans « Questionnaires archivés » : rien n'est effacé.
    **Alors seulement, on ouvre le vrai aux salariés.**
