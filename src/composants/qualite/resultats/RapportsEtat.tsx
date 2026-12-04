@@ -1,11 +1,9 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-
 import { Avis } from '@/composants/ds/Avis';
 import { Icone } from '@/composants/ds/Icone';
 import { Bouton, Carte } from '@/composants/ds/primitives';
+import { useRelance } from '@/composants/qualite/resultats/useRelance';
 import type { EtatEnvoiVue, LigneRapport } from '@/lib/qualite/resultats';
 
 export const MESSAGE_RELANCE_RESEAU =
@@ -53,39 +51,7 @@ export function RapportsEtat({ rapports }: { rapports: readonly LigneRapport[] }
 }
 
 function Rapport({ rapport }: { rapport: LigneRapport }) {
-  const routeur = useRouter();
-  const [enCours, setEnCours] = useState(false);
-  const [refus, setRefus] = useState<string | null>(null);
-  const demandee = useRef(false);
-  const abandon = useRef<AbortController | null>(null);
-
-  useEffect(() => () => abandon.current?.abort(), []);
-
-  async function relancer() {
-    if (demandee.current) return;
-    demandee.current = true;
-    setEnCours(true);
-    setRefus(null);
-    const controleur = new AbortController();
-    abandon.current = controleur;
-    try {
-      const reponse = await fetch(`/api/qualite/envois/${encodeURIComponent(rapport.envoiId)}/relancer`, {
-        method: 'POST',
-        signal: controleur.signal,
-      });
-      if (!reponse.ok) {
-        const corps = (await reponse.json().catch(() => ({}))) as { erreur?: unknown };
-        setRefus(typeof corps.erreur === 'string' ? corps.erreur : MESSAGE_RELANCE_RESEAU);
-      }
-      routeur.refresh();
-    } catch (probleme) {
-      if (controleur.signal.aborted) return;
-      console.error('Relance du rapport impossible', probleme);
-      setRefus(MESSAGE_RELANCE_RESEAU);
-    }
-    setEnCours(false);
-    demandee.current = false;
-  }
+  const { relancer, enCours, refus } = useRelance(rapport.envoiId, MESSAGE_RELANCE_RESEAU);
 
   return (
     <li className="resultats-rapport">

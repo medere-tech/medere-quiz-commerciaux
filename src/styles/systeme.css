@@ -7757,7 +7757,7 @@ html.apercu-q-page-cadre {
 
 /*
  * B6 · Les résultats d'une édition (maquette 10, B6Results, B6Results1024,
- * B6Mobile, B6Empty). Sans le tableau des salariés, qui fait le lot suivant.
+ * B6Mobile, B6Empty). Le tableau des salariés a sa section, plus bas.
  * Rien ne classe : chiffres dans l'encre du texte, aucun fond d'alerte sur un
  * compteur ; le ton d'erreur ne sert qu'aux envois et à l'empreinte.
  */
@@ -8150,4 +8150,384 @@ html.apercu-q-page-cadre {
 
 .resultats-lien-edition-refus {
   flex-basis: 100%;
+}
+
+/*
+ * B6 · Le tableau des salariés (maquette 10, StaffTable, StaffCards). Un seul
+ * document pour trois largeurs : le tableau complet à partir de 1 200 px, un
+ * tableau réduit en dessous — le rappel passe dans la ligne dépliée —, des
+ * cartes sous 720 px. Aucun trait sous les lignes : l'alternance des fonds les
+ * sépare. Aucun ton d'erreur : un envoi en échec se lit au texte.
+ */
+.salaries {
+  --salaries-colonnes: minmax(0, 1fr) 150px 140px 140px 190px 32px;
+  margin-top: 52px;
+}
+
+.salaries-entete {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.salaries-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.salaries-filtre {
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.salaries-colonnes {
+  margin-top: 16px;
+  padding: 0 18px 6px;
+  display: grid;
+  grid-template-columns: var(--salaries-colonnes);
+  gap: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.salaries-colonne-rappel {
+  display: none;
+}
+
+.salaries-liste,
+.salaries-tentatives {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.salaries-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.salaries-ligne {
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.salaries-ligne:nth-child(odd) {
+  background: var(--surface-page);
+}
+
+.salaries-ligne.salaries-ligne-ouverte {
+  background: var(--surface-chip);
+}
+
+.salaries-resume {
+  display: grid;
+  grid-template-columns: var(--salaries-colonnes);
+  gap: 12px 16px;
+  align-items: center;
+  min-height: 56px;
+  padding: 12px 18px;
+  box-sizing: border-box;
+}
+
+.salaries-identite {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.salaries-nom {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.salaries-adresse {
+  font-size: 12px;
+  color: var(--neutral-70);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.salaries-comptes,
+.salaries-echeance {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--neutral-80);
+}
+
+.salaries-echeance-prefixe {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.salaries-vide {
+  color: var(--neutral-60);
+}
+
+.salaries-echange,
+.salaries-rappel {
+  min-width: 0;
+}
+
+/* Le rappel du tableau réduit : dans la ligne dépliée, sur toute la largeur. */
+.salaries-rappel {
+  display: none;
+}
+
+.salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide) {
+  display: block;
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.salaries-deplier {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--neutral-60);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.salaries-deplier-texte {
+  display: none;
+}
+
+.salaries-tentatives {
+  padding: 0 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.salaries-tentative {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.salaries-t-numero {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.salaries-t-score {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.salaries-t-envois {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.salaries-t-envois:empty {
+  display: none;
+}
+
+.salaries-envoi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.salaries-envoi-libelle {
+  font-size: 12px;
+  color: var(--neutral-70);
+}
+
+.salaries-envoi-etat {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.salaries-envoi-etat > svg {
+  margin-right: -4px;
+}
+
+.salaries-envoi-motif {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--neutral-70);
+}
+
+/* Un refus du serveur, sur un envoi ou sur la case : neutre, sans icône — il est à côté d'un nom. */
+.salaries-refus {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.salaries-vanessa {
+  display: flex;
+  flex-direction: column;
+}
+
+.salaries-affiches {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+@media (min-width: 1200px) {
+  .salaries {
+    --salaries-colonnes: minmax(0, 1.2fr) 150px 140px 150px 190px minmax(0, 1fr) 32px;
+  }
+
+  .salaries-colonne-rappel {
+    display: block;
+  }
+
+  .salaries-rappel,
+  .salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide) {
+    display: block;
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .salaries-tentative {
+    grid-template-columns: 96px 150px 190px 70px 170px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .salaries-t-envois:empty {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .salaries {
+    margin-top: 36px;
+  }
+
+  .salaries-filtre {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+
+  .salaries-colonnes {
+    display: none;
+  }
+
+  .salaries-liste {
+    margin-top: 14px;
+    gap: 8px;
+  }
+
+  .salaries-ligne,
+  .salaries-ligne:nth-child(odd),
+  .salaries-ligne.salaries-ligne-ouverte {
+    border-radius: var(--radius-xl);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-card-sm);
+  }
+
+  .salaries-resume {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 16px 16px 4px;
+  }
+
+  .salaries-identite {
+    flex: 1 1 0;
+  }
+
+  .salaries-nom {
+    font-size: var(--body-md-size);
+  }
+
+  .salaries-adresse {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .salaries-etat {
+    flex: none;
+    max-width: 50%;
+  }
+
+  .salaries-comptes,
+  .salaries-echeance,
+  .salaries-echange,
+  .salaries-rappel,
+  .salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide),
+  .salaries-deplier {
+    flex: 0 0 100%;
+  }
+
+  .salaries-rappel {
+    display: block;
+  }
+
+  .salaries-echeance-prefixe {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .salaries-cellule-vide,
+  .salaries-ligne-ouverte .salaries-rappel.salaries-cellule-vide,
+  .salaries-vide {
+    display: none;
+  }
+
+  .salaries-deplier {
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    justify-content: flex-start;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-primary);
+  }
+
+  .salaries-deplier-texte {
+    display: inline;
+  }
+
+  .salaries-tentatives {
+    padding: 0 16px 16px;
+  }
+
+  .salaries-tentative {
+    background: var(--surface-page);
+  }
 }

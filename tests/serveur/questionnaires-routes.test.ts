@@ -681,12 +681,13 @@ describe('/api/qualite/editions/[editionId]/export', () => {
     expect(reponse.headers.get('content-type')).toBe('text/csv; charset=utf-8');
     expect(reponse.headers.get('cache-control')).toBe('no-store');
     const disposition = reponse.headers.get('content-disposition') ?? '';
-    expect(disposition).toMatch(/^attachment; filename="Hygiene-des-mains-\d{4}-\d{2}-\d{2}\.csv"; /);
-    expect(disposition).toContain("filename*=UTF-8''Hygi%C3%A8ne%20des%20mains%20");
+    expect(disposition).toMatch(/^attachment; filename="hygiene-des-mains-edition-1-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]csv"$/);
     // `text()` avalerait le BOM : on lit les octets.
     const octets = new Uint8Array(await reponse.arrayBuffer());
     expect([...octets.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(octets)).toMatch(/^\uFEFFNom;Adresse;/);
+    const [provenance, entetes] = new TextDecoder('utf-8', { ignoreBOM: true }).decode(octets).slice(1).split('\r\n');
+    expect(provenance).toMatch(/^Résultats nominatifs du questionnaire de conformité « Hygiène des mains », édition n° 1,/);
+    expect(entetes).toMatch(/^Nom;Adresse;/);
 
     const journal = await etat.base!.collection('journalAudit').where('action', '==', 'export').get();
     expect(journal.size).toBe(1);

@@ -10,6 +10,7 @@ import { envServeur } from '@/lib/env/serveur';
 import { firestoreAdmin } from '@/lib/firebase/admin';
 import {
   enCsv,
+  nomDeFichierCsv,
   type EchangeSalarie,
   type LignePassation,
   type EtatRappel,
@@ -2109,19 +2110,34 @@ export type ExportCsv = {
    * sorti d'ici.
    */
   empreinteFichier: string;
-  /** Le titre de l'édition, pour le nom du fichier : pas de seconde lecture. */
-  titre: string;
+  /**
+   * `respect-et-egalite-edition-2-2026-12-04.csv` : titre, édition et jour du
+   * même instant que la ligne de provenance. Calculé ici, avant le journal.
+   */
+  nomFichier: string;
 };
 
-/** Le CSV des tentatives de l'édition, journalisé avec son empreinte avant d'être rendu. */
+/**
+ * Le CSV des tentatives de l'édition, journalisé avec son empreinte avant d'être
+ * rendu. Sa première ligne dit ce qu'il contient, de quelle édition, quand et
+ * par qui il a été exporté, et à qui il est destiné (`enCsv`).
+ */
 export async function exporterCsv(editionId: string): Promise<ExportCsv> {
   const session = await exigerQualite();
   const id = identifiantOuIntrouvable(editionId, MESSAGE_EDITION_INTROUVABLE);
-  const resultats = await calculerResultats(id, Date.now());
-  const contenu = enCsv(resultats.passations, new Map(resultats.salaries.map((salarie) => [salarie.uid, salarie])));
+  const exporteLeMs = Date.now();
+  const resultats = await calculerResultats(id, exporteLeMs);
+  const { titre, numero } = resultats.edition;
+  const contenu = enCsv(resultats.passations, new Map(resultats.salaries.map((salarie) => [salarie.uid, salarie])), {
+    titre,
+    numero,
+    exporteLeMs,
+    par: session.email,
+  });
+  const nomFichier = nomDeFichierCsv(titre, numero, exporteLeMs);
   const empreinteFichier = createHash('sha256').update(contenu, 'utf8').digest('hex');
   await journaliserExport(session.email, resultats, 'csv', { empreinteFichier });
-  return { contenu, empreinteFichier, titre: resultats.edition.titre };
+  return { contenu, empreinteFichier, nomFichier };
 }
 
 /**

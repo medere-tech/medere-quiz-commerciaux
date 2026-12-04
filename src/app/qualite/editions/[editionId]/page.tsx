@@ -7,6 +7,7 @@ import { EnTeteQuestionnaire } from '@/composants/qualite/PageQuestionnaire';
 import { ResultatsEdition } from '@/composants/qualite/resultats/ResultatsEdition';
 import { contenuSeul } from '@/lib/qualite/editeur';
 import { vueResultats, type VueResultats } from '@/lib/qualite/resultats';
+import { vueSalaries, type SalarieVue } from '@/lib/qualite/salaries';
 import { accesQualite } from '@/lib/serveur/acces-qualite';
 import { lireEditeur, resultatsEdition } from '@/lib/serveur/questionnaires';
 import { lienDeLEdition, lienSalarieDeLEdition } from '@/lib/serveur/rapports';
@@ -28,9 +29,16 @@ export const dynamic = 'force-dynamic';
 
 type Parametres = { params: Promise<{ editionId: string }> };
 
-/** Les résultats mis en phrases, à l'instant de la lecture : « 7 décembre » se compose maintenant. */
-async function lesResultats(editionId: string): Promise<VueResultats> {
-  return vueResultats(await resultatsEdition(editionId), Date.now());
+/**
+ * Les résultats mis en phrases, à l'instant de la lecture : « 7 décembre » se
+ * compose maintenant. Deux vues d'une même lecture : `vueResultats`, sans un
+ * nom, et `vueSalaries`, le tableau nominatif — la liste exacte de ce que le
+ * navigateur reçoit d'un salarié.
+ */
+async function lesResultats(editionId: string): Promise<{ vue: VueResultats; salaries: SalarieVue[] }> {
+  const resultats = await resultatsEdition(editionId);
+  const maintenantMs = Date.now();
+  return { vue: vueResultats(resultats, maintenantMs), salaries: vueSalaries(resultats, maintenantMs) };
 }
 
 export default async function PageEdition({ params }: Parametres) {
@@ -42,11 +50,13 @@ export default async function PageEdition({ params }: Parametres) {
   if (!editeur) return <EditionIntrouvable />;
 
   const { edition, titreQuestionnaire, maCopie, autres, destinatairesRapport } = editeur;
-  // B6 : ouverte ou close, les résultats. La page n'en passe que les phrases (`vueResultats`), aucun nom.
+  // B6 : ouverte ou close, les résultats, mis en phrases ; les noms ne passent que par `vueSalaries`.
   if (edition.statut !== 'brouillon') {
+    const { vue, salaries } = await lesResultats(edition.id);
     return (
       <ResultatsEdition
-        vue={await lesResultats(edition.id)}
+        vue={vue}
+        salaries={salaries}
         questionnaireId={edition.questionnaireId}
         titreQuestionnaire={titreQuestionnaire || 'Le questionnaire'}
         lienSalarie={lienSalarieDeLEdition(edition.id)}

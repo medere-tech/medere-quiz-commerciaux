@@ -115,7 +115,7 @@ describe('les rapports d’état, sans un nom', () => {
 });
 
 describe('la vue des résultats', () => {
-  it('aucun nom ni aucune adresse de salarié ne sort de la page', () => {
+  it('aucun nom ni aucune adresse de salarié n’entre dans cette vue : ils n’ont que `vueSalaries`', () => {
     const salarie = {
       uid: 'u-karim',
       nom: 'Karim Diallo',

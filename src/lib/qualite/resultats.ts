@@ -12,10 +12,10 @@ import type { StatutEdition } from '@/lib/serveur/lecture-edition';
  * B6 · Les résultats d'une édition, **mis en phrases sur le serveur**.
  *
  * La page passe au navigateur ce que rend `vueResultats`, et rien d'autre :
- * des chaînes et des nombres, **sans aucun nom ni aucune adresse de salarié**.
- * Le tableau nominatif viendra avec son propre lot ; tant qu'il n'existe pas,
- * la charge de la page n'en porte rien — `resultats.salaries` et
- * `resultats.passations` ne sortent pas d'ici.
+ * des chaînes et des nombres, **sans aucun nom ni aucune adresse de salarié** :
+ * `resultats.salaries` et `resultats.passations` ne sortent pas d'ici. Le
+ * tableau nominatif a sa propre vue, `vueSalaries` (salaries.ts), que la page
+ * compose à côté de celle-ci.
  *
  * Les dates se composent au moment de la lecture (`maintenantMs`), comme
  * ailleurs dans l'espace qualité : « 7 décembre » cette année, « 7 décembre

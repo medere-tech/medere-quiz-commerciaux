@@ -130,7 +130,7 @@ const EN_TETES = [
 ];
 
 /** Exhaustif, comme les états (`LIBELLES_ETAT`, rattrapage.ts). */
-const LIBELLES_STATUT: Record<StatutPassationLigne, string> = {
+export const LIBELLES_STATUT: Record<StatutPassationLigne, string> = {
   enCours: 'En cours',
   terminee: 'Terminée',
   interrompue: 'Interrompue par la clôture',
@@ -207,18 +207,41 @@ function ouiNon(valeur: boolean | null): string {
   return valeur ? 'Oui' : 'Non';
 }
 
+/** D'où vient le fichier : le questionnaire, l'édition, l'instant et l'auteur de l'export. */
+export type ProvenanceCsv = { titre: string; numero: number; exporteLeMs: number; par: string };
+
 /**
- * Le fichier entier : BOM, en-têtes, une ligne par tentative. `salaries` porte,
- * par uid, ce qui vaut pour le salarié ; une ligne dont le salarié manque est
- * une panne de l'appelant, pas une cellule vide.
+ * La première ligne du fichier, avant les en-têtes. C'est la seule sortie de
+ * noms de tout l'outil : le fichier finit dans des téléchargements et peut être
+ * transféré sans que personne sache ce qu'il contient. Qui l'ouvre doit
+ * comprendre en une ligne qu'il a sous les yeux des résultats nominatifs d'un
+ * questionnaire de conformité, et à qui ils sont destinés. Une seule cellule.
  */
-export function enCsv(lignes: LignePassation[], salaries: ReadonlyMap<string, SalarieCsv>): string {
+function phraseDeProvenance({ titre, numero, exporteLeMs, par }: ProvenanceCsv): string {
+  const p = parties(exporteLeMs);
+  return (
+    `Résultats nominatifs du questionnaire de conformité « ${titre.trim() || 'sans titre'} », ` +
+    `édition n° ${String(numero)}, exportés le ${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute} par ${par}. ` +
+    'Document confidentiel, destiné à la seule équipe qualité de Médéré.'
+  );
+}
+
+/**
+ * Le fichier entier : BOM, ligne de provenance, en-têtes, une ligne par
+ * tentative. `salaries` porte, par uid, ce qui vaut pour le salarié ; une ligne
+ * dont le salarié manque est une panne de l'appelant, pas une cellule vide.
+ */
+export function enCsv(
+  lignes: LignePassation[],
+  salaries: ReadonlyMap<string, SalarieCsv>,
+  provenance: ProvenanceCsv,
+): string {
   const rangees = lignes.map((l) => {
     const salarie = salaries.get(l.uid);
     if (!salarie) throw new Error(`Export : aucun résumé pour le salarié ${l.uid}.`);
     return rangee(l, salarie);
   });
-  const toutes = [EN_TETES, ...rangees];
+  const toutes = [[phraseDeProvenance(provenance)], EN_TETES, ...rangees];
   return BOM + toutes.map((cellules) => cellules.map(cellule).join(SEPARATEUR)).join(FIN_DE_LIGNE) + FIN_DE_LIGNE;
 }
 
@@ -250,33 +273,27 @@ function rangee(l: LignePassation, salarie: SalarieCsv): string[] {
 /** Au-delà, l'en-tête `Content-Disposition` s'allonge sans rien apprendre de plus à qui range le fichier. */
 const LONGUEUR_BASE_ASCII = 80;
 
-/** Une moitié haute sans moitié basse derrière, ou une moitié basse sans moitié haute devant. */
-const DEMI_PAIRE_ISOLEE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
-
 /**
- * Le nom du fichier : le titre et la date. `ascii` est sûr dans un en-tête
- * (accents retirés, tout hors `[A-Za-z0-9_-]` remplacé) ; `encode` est la
- * forme du paramètre `filename*=UTF-8''…`, qui garde les accents.
+ * Le nom du fichier, qui doit se lire seul dans un dossier de téléchargements :
+ * le titre, l'édition et le jour de l'export à Paris —
+ * `respect-et-egalite-edition-2-2026-12-04.csv`. Minuscules, accents retirés,
+ * tout hors `[a-z0-9]` changé en tiret : sûr tel quel dans un en-tête, sans
+ * forme encodée. Une forme accentuée dans `filename*` l'emporterait chez les
+ * navigateurs, et le fichier rangé ne porterait plus ce nom-ci.
+ *
+ * Pur et sans exception : la route l'appelle **après** avoir journalisé
+ * l'export. Une demi-paire de substitution isolée tombe avec le reste des
+ * caractères non sûrs.
  */
-export function nomDeFichierCsv(titre: string, instantMs: number): { ascii: string; encode: string } {
-  const jour = jourParis(instantMs);
-  // Une demi-paire de substitution isolée fait lever `encodeURIComponent` ; la
-  // route l'appelle **après** avoir journalisé l'export, qui serait alors inscrit
-  // sans avoir été rendu. Elle devient U+FFFD, comme le ferait un décodeur.
-  const propre = titre.replace(DEMI_PAIRE_ISOLEE, '\uFFFD');
+export function nomDeFichierCsv(titre: string, numero: number, instantMs: number): string {
   const base =
-    propre
+    titre
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^A-Za-z0-9_-]+/g, '-')
-      .replace(/-{2,}/g, '-')
+      .replace(/\p{Mn}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-/, '')
       .slice(0, LONGUEUR_BASE_ASCII)
       .replace(/-$/, '') || 'questionnaire';
-  const complet = `${propre.trim() || 'questionnaire'} ${jour}.csv`;
-  return {
-    ascii: `${base}-${jour}.csv`,
-    // encodeURIComponent laisse passer ! ' ( ) *, que la RFC 5987 veut encodés.
-    encode: encodeURIComponent(complet).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`),
-  };
+  return `${base}-edition-${String(numero)}-${jourParis(instantMs)}.csv`;
 }

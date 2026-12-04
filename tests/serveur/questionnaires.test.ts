@@ -1179,13 +1179,22 @@ describe('L’export CSV', () => {
     await poserPassation(editionId, 'anne', { nom: '=SOMME(A1)', empreinteEdition: empreinte });
     await poserEnvoi(editionId, 'anne', { statut: 'envoye', envoyeLe: Timestamp.fromMillis(T0 + 90_000) });
 
-    const { contenu: csv, empreinteFichier, titre } = await exporterCsv(editionId);
+    const { contenu: csv, empreinteFichier, nomFichier } = await exporterCsv(editionId);
 
-    expect(titre).toBe('Hygiène des mains');
+    // Le nom et la première ligne disent seuls ce qu'est le fichier : il sort de l'outil.
+    expect(nomFichier).toMatch(/^hygiene-des-mains-edition-1-\d{4}-\d{2}-\d{2}\.csv$/);
+    const [provenance, entetes] = csv.slice(1).split('\r\n');
+    expect(provenance).toMatch(
+      /^Résultats nominatifs du questionnaire de conformité « Hygiène des mains », édition n° 1, exportés le \d{2}\/\d{2}\/\d{4} à \d{2}:\d{2} par justine@medere\.fr\. Document confidentiel, destiné à la seule équipe qualité de Médéré\.$/,
+    );
+    // Le jour du nom est celui de la ligne de provenance : un seul instant.
+    const [, jj, mm, aaaa] = /le (\d{2})\/(\d{2})\/(\d{4})/.exec(provenance ?? '') ?? [];
+    expect(nomFichier.endsWith(`-${aaaa ?? ''}-${mm ?? ''}-${jj ?? ''}.csv`)).toBe(true);
+    expect(entetes?.startsWith('Nom;Adresse;Tentative;Statut;')).toBe(true);
     // L'empreinte du fichier exact, BOM compris : celle d'un CSV qu'on aurait rouvert et réenregistré diffère.
     expect(empreinteFichier).toBe(createHash('sha256').update(csv, 'utf8').digest('hex'));
     expect(empreinteFichier).toMatch(/^[0-9a-f]{64}$/);
-    expect(csv.startsWith('\uFEFFNom;Adresse;Tentative;Statut;')).toBe(true);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain(
       "'=SOMME(A1);anne@medere.fr;1;Terminée;25/11/2026 11:00;25/11/2026 11:01;100 %;Oui;Réussite;" +
         'Envoyé le 25/11/2026 11:01;;Réussi;0;1;0;;;;;\r\n',
@@ -1892,6 +1901,7 @@ describe('La clôture ferme les tentatives en cours (§13.7)', () => {
       .slice(1)
       .split('\r\n')
       .filter((rangee) => rangee !== '')
+      .slice(1) // la ligne de provenance, avant les en-têtes
       .map((rangee) => rangee.split(';'));
     expect(rangees[0]?.at(-1)).toBe('Interrompue le');
     const emma = rangees.find((rangee) => rangee[0] === 'Emma');
@@ -2684,6 +2694,7 @@ describe('L’export CSV, une ligne par tentative', () => {
       .slice(1) // le BOM
       .split('\r\n')
       .filter((rangee) => rangee !== '')
+      .slice(1) // la ligne de provenance, avant les en-têtes
       .map((rangee) => rangee.split(';'));
 
     expect(rangees[0]?.slice(11)).toEqual([
@@ -2771,6 +2782,7 @@ describe('L’export CSV, une ligne par tentative', () => {
       .slice(1)
       .split('\r\n')
       .filter((rangee) => rangee !== '')
+      .slice(1) // la ligne de provenance, avant les en-têtes
       .map((rangee) => rangee.split(';'));
     expect(rangees[0]?.[18]).toBe('Rappel');
     expect(Object.fromEntries(rangees.slice(1).map((rangee) => [`${rangee[0]}_${rangee[2]}`, rangee[18]]))).toEqual({
@@ -2853,6 +2865,7 @@ describe('Les résultats : plans remis, motif d’un rappel caduc, salariés qui
       .slice(1)
       .split('\r\n')
       .filter((rangee) => rangee !== '')
+      .slice(1) // la ligne de provenance, avant les en-têtes
       .map((rangee) => rangee.split(';'));
     expect(rangees[0]?.[8]).toBe('Plan remis');
     expect(Object.fromEntries(rangees.slice(1).map((rangee) => [rangee[1], [rangee[7], rangee[8]]]))).toEqual({

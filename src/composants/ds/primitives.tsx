@@ -92,6 +92,13 @@ type ProprietesBouton = ButtonHTMLAttributes<HTMLButtonElement> &
      * mais une ancre simple — Next n'a rien à précharger ailleurs.
      */
     externe?: string;
+    /**
+     * Un fichier rendu par une route de l'application, à télécharger : l'export
+     * CSV. Une ancre simple avec `download`, dans le même onglet : ni `<Link>`,
+     * qui tenterait de précharger une route d'API comme une page, ni nouvel
+     * onglet, qui resterait vide. Le nom du fichier vient de la réponse.
+     */
+    telechargement?: string;
   };
 
 /** Styles communs aux deux rendus : le dessin ne dépend pas de la balise. */
@@ -142,6 +149,7 @@ export function Bouton({
   disabled = false,
   href,
   externe,
+  telechargement,
   style,
   ...reste
 }: ProprietesBouton) {
@@ -194,6 +202,21 @@ export function Bouton({
         // `noreferrer` : l'adresse de l'outil n'a rien à faire dans les
         // journaux de Google.
         rel="noopener noreferrer"
+      >
+        {contenu}
+      </a>
+    );
+  }
+
+  if (telechargement && !disabled) {
+    const proprietesLien = { ...reste, type: undefined };
+    return (
+      <a
+        {...(proprietesLien as AnchorHTMLAttributes<HTMLAnchorElement>)}
+        {...gestes}
+        style={apparence}
+        href={telechargement}
+        download
       >
         {contenu}
       </a>

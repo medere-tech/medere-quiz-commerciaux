@@ -2,7 +2,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 
 import { Icone } from '@/composants/ds/Icone';
-import { Carte, Meta } from '@/composants/ds/primitives';
+import { Bouton, Carte, Meta } from '@/composants/ds/primitives';
 import { EtiquetteQuestionnaire } from '@/composants/questionnaires/EtiquetteQuestionnaire';
 import { CarteDiffusion } from '@/composants/qualite/resultats/CarteDiffusion';
 import { CloreEdition } from '@/composants/qualite/resultats/CloreEdition';
@@ -11,16 +11,19 @@ import { EmpreinteEdition } from '@/composants/qualite/resultats/EmpreinteEditio
 import { LienEnTete } from '@/composants/qualite/resultats/LienEnTete';
 import { MarqueurRapportFinal } from '@/composants/qualite/resultats/MarqueurRapportFinal';
 import { RapportsEtat } from '@/composants/qualite/resultats/RapportsEtat';
+import { TableauSalaries } from '@/composants/qualite/resultats/TableauSalaries';
 import type { CarteCompteurs, CarteTaux, VueResultats } from '@/lib/qualite/resultats';
+import type { SalarieVue } from '@/lib/qualite/salaries';
 
 /**
  * B6 · Les résultats d'une édition ouverte ou close (maquette 10, B6Results,
  * B6Results1024, B6Mobile, B6Empty).
  *
- * **Ce lot ne porte aucun nom de salarié.** Le tableau nominatif, l'échange
- * avec Vanessa, l'export CSV et l'attestation font le lot suivant ; d'ici là,
- * la page ne reçoit que des phrases (`vueResultats`), et rien ici ne peut en
- * afficher un.
+ * **Les noms n'arrivent que par `salaries`** (`vueSalaries`), et ne
+ * s'affichent que dans le tableau des salariés (`TableauSalaries`) ; tout le
+ * reste de l'écran vient de `vueResultats`, qui n'en porte aucun. L'export CSV
+ * est la seule sortie de noms de l'outil : il se télécharge d'ici. L'attestation
+ * imprimable n'existe pas encore.
  *
  * Rien ne classe : les taux et les compteurs restent dans l'encre du texte,
  * les états dans l'ordre du parcours ; le ton d'erreur ne sert qu'aux envois
@@ -28,11 +31,13 @@ import type { CarteCompteurs, CarteTaux, VueResultats } from '@/lib/qualite/resu
  */
 export function ResultatsEdition({
   vue,
+  salaries,
   questionnaireId,
   titreQuestionnaire,
   lienSalarie,
 }: {
   vue: VueResultats;
+  salaries: readonly SalarieVue[];
   questionnaireId: string;
   titreQuestionnaire: string;
   lienSalarie: string;
@@ -59,9 +64,21 @@ export function ResultatsEdition({
             </span>
             {vue.statut === 'ouverte' && !vue.aucuneTentative && <LienEnTete lien={lienSalarie} />}
           </div>
-          {vue.cloture && (
+          {(salaries.length > 0 || vue.cloture) && (
             <div className="resultats-entete-actions">
-              <CloreEdition editionId={vue.editionId} numero={vue.numero} phrases={vue.cloture} taille="lg" />
+              {salaries.length > 0 && (
+                <Bouton
+                  taille="lg"
+                  variante="fantome"
+                  telechargement={`/api/qualite/editions/${encodeURIComponent(vue.editionId)}/export`}
+                  iconeGauche={<Icone nom="download" taille={16} couleur="currentColor" />}
+                >
+                  Exporter en CSV
+                </Bouton>
+              )}
+              {vue.cloture && (
+                <CloreEdition editionId={vue.editionId} numero={vue.numero} phrases={vue.cloture} taille="lg" />
+              )}
             </div>
           )}
         </div>
@@ -85,6 +102,7 @@ export function ResultatsEdition({
               <Compteurs key={carte.titre} carte={carte} />
             ))}
           </div>
+          {salaries.length > 0 && <TableauSalaries editionId={vue.editionId} salaries={salaries} />}
         </>
       )}
 

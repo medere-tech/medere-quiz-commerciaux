@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { enCsv as enCsvBrut, nomDeFichierCsv, type LignePassation, type SalarieCsv } from '@/lib/questionnaires/csv';
+import {
+  enCsv as enCsvBrut,
+  nomDeFichierCsv,
+  type LignePassation,
+  type ProvenanceCsv,
+  type SalarieCsv,
+} from '@/lib/questionnaires/csv';
 import type { StatutEnvoi } from '@/lib/questionnaires/envoi';
 
 /**
@@ -57,14 +63,27 @@ const SALARIE: SalarieCsv = {
 
 /** Chaque uid des lignes reçoit le même résumé, sauf surcharge. */
 function enCsv(lignes: LignePassation[], salarie: SalarieCsv = SALARIE): string {
-  return enCsvBrut(lignes, new Map(lignes.map((l) => [l.uid, salarie])));
+  return enCsvBrut(lignes, new Map(lignes.map((l) => [l.uid, salarie])), PROVENANCE);
 }
 
-function cellules(texte: string): string[][] {
+const PROVENANCE: ProvenanceCsv = {
+  titre: 'Respect et \u00E9galit\u00E9',
+  numero: 2,
+  exporteLeMs: NOVEMBRE,
+  par: 'justine@medere.fr',
+};
+
+function lignesBrutes(texte: string): string[] {
   return texte
     .replace(/^\uFEFF/, '')
     .split('\r\n')
-    .filter((l) => l !== '')
+    .filter((l) => l !== '');
+}
+
+/** Le tableau seul : en-t\u00EAtes puis rang\u00E9es, sans la ligne de provenance qui les pr\u00E9c\u00E8de. */
+function cellules(texte: string): string[][] {
+  return lignesBrutes(texte)
+    .slice(1)
     .map((l) => l.split(';'));
 }
 
@@ -314,7 +333,7 @@ describe('enCsv, une ligne par tentative', () => {
   });
 
   it('une ligne dont le salarié manque est une panne, pas une cellule vide', () => {
-    expect(() => enCsvBrut([ligne({ uid: 'inconnu' })], new Map([['u1', SALARIE]]))).toThrow(/inconnu/);
+    expect(() => enCsvBrut([ligne({ uid: 'inconnu' })], new Map([['u1', SALARIE]]), PROVENANCE)).toThrow(/inconnu/);
   });
 });
 
@@ -329,44 +348,82 @@ describe('enCsv, les comptes de tentatives en clair', () => {
   });
 });
 
+describe('enCsv, la ligne de provenance', () => {
+  // Le fichier sort de l'outil et finit dans des téléchargements : qui tombe
+  // dessus doit comprendre, à la première ligne, ce qu'il a sous les yeux.
+  it('précède les en-têtes et dit, en une cellule, ce que contient le fichier et à qui il est destiné', () => {
+    const [premiere, deuxieme] = lignesBrutes(enCsv([ligne()]));
+    expect(premiere).toBe(
+      'Résultats nominatifs du questionnaire de conformité « Respect et égalité », édition n° 2, ' +
+        'exportés le 25/11/2026 à 11:05 par justine@medere.fr. ' +
+        'Document confidentiel, destiné à la seule équipe qualité de Médéré.',
+    );
+    expect(deuxieme?.startsWith('Nom;Adresse;')).toBe(true);
+  });
+
+  it('suit immédiatement le BOM : Excel ouvre le fichier en UTF-8', () => {
+    expect(enCsv([ligne()]).startsWith('﻿Résultats nominatifs du questionnaire de conformité')).toBe(true);
+  });
+
+  it('reste une seule cellule quel que soit le titre', () => {
+    const csv = enCsvBrut([], new Map(), { ...PROVENANCE, titre: 'Bilan; "annuel"\r\n=1+1' });
+    const [premiere] = csv.replace(/^﻿/, '').split('\r\nNom;');
+    expect(premiere?.startsWith('"Résultats nominatifs')).toBe(true);
+    expect(premiere).toContain('« Bilan; ""annuel""\r\n=1+1 »');
+    expect(premiere?.endsWith('Médéré."')).toBe(true);
+  });
+
+  it('dit « sans titre » plutôt que des guillemets vides', () => {
+    const [premiere] = lignesBrutes(enCsvBrut([], new Map(), { ...PROVENANCE, titre: '   ' }));
+    expect(premiere).toContain('questionnaire de conformité « sans titre », édition n° 2');
+  });
+
+  it('date l’export à l’heure de Paris, été compris', () => {
+    const [premiere] = lignesBrutes(enCsvBrut([], new Map(), { ...PROVENANCE, exporteLeMs: JUILLET }));
+    expect(premiere).toContain('exportés le 14/07/2026 à 12:05 par');
+  });
+});
+
 describe('nomDeFichierCsv', () => {
-  it('rend un nom ASCII sûr, daté, et sa forme encodée', () => {
-    const { ascii, encode } = nomDeFichierCsv('Hygiène des mains / « édition »', NOVEMBRE);
-    expect(ascii).toBe('Hygiene-des-mains-edition-2026-11-25.csv');
-    expect(ascii).toMatch(/^[A-Za-z0-9_.-]+$/);
-    expect(encode).toBe(encodeURIComponent('Hygiène des mains / « édition » 2026-11-25.csv'));
-  });
-
-  it('retombe sur un nom par défaut quand le titre ne laisse rien', () => {
-    expect(nomDeFichierCsv('???', NOVEMBRE).ascii).toBe('questionnaire-2026-11-25.csv');
-  });
-
-  it.each([
-    ['un guillemet', 'Bilan "2026"', 'Bilan-2026-2026-11-25.csv', '%22'],
-    ['un retour à la ligne', 'Bilan\r\nannuel', 'Bilan-annuel-2026-11-25.csv', '%0D%0A'],
-    ['un point-virgule', 'Bilan; annuel', 'Bilan-annuel-2026-11-25.csv', '%3B'],
-  ])('neutralise %s dans les deux formes', (_cas, titre, ascii, encodage) => {
-    const nom = nomDeFichierCsv(titre, NOVEMBRE);
-    expect(nom.ascii).toBe(ascii);
-    expect(nom.encode).toContain(encodage);
-    expect(nom.encode).not.toMatch(/["\r\n; ]/);
-  });
-
-  it('tronque la base ASCII à 80 caractères, sans tiret final', () => {
-    expect(nomDeFichierCsv('x'.repeat(300), NOVEMBRE).ascii).toBe(`${'x'.repeat(80)}-2026-11-25.csv`);
-    // La coupe tombe sur un séparateur : il ne reste pas pendu avant la date.
-    expect(nomDeFichierCsv(`${'a'.repeat(79)} ${'b'.repeat(220)}`, NOVEMBRE).ascii).toBe(
-      `${'a'.repeat(79)}-2026-11-25.csv`,
+  // Il se lit seul, dans un dossier de téléchargements : ce que c'est, quelle
+  // édition, de quand. Un seul nom pour tous les navigateurs : une forme
+  // accentuée dans `filename*` l'emporterait, et le fichier rangé changerait de nom.
+  it('rend le titre en minuscules sans accents, l’édition et la date de Paris', () => {
+    expect(nomDeFichierCsv('Respect et égalité', 2, Date.UTC(2026, 11, 4, 13, 0))).toBe(
+      'respect-et-egalite-edition-2-2026-12-04.csv',
     );
   });
 
-  it('remplace une demi-paire de substitution isolée au lieu de lever', () => {
-    const nom = nomDeFichierCsv('Bilan \uD83D annuel \uDE00', NOVEMBRE);
-    expect(nom.ascii).toBe('Bilan-annuel-2026-11-25.csv');
-    expect(nom.encode).toBe(encodeURIComponent('Bilan \uFFFD annuel \uFFFD 2026-11-25.csv'));
-    // Une paire entière reste ce qu'elle est.
-    expect(nomDeFichierCsv('Bilan \u{1F600}', NOVEMBRE).encode).toBe(
-      encodeURIComponent('Bilan \u{1F600} 2026-11-25.csv'),
+  it('prend la date de Paris, pas celle d’UTC, autour de minuit', () => {
+    // 23 h 30 UTC le 3 décembre : déjà le 4 à Paris.
+    expect(nomDeFichierCsv('Bilan', 1, Date.UTC(2026, 11, 3, 23, 30))).toBe('bilan-edition-1-2026-12-04.csv');
+  });
+
+  it('ne garde que des caractères sûrs dans un en-tête', () => {
+    expect(nomDeFichierCsv('Hygiène des mains / « édition »', 3, NOVEMBRE)).toBe(
+      'hygiene-des-mains-edition-edition-3-2026-11-25.csv',
+    );
+  });
+
+  it('retombe sur « questionnaire » quand le titre ne laisse rien', () => {
+    expect(nomDeFichierCsv('???', 1, NOVEMBRE)).toBe('questionnaire-edition-1-2026-11-25.csv');
+  });
+
+  it.each([
+    ['un guillemet', 'Bilan "2026"', 'bilan-2026-edition-1-2026-11-25.csv'],
+    ['un retour à la ligne', 'Bilan\r\nannuel', 'bilan-annuel-edition-1-2026-11-25.csv'],
+    ['un point-virgule', 'Bilan; annuel', 'bilan-annuel-edition-1-2026-11-25.csv'],
+    ['une demi-paire de substitution isolée', 'Bilan \uD83D annuel \uDE00', 'bilan-annuel-edition-1-2026-11-25.csv'],
+  ])('neutralise %s', (_cas, titre, attendu) => {
+    const nom = nomDeFichierCsv(titre, 1, NOVEMBRE);
+    expect(nom).toBe(attendu);
+    expect(nom).toMatch(/^[a-z0-9.-]+$/);
+  });
+
+  it('tronque le titre à 80 caractères, sans tiret pendu avant l’édition', () => {
+    expect(nomDeFichierCsv('x'.repeat(300), 1, NOVEMBRE)).toBe(`${'x'.repeat(80)}-edition-1-2026-11-25.csv`);
+    expect(nomDeFichierCsv(`${'a'.repeat(79)} ${'b'.repeat(220)}`, 1, NOVEMBRE)).toBe(
+      `${'a'.repeat(79)}-edition-1-2026-11-25.csv`,
     );
   });
 });

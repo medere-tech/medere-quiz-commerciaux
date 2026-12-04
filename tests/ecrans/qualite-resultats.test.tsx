@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fauxRouteur } from '../aide/faux';
 import { MAINTENANT, resultats } from '../aide/resultats';
 import { vueResultats } from '@/lib/qualite/resultats';
+import { vueSalaries } from '@/lib/qualite/salaries';
 import type { ResultatsEdition } from '@/lib/serveur/questionnaires';
 
 /**
- * B6 · Les résultats d'une édition, sans le tableau des salariés.
+ * B6 · Les résultats d'une édition, hors du tableau des salariés
+ * (`qualite-salaries.test.tsx`).
  *
  * Les faux de `fetch` répondent ce que répondent les vraies routes : `clore`
  * et `rapport-final` rendent 204 ou `{ erreur }` ; `effectif` rend
@@ -28,6 +30,7 @@ function monter(donnees: ResultatsEdition = resultats()) {
   return render(
     <ResultatsEdition
       vue={vueResultats(donnees, MAINTENANT)}
+      salaries={vueSalaries(donnees, MAINTENANT)}
       questionnaireId="q1"
       titreQuestionnaire="Comportements inappropriés"
       lienSalarie="https://exemple.test/questionnaires/e2"

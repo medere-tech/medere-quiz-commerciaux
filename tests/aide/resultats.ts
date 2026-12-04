@@ -65,3 +65,65 @@ export function resultats(remplacements: Partial<ResultatsEdition> = {}, edition
     ...remplacements,
   };
 }
+
+/* ------------------------------------------------ le tableau des salariés */
+
+type Salarie = ResultatsEdition['salaries'][number];
+type Passation = ResultatsEdition['passations'][number];
+type Rappel = NonNullable<Passation['rappel']>;
+
+/** Un salarié tel que `calculerResultats` le résume ; par défaut, une réussite au premier passage. */
+export function salarie(uid: string, nom: string, remplacements: Partial<Salarie> = {}): Salarie {
+  return {
+    uid,
+    nom,
+    email: `${uid}@medere.fr`,
+    echecs: 0,
+    reussites: 1,
+    nonTerminees: 0,
+    etat: 'reussi',
+    echeanceMs: null,
+    echange: null,
+    echangeOffert: false,
+    rappel: null,
+    ...remplacements,
+  };
+}
+
+export function passation(uid: string, numero: number, remplacements: Partial<Passation> = {}): Passation {
+  return {
+    uid,
+    numero,
+    nom: uid,
+    email: `${uid}@medere.fr`,
+    statut: 'terminee',
+    commenceLeMs: Date.UTC(2026, 11, 2, 8, 30),
+    termineLeMs: Date.UTC(2026, 11, 2, 8, 40),
+    pourcentage: 92,
+    reussi: true,
+    planRemis: 'reussite',
+    majLeMs: Date.UTC(2026, 11, 2, 8, 40),
+    mail: {
+      envoiId: `e2_${uid}_${String(numero)}`,
+      statut: 'envoye',
+      envoyeLeMs: Date.UTC(2026, 11, 2, 8, 41),
+      tentatives: 1,
+      derniereErreur: null,
+      definitif: false,
+    },
+    rappel: null,
+    interrompueLeMs: null,
+    ...remplacements,
+  };
+}
+
+export function rappel(uid: string, numero: number, remplacements: Partial<Rappel> = {}): Rappel {
+  return {
+    envoiId: `e2_${uid}_${String(numero)}_rappel`,
+    statut: 'envoye',
+    envoyeLeMs: Date.UTC(2026, 11, 11, 8, 2),
+    definitif: false,
+    motifCaduc: null,
+    ...remplacements,
+  };
+}
