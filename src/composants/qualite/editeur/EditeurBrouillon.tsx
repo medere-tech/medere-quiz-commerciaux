@@ -109,6 +109,31 @@ function libelleEnregistre(ms: number | null): string | undefined {
   return dateDuMail(new Date(ms)) === dateDuMail(new Date()) ? libelleEnregistreA(ms) : `Enregistré le ${dateDuMail(new Date(ms))}`;
 }
 
+/** Le refus dit par l'état lui-même, avec le nombre de champs en cause : corriger l'un ne laisse pas croire que tout l'est. */
+function libelleRefus(champs: number): string {
+  return `Non enregistré : ${champs} ${champs > 1 ? 'champs' : 'champ'} à corriger`;
+}
+
+/**
+ * Le premier champ en cause **dans l'ordre de la page**, pas dans celui de la
+ * validation (les mails avant les plans) : c'est celui qu'on attend en
+ * descendant. Un champ d'une question repliée n'a pas encore de nœud : sa
+ * question le place. Ce qui n'a aucun nœud passe en dernier.
+ */
+function premierDansLaPage(champs: readonly string[]): string | null {
+  const noeud = (champ: string) => {
+    const question = questionDuChamp(champ);
+    return document.getElementById(ancreDuChamp(champ)) ?? (question === null ? null : document.getElementById(`question-${question}`));
+  };
+  const places = champs.map((champ) => ({ champ, element: noeud(champ) }));
+  places.sort((a, b) => {
+    if (!a.element || !b.element) return a.element ? -1 : b.element ? 1 : 0;
+    if (a.element === b.element) return 0;
+    return a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
+  return places[0]?.champ ?? null;
+}
+
 /**
  * B3 · Éditer un brouillon (maquette 10, `q-qual-editor.jsx`) : la structure,
  * le sommaire, les sept sections, l'enregistrement et le conflit, les erreurs
@@ -292,13 +317,26 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
     });
   }
 
-  async function enregistrer(versionLue: number = enregistre.version) {
+  /**
+   * Depuis le pied du téléphone, l'avis de refus est des milliers de pixels
+   * plus haut (6 063 mesurés à 360 px, le 4 décembre 2026) : le refus mène
+   * donc au premier champ en cause, défilé jusqu'à lui et focalisé. Depuis la
+   * barre du haut, l'avis s'affiche à côté du bouton : rien ne bouge.
+   */
+  function mener(depuisLePied: boolean) {
+    if (!depuisLePied) return;
+    const premier = premierDansLaPage(bloquants.map((probleme) => probleme.champ));
+    if (premier !== null) allerAuChamp(premier);
+  }
+
+  async function enregistrer(versionLue: number = enregistre.version, depuisLePied = false) {
     if (demande.current) return;
     setTentative(true);
     // Refusé ici, sans aller-retour : le serveur refuserait les mêmes fautes, et ne verrait pas les saisies illisibles.
     if (bloquants.length > 0) {
       setRefuse(true);
       setPanne(null);
+      mener(depuisLePied);
       return;
     }
     setRefuse(false);
@@ -331,6 +369,7 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
       } else if (reponse.status === 422 && Array.isArray(corps.problemes) && bloquants.length > 0) {
         // Le serveur refuse ce que l'écran voit aussi : l'avis de refus le montre, champ par champ.
         setRefuse(true);
+        mener(depuisLePied);
       } else {
         setPanne(message ?? MESSAGE_ENREGISTREMENT_RESEAU);
       }
@@ -414,9 +453,21 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
 
   const erreursDu = (champ: string) => problemesDu(visibles, champ);
 
-  const etat: EtatDEnregistrement = enCours ? 'enCours' : panne || conflit ? 'erreur' : modifie ? 'modifie' : 'enregistre';
-  const libelleEtat = etat === 'enregistre' ? libelleEnregistre(enregistre.leMs) : undefined;
   const refusVisible = refuse && bloquants.length > 0;
+  const champsRefuses = new Set(bloquants.map((probleme) => probleme.champ)).size;
+  const etat: EtatDEnregistrement = enCours
+    ? 'enCours'
+    : panne || conflit || refusVisible
+      ? 'erreur'
+      : modifie
+        ? 'modifie'
+        : 'enregistre';
+  const libelleEtat =
+    etat === 'enregistre'
+      ? libelleEnregistre(enregistre.leMs)
+      : etat === 'erreur' && refusVisible && !panne && !conflit
+        ? libelleRefus(champsRefuses)
+        : undefined;
   const peutEnregistrer = modifie && !enCours && conflit === null && plusBrouillon === null && copieEnSuspens === null;
   const retour = `/qualite/questionnaires/${encodeURIComponent(questionnaireId)}` as Route;
 
@@ -462,8 +513,13 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
     </Bouton>
   );
 
-  const boutonEnregistrer = (pleine: boolean) => (
-    <Bouton taille="lg" variante="secondaire" pleineLargeur={pleine} disabled={!peutEnregistrer} onClick={() => void enregistrer()}>
+  const boutonEnregistrer = (depuisLePied: boolean) => (
+    <Bouton
+      taille="lg"
+      variante="secondaire"
+      disabled={!peutEnregistrer}
+      onClick={() => void enregistrer(enregistre.version, depuisLePied)}
+    >
       Enregistrer
     </Bouton>
   );
@@ -656,7 +712,7 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
           <span className="editeur-pied-etat">
             <EtatEnregistrement etat={etat} libelle={libelleEtat} taille={12} />
           </span>
-          {boutonEnregistrer(false)}
+          {boutonEnregistrer(true)}
         </div>
       </div>
 

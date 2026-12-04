@@ -846,6 +846,70 @@ describe('B3 · les mails et leurs variables', () => {
   });
 });
 
+/**
+ * Le pied du téléphone (moins de 720 px) : mesuré le 4 décembre 2026 à 360 px,
+ * un refus déclenché depuis le pied ne se voyait pas — l'avis s'ouvrait
+ * 6 063 px plus haut, le focus restait sur la page, le pied disait toujours
+ * « Modifications non enregistrées ». Le pied dit désormais le refus et le
+ * nombre de champs en cause, et mène au premier, dans l'ordre de la page.
+ */
+describe('B3 · le refus vu depuis le pied', () => {
+  const pied = () => document.querySelector<HTMLElement>('.editeur-pied')!;
+  const enregistrerDuPied = () => within(pied()).getByRole('button', { name: 'Enregistrer' });
+  const etatDuPied = () => within(pied()).getByRole('status').textContent;
+  let defilements: Element[];
+
+  beforeEach(() => {
+    defilements = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      defilements.push(this);
+    });
+  });
+
+  it('dit le refus et combien de champs sont en cause, puis suit les corrections', async () => {
+    routes(() => reponse(200, { version: 5 }));
+    render(<EditeurBrouillon {...proprietes()} />);
+    const rappel = within(blocMail('Mail de rappel')).getByRole('textbox', { name: /^Corps/ }) as HTMLTextAreaElement;
+    const plan = zone(/^Plan de réussite/);
+    taper(rappel, 'Avant le {echance}.');
+    taper(plan, '- Bravo {prenom}.');
+    fireEvent.click(enregistrerDuPied());
+
+    expect(appelsEdition()).toEqual([]);
+    expect(etatDuPied()).toBe('Non enregistré : 2 champs à corriger');
+
+    taper(plan, '- Bravo.');
+    expect(etatDuPied()).toBe('Non enregistré : 1 champ à corriger');
+    taper(rappel, 'Avant le {echeance}.');
+    expect(etatDuPied()).toBe('Modifications non enregistrées');
+  });
+
+  it('fait défiler jusqu’au premier champ en cause dans l’ordre de la page, et lui donne le focus', async () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    const rappel = within(blocMail('Mail de rappel')).getByRole('textbox', { name: /^Corps/ }) as HTMLTextAreaElement;
+    const plan = zone(/^Plan de réussite/);
+    // Le mail est tapé d'abord, mais le plan le précède dans la page : c'est lui qu'elle rejoint.
+    taper(rappel, 'Avant le {echance}.');
+    taper(plan, '- Bravo {prenom}.');
+    fireEvent.click(enregistrerDuPied());
+
+    await waitFor(() => expect(document.activeElement).toBe(plan));
+    expect(defilements).toContain(plan);
+  });
+
+  it('depuis la barre du haut, l’avis est à côté du bouton : le focus ne quitte pas la barre', () => {
+    render(<EditeurBrouillon {...proprietes()} />);
+    taper(zone(/^Plan de réussite/), '- Bravo {prenom}.');
+    const bouton = enregistrer();
+    expect(pied().contains(bouton)).toBe(false);
+    bouton.focus();
+    fireEvent.click(bouton);
+
+    expect(document.activeElement).toBe(bouton);
+    expect(defilements).toEqual([]);
+  });
+});
+
 describe('B3 · effectif, clôture, rattrapage et rappel', () => {
   it('dit dès l’ouverture de l’écran que le délai et le rappel seront figés', () => {
     render(<EditeurBrouillon {...proprietes()} />);
