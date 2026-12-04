@@ -28,6 +28,21 @@ vi.mock(import('next/navigation'), () => ({
   useRouter: () => fauxRouteur({ refresh: rafraichir }),
 }));
 
+/**
+ * Le vrai `<Link>`, qui rend le vrai `<a>`, et note seulement ce qu'il reçoit
+ * en `prefetch` : le préchargement ne se voit pas dans le document.
+ */
+const prechargements = new Map<string, unknown>();
+
+vi.mock(import('next/link'), async (original) => {
+  const vrai = await original();
+  const Lien: typeof vrai.default = (proprietes) => {
+    prechargements.set(String(proprietes.href), proprietes.prefetch);
+    return <vrai.default {...proprietes} />;
+  };
+  return { ...vrai, default: Lien };
+});
+
 const { ResultatsEdition } = await import('@/composants/qualite/resultats/ResultatsEdition');
 
 const MOTIF_REUSSITE = 'Le salarié a réussi le questionnaire depuis.';
@@ -309,6 +324,11 @@ describe('l’attestation', () => {
     const lien = screen.getByRole('link', { name: 'Attestation' });
     expect(lien.getAttribute('href')).toBe('/qualite/editions/e2/attestation');
     expect(lien.hasAttribute('download')).toBe(false);
+  });
+
+  it('ne se précharge pas : l’afficher l’inscrit au journal (mesuré le 4 décembre 2026)', () => {
+    monter();
+    expect(prechargements.get('/qualite/editions/e2/attestation')).toBe(false);
   });
 
   it('absente tant que personne n’a commencé', () => {

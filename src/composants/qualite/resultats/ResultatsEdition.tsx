@@ -21,9 +21,9 @@ import type { SalarieVue } from '@/lib/qualite/salaries';
  *
  * **Les noms n'arrivent que par `salaries`** (`vueSalaries`), et ne
  * s'affichent que dans le tableau des salariés (`TableauSalaries`) ; tout le
- * reste de l'écran vient de `vueResultats`, qui n'en porte aucun. L'export CSV
- * est la seule sortie de noms de l'outil : il se télécharge d'ici. L'attestation
- * imprimable n'existe pas encore.
+ * reste de l'écran vient de `vueResultats`, qui n'en porte aucun. Les deux
+ * sorties de noms de l'outil partent d'ici : l'export CSV, qui se télécharge,
+ * et l'attestation imprimable (B7), qui s'ouvre comme une page.
  *
  * Rien ne classe : les taux et les compteurs restent dans l'encre du texte,
  * les états dans l'ordre du parcours ; le ton d'erreur ne sert qu'aux envois
@@ -81,6 +81,9 @@ export function ResultatsEdition({
                   taille="lg"
                   variante="fantome"
                   href={`/qualite/editions/${encodeURIComponent(vue.editionId)}/attestation` as Route}
+                  // Afficher l'attestation l'inscrit au journal : un préchargement
+                  // ne doit pas en inscrire une que personne n'a demandée.
+                  prechargement={false}
                   iconeGauche={<Icone nom="printer" taille={16} couleur="currentColor" />}
                 >
                   Attestation

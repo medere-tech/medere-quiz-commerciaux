@@ -3,6 +3,7 @@ import 'server-only';
 import { createTransport, type NodemailerError, type SMTPSentMessageInfo, type Transporter } from 'nodemailer';
 
 import { estAdresseSimple } from '@/lib/auth/domaine';
+import { recetteSansSmtp } from '@/lib/env/recette';
 import { envServeur } from '@/lib/env/serveur';
 import type { DestinataireRefuse } from '@/lib/questionnaires/envoi';
 
@@ -111,6 +112,29 @@ function transportSmtp(): Transporter<SMTPSentMessageInfo> {
   return transport;
 }
 
+/**
+ * **Recette sur l'émulateur seulement** (`RECETTE_SANS_SMTP`, `env/recette.ts`) :
+ * le message est composé comme il le serait — mêmes en-têtes, même encodage —
+ * par un transport à flux de Nodemailer, qui n'ouvre aucune connexion, puis
+ * jeté. Chaque destinataire est compté accepté : l'envoi passe à `envoye`,
+ * et le parcours continue comme en production. Rien n'est parti.
+ */
+async function composerSansEnvoyer(
+  expediteur: string,
+  liste: readonly string[],
+  message: MessageAEnvoyer,
+): Promise<EnvoiFait> {
+  const flux = createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
+  const info = await flux.sendMail({
+    from: expediteur,
+    to: [...liste],
+    subject: message.objet,
+    text: message.corps.replace(/\r?\n/g, '\r\n'),
+    textEncoding: 'base64',
+  });
+  return { id: info.messageId, acceptes: [...liste], refuses: [] };
+}
+
 /* ---------------------------------------------------------------- erreurs */
 
 /** Ce que Nodemailer lève est un `Error` portant au moins un `code` texte. */
@@ -212,6 +236,7 @@ export async function envoyerMail(message: MessageAEnvoyer): Promise<EnvoiFait> 
   }
 
   const { expediteur } = envServeur.mail;
+  if (recetteSansSmtp) return composerSansEnvoyer(expediteur, liste, message);
   let info: SMTPSentMessageInfo;
   try {
     info = await transportSmtp().sendMail({

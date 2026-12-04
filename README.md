@@ -1639,23 +1639,139 @@ La voie retenue, au lot 10, tient en trois pièces :
    Authentication — c'est délibéré, y toucher ferait perdre le rôle
    administrateur —, donc ce ménage-là se fait à la main, et se vérifie.
 
-**Le harnais n'existe plus, et il est à remonter à la tâche 16 des
-questionnaires.** Constaté le 1er décembre 2026 : ni `mesure-cdp.mjs` ni le
-script du compte jetable ne sont dans le dépôt, ni nulle part sur la machine —
-ils vivaient dans un dossier temporaire de session, effacé depuis. Les tâches 3
-et 4 des questionnaires ont été recettées sans lui (émulateurs Firestore et
-Auth, compte jetable, cookie posé par un relais local qui ne l'affiche jamais),
-et **sans comparaison de poids d'un lot à l'autre** : décision de Déthié, la
-mesure d'ensemble se fera à la tâche 16, qui en aura besoin. **À la remontée,
-le versionner dans `scripts/`**, pour que la prochaine session ne le cherche
-pas : un instrument qu'on ne retrouve pas est un instrument qu'on réinvente,
-et rien ne garantit qu'il mesure la même chose.
+**Le harnais a disparu, puis a été remonté le 4 décembre 2026, versionné dans
+`scripts/recette/`.** Constaté le 1er décembre 2026 : ni `mesure-cdp.mjs` ni le
+script du compte jetable n'étaient dans le dépôt — ils vivaient dans un dossier
+temporaire de session, effacé depuis. Les tâches 3 et 4 des questionnaires ont
+été recettées sans lui. Le harnais remonté n'est pas l'ancien : il tourne sur
+les émulateurs, pas sur la production, et ses chiffres ouvrent une série neuve
+(« Le harnais de recette », juste après).
 
 Un détail qui coûte dix minutes si on ne le sait pas : la clé publique du
 navigateur est **restreinte par référent**, ce qui est la bonne configuration.
 L'appel serveur à Identity Toolkit doit donc porter un `Referer` de
 l'application, comme le navigateur le ferait. Ce n'est pas un contournement :
 cette clé est déjà publique dans le HTML de chaque page.
+
+### Le harnais de recette — `scripts/recette/`
+
+Remonté le 4 décembre 2026, à la tâche 16 des questionnaires. Cinq commandes,
+dans cet ordre :
+
+```
+npm run recette:emulateurs      # Firestore et Auth, sous l'identifiant de .env.local
+npm run build
+npm run recette:serveur         # next start sur 3100, branché sur les émulateurs, sans SMTP
+npm run recette:parcours        # les deux parcours du lot, de bout en bout
+npm run recette:mesures         # chaque écran du lot, aux trois largeurs
+npm run recette:poids           # le JS et le CSS de chaque route, lus dans son manifeste
+npm run recette:parcours -- --ranger
+```
+
+**Ce qu'il garantit, par construction et pas par discipline :**
+
+- **Il ne parle qu'aux émulateurs.** `commun.mjs` pose lui-même
+  `FIRESTORE_EMULATOR_HOST` et `FIREBASE_AUTH_EMULATOR_HOST`, en écrasant toute
+  autre valeur : le SDK Admin du harnais ne peut pas atteindre la vraie base.
+  Le serveur de recette pose les mêmes adresses.
+- **Il n'envoie aucun mail.** Le serveur tourne avec `RECETTE_SANS_SMTP=1` : chaque
+  mail est composé par Nodemailer, puis jeté, sans connexion
+  (`src/lib/env/recette.ts`, `src/lib/mail/smtp.ts`). La variable posée **sans**
+  émulateur fait refuser le démarrage : elle ne peut pas couper le mail d'un
+  serveur branché sur la vraie base. Vercel ne doit jamais la porter.
+- **Aucun secret ne sort.** Les comptes sont jetables, créés dans l'émulateur
+  Auth avec les claims voulus, sans mot de passe. Le cookie de session est écrit
+  dans `%TEMP%\medere-recette`, en 0600, et rien ne l'imprime. Un cookie de
+  l'émulateur n'est de toute façon pas signé : il n'ouvre rien en production.
+- **Il ne pilote aucun onglet de Déthié.** Le navigateur est le Chromium sans
+  interface de Playwright, avec un profil jetable effacé à la fermeture — un passage interrompu le
+  laisse dans `%TEMP%` (`medere-recette-profil-*`), à effacer à la main.
+- **`--ranger`** efface les questionnaires créés par le compte de recette, leurs
+  éditions, envois et entrées de journal, les comptes jetables et les cookies.
+
+**Le parcours** joue, au clic dans le navigateur pour le salarié et par les
+routes pour la qualité : création, contenu, ouverture ; le lien partagé,
+« Commencer », cinq réponses fausses, « Terminer », le plan de consolidation ;
+le mail de fin composé ; l'échange avec Vanessa coché **à l'écran** de B6 ;
+« Refaire le quiz », une réussite ; la clôture et son rapport ; puis B6 →
+l'attestation, en vérifiant qu'**une seule** entrée « export attestation »
+s'inscrit au journal. Chaque étape vérifie ce qu'elle doit produire, et
+s'arrête à la première qui manque.
+
+**`--envoi-reel=<adresse>`** joue un passage court où le mail de fin part pour
+de bon : le serveur doit avoir été lancé par `recette:serveur -- --envoi-reel`.
+Rien n'est clos — aucun rapport d'état ne part —, et les destinataires du
+rapport sont ramenés à cette seule adresse. Fait une fois, le 4 décembre 2026,
+vers dethie@medere.fr, à sa demande.
+
+**Un clic scripté attend React.** Un clic posé avant l'hydratation tombe sur du
+HTML inerte : la case de l'échange se cochait à l'œil, et rien ne partait
+(constaté le 4 décembre 2026). `cliquer` et `cliquerSur` attendent que React ait
+branché ses gestionnaires sur l'élément avant de cliquer — c'est le piège du
+lot 10, qui avait déjà faussé une mesure de clic.
+
+**Les détecteurs ont été vus tomber.** Sur B6 à 375 px, un frère remonté de
+moitié sur le précédent donne `div.qualite-q-entete × div.resultats-taux` ; un
+bloc de 900 px donne un débordement de 545 px. Leurs zéros veulent donc dire
+quelque chose.
+
+**Ce qu'il ne mesure pas, et ce qui rend ses chiffres incomparables à ceux des
+lots 8 à 18.** L'ancien harnais mesurait la production, réseau bridé (Pixel 7,
+9 Mbps, 85 ms), App Check compris. Celui-ci mesure `localhost`, sans bridage, sur
+les émulateurs, où App Check et reCAPTCHA ne chargent rien : **1 ko de tiers
+contre 390,9 ko en production**. Ses poids et ses délais ouvrent une série
+neuve ; ils comparent des écrans entre eux et des lots entre eux à partir de
+celui-ci, pas avec la série passée. La seconde visite n'est toujours pas
+mesurée.
+
+### Tâche 16 des questionnaires — ce que mesurent les écrans du lot
+
+Le 4 décembre 2026, build de production, émulateurs, comptes jetables, données
+jouées par `recette:parcours` puis complétées par `recette:mesures` (un
+brouillon, une édition ouverte, une tentative en cours). Cache désactivé,
+document, CSS, polices et JS comptés au réseau.
+
+| Écran | Prêt (360 · 375 · 1280) | Transféré |
+|---|---|---|
+| B1, liste des questionnaires | 352 · 232 · 363 ms | 351 ko |
+| B2, un questionnaire | 475 · 293 · 208 ms | 360 à 397 ko |
+| B3, l'éditeur d'un brouillon | 253 · 334 · 665 ms | 398 à 401 ko |
+| B6, une édition close | 254 · 195 · 273 ms | 397 à 400 ko |
+| B6, une édition ouverte | 289 · 412 · 279 ms | 398 à 402 ko |
+| B7, l'attestation | 169 · 251 · 232 ms | 348 à 355 ko |
+| Accueil des questionnaires | 410 · 149 · 200 ms | 348 à 358 ko |
+| Introduction, avant de commencer | 211 · 427 · 215 ms | 354 à 358 ko |
+| Une édition réussie | 442 · 364 · 432 ms | 361 à 366 ko |
+| Le résultat | 413 · 323 · 461 ms | 360 à 365 ko |
+| Une passation en cours | 497 · 476 · 363 ms | 355 ko |
+| Le récapitulatif | 443 · 281 · 278 ms | 355 à 360 ko |
+
+**Aux trois largeurs, sur les douze écrans : aucun débordement horizontal, aucun
+chevauchement de frères, aucun élément hors de la fenêtre**, et la feuille de
+l'attestation remplie par chacun de ses blocs.
+
+Le clic, du geste au premier affichage de l'écran suivant, puis à son contenu
+(trois tours, 1280 px) :
+
+| Clic | Premier affichage | Contenu |
+|---|---|---|
+| B1 → B2 | 26 à 49 ms | 87 à 376 ms |
+| B6 → B7, sans préchargement | 21 à 33 ms | 338 à 348 ms |
+| Accueil → une édition | 13 à 34 ms | 29 à 334 ms |
+
+**Une régression, voulue et chiffrée.** Le lien de B6 vers l'attestation ne se
+précharge plus : un préchargement rendait la page entière, et l'attestation
+**s'inscrivait au journal d'audit à chaque ouverture de B6**, sans que personne
+l'ait demandée (trouvé le 4 décembre 2026 parce que le journal comptait six
+entrées de trop ; noté dès la phase 2 dans le suivi du lot, et manqué à la
+tâche 15). Le prix : le premier affichage passe de 13–21 ms à 27–36 ms, le
+contenu de 329–337 ms à 344–359 ms. Son `loading.tsx` répond toujours au clic.
+
+**Par route**, `npm run recette:poids` (brotli, lu dans le manifeste) : le CSS
+vaut 15,5 ko partout ; le JS, 59,6 ko pour l'attestation, 61,5 à 68 ko pour les
+écrans du salarié, 63,3 à 69,2 ko pour B1 et B2, 100,3 ko pour la page d'une
+édition (B3 à B6, qui porte l'éditeur), et 215,1 ko pour l'accueil commercial,
+que ce lot ne touche pas.
 
 ### Lot 10 — ce que pèsent les écrans authentifiés
 
@@ -2124,11 +2240,13 @@ qui s'est connecté un jour, ni de qui a été oublié dans `ADMIN_EMAILS`.
 | Les questionnaires et leurs résultats | `QUALITE_EMAILS`, claim `qualite` | Justine, Harry, Déthié |
 | Le parcours d'entraînement, et la population suivie | annuaire Airtable `annuaire/commerciaux`, claim `commercial` | les commerciaux actifs de la table Commerciaux, dix ce jour-là |
 
-Au 25 novembre 2026, deux de ces portes ne sont posées qu'à moitié : le claim
-`qualite` est posé mais l'espace `/qualite` n'existe pas encore, et le claim
-`commercial` est posé mais le parcours ne le lit pas — un compte du domaine
-hors annuaire y entre toujours. Seule la population des statistiques suit déjà
-l'annuaire.
+Au 4 décembre 2026, la porte de la qualité est entière : l'espace `/qualite`
+(B1 à B7) existe, et `accesQualite()` ouvre chacune de ses pages et chaque
+`generateMetadata`. Celle des commerciaux reste posée à moitié : le claim
+`commercial` décide de l'atterrissage depuis `/` (`atterrissage`,
+`src/lib/navigation/espaces.ts`), mais le parcours ne le vérifie pas — un
+compte du domaine hors annuaire y entre toujours. La population des
+statistiques, elle, suit l'annuaire.
 
 Les trois claims sont posés ensemble par la route de connexion, à partir des
 deux listes d'environnement et du miroir `annuaire/commerciaux`. Un cookie
@@ -2874,6 +2992,139 @@ de la machine finira par tomber en intégration continue et par être relancé
 sans qu'on regarde pourquoi.
 
 ---
+
+### Ce qui part au lot suivant — la liste entière, au 4 décembre 2026
+
+Relevée dans ce README, dans `CLAUDE.md`, dans la conception, dans le suivi du
+lot (`.superpowers/sdd/2026-11-25-questionnaires/`) et dans le code, chaque point
+vérifié dans le code le jour même. Le code ne porte aucun marqueur « à faire » :
+tout ce qui est reporté est écrit ici ou dans les sections citées. Rangée de la
+plus urgente à la moins urgente.
+
+**Urgent, ou qui le deviendra à la mise en service**
+
+1. **Un échec d'envoi ne laisse aucune trace hors de la base.** Trouvé le
+   4 décembre 2026 en écrivant la séquence de mise en service. `envoyer`
+   (`src/lib/serveur/envois.ts`) écrit le motif dans `envois/{id}.derniereErreur`
+   et rend `'echec'`, sans rien journaliser ; et `derniereErreur` n'atteint
+   aucun écran (seul `rapportClotureEnEchec.motif` est affiché). Un mot de passe
+   d'application révoqué se lirait donc « En échec » dans B6, sans motif ni
+   ligne dans les journaux Vercel : seule la console Firebase le montre.
+   *Coût* : une ligne de journal par échec, et son test ; l'affichage du motif
+   à la qualité attend le point suivant. *Urgence* : réelle dès samedi, la
+   séquence de mise en service contourne en lisant la base
+   (`docs/mise-en-service.md`, étape 10).
+2. **Les motifs SMTP en langage de machine.** Noté seulement dans
+   `.superpowers/sdd/2026-11-25-questionnaires/tentatives-M-report.md`
+   (« Inventaire des textes qui remontent à l'écran qualité »), jusqu'à cette
+   liste. Six textes de `src/lib/mail/smtp.ts` (l. 162 à 210) portent un code
+   SMTP, une réponse brute du serveur, un identifiant Nodemailer, un nom de
+   variable ou une adresse nominative. Restent ouverts trois points de ce
+   rapport : la formulation de « Aucun destinataire », le préfixe redondant du
+   refus de `produireRapportFinal` (« Le rapport final ne peut toujours pas être
+   établi. » devant un motif qui dit déjà de cliquer ce bouton), et la consigne
+   du motif d'adresse absente, juste pour la clôture mais fausse pour un rapport
+   hebdomadaire. *Coût* : réécrire ces textes avec deux registres — une phrase
+   pour Justine, le détail pour le journal —, aligner les tests. *Urgence* : liée
+   au point 1 ; aucune tant que les motifs ne s'affichent pas.
+3. **La composition de séance n'a pas de message d'erreur à elle** quand
+   l'annuaire manque : elle tombe avec la banque (« Banque indisponible »).
+   Noté dans « La bascule, dans l'ordre », plus haut (« Un message d'erreur
+   explicite reste à prévoir avec les maquettes »). *Coût* : un écran d'erreur,
+   à dessiner. *Urgence* : seulement entre le déploiement et le clic sur
+   « Synchroniser » samedi — la séquence les enchaîne. Plus aucune ensuite.
+
+**À faire, sans échéance**
+
+4. **La relance Slack du mardi.** « Lot suivant — la relance hebdomadaire de
+   l'entraînement », ci-dessous ; conception §13.6 à §13.9. Rien n'est construit :
+   `CHAMPS_COMMERCIAL` (`src/lib/airtable/commerciaux.ts`) ne lit que l'adresse,
+   le nom et le statut ; `SLACK_BOT_TOKEN` n'existe nulle part. *Coût* : un lot
+   entier — application Slack, jeton de bot, deux champs de plus dans le miroir,
+   la règle des trois conditions, l'écran de ceux qui ne sont pas joignables, le
+   test du mardi dans le cron. *Prérequis côté Déthié* : créer la case
+   d'exclusion dans Airtable et en donner l'identifiant, vérifier l'accès du
+   jeton Airtable de Vercel aux deux champs. Éric n'a pas d'identifiant Slack.
+   *Urgence* : aucune technique.
+5. **Le document de réglages qualité : le jour du rapport, le nom de Vanessa,
+   le seuil et le modèle du rapport.** « Lot suivant — le document de réglages
+   qualité », ci-dessous, et `audit-constantes.md`. Vérifié : `estLundiAParis`
+   (`src/lib/serveur/rapports.ts:380`), `SEUIL_PAR_DEFAUT = 90` et
+   `MODELE_RAPPORT_PAR_DEFAUT` (`src/lib/questionnaires/modele.ts`). **Le nom
+   de Vanessa est écrit en plus d'endroits que la section ne le dit** : pas
+   seulement un message du serveur, mais l'en-tête de colonne, la case et son
+   détail dans B6 (`TableauSalaries.tsx`), l'en-tête de l'export CSV
+   (`csv.ts`), cinq messages de `questionnaires.ts`, la route de l'échange et
+   `salaries.ts`. *Coût* : un document Firestore, un écran de l'espace qualité,
+   et ces lectures ; aucune migration. *Urgence* : le jour où l'interlocutrice
+   change — et ce jour-là, un CSV exporté porte un en-tête qui ne se corrige
+   plus.
+6. **L'erreur d'hydratation de la série (React #418).** « Candidat : l'erreur
+   d'hydratation de la série », plus haut. Toujours là :
+   `useState(graineNeuve)` (`src/composants/parcours/Serie.tsx:138`) tire au
+   hasard une fois au serveur, une fois au navigateur. *Coût* : petit, semer la
+   graine au serveur ou tirer après le montage. *Urgence* : moyenne — elle est
+   en production depuis la première question publiée, et remplit le journal des
+   pannes du navigateur à chaque série, sans rien montrer à l'écran.
+7. **Les adresses `https://` cliquables dans un plan d'action.** « Lot suivant
+   — les liens d'un plan d'action », ci-dessous. `RenduPlan.tsx` ne produit
+   aucun `href`. *Coût* : petit, mais trois choix de mise en page vont d'abord
+   à Claude Design. *Urgence* : aucune ; une adresse s'affiche aujourd'hui en
+   texte.
+8. **Les deux couleurs hors jetons.** « Les deux couleurs des questionnaires
+   attendent une décision », section 7. `#005A75` et `#D6A41E` à 50 %, dans
+   `src/composants/questionnaires/jetons.ts` seulement. *Coût* : un fichier, le
+   jour où Claude Design répond. *Urgence* : aucune.
+9. **Les raccourcis clavier du quiz commercial.** « Hors périmètre, noté pour
+   plus tard », section 7 : retirés des questionnaires, à envisager dans le
+   quiz, qui se joue chaque semaine. *Coût* : des maquettes d'abord, puis la
+   gestion des touches et leur annonce. *Urgence* : aucune.
+10. **Le parcours ne vérifie pas le claim `commercial`.** `CLAUDE.md`,
+    « Règles absolues », et « Décision du 25 novembre 2026 — trois périmètres et
+    la population des commerciaux », plus haut : le claim décide de
+    l'atterrissage, mais un compte du domaine hors annuaire entre dans
+    l'entraînement. *Coût* : une garde dans la mise en page du parcours, et une
+    décision de produit sur l'écran de refus. *Urgence* : aucune, le domaine
+    reste restreint.
+
+**À mesurer, ou à trancher par d'autres**
+
+11. **La seconde visite n'a jamais été mesurée**, et le harnais remonté ne
+    mesure ni App Check ni reCAPTCHA (« Candidats relevés le 16 septembre
+    2026 » ; « Le harnais de recette »). *Coût* : un passage du harnais sur le
+    domaine réel, ce qui demande une voie sans secret qui n'existe pas encore
+    pour la production.
+12. **Le parcours de séance et l'éditeur d'une question ne sont pas mesurés**
+    (« Ce qui n'est pas mesuré, et pourquoi » : « Dû »). *Coût* : deux
+    navigateurs synchronisés pour la séance.
+13. **Les délais de l'administration ne sont pas expliqués** (« Les délais, et
+    ce qui reste non tranché »). À reprendre s'ils grandissent.
+14. **Un test de minutage instable sous charge**,
+    `tests/questions/comptages.test.ts`, « arrête d'émettre dès que l'écran est
+    quitté » (« Candidats relevés le 16 septembre 2026 »).
+15. **La forme de la formation transverse est provisoire** (`forme-5-FECA45`,
+    « La formation transverse », section 6) : à trancher par le design.
+16. **La copie du mail de fin à Justine** reste « en attente de sa réponse »
+    (conception, §11). Rien n'est construit ; ce serait un `Cc` fixe.
+
+**Hors dépôt**
+
+17. **La rotation de la clé de service et le déploiement des fonctions du
+    5 octobre restent à confirmer** (« Reste à faire, hors dépôt », ci-dessous).
+    La séquence de samedi vérifie le second (`firebase functions:list`,
+    étape 9) ; le premier se constate dans la console Google Cloud.
+
+**Écarts assumés, notés pour qu'on ne les prenne pas pour des oublis** : la
+couleur des marges de l'attestation est écrite `#302d2d` en dur dans les règles
+`@page` (`src/styles/systeme.css`), la valeur de `--neutral-100`, parce qu'une
+propriété personnalisée n'est pas assurée d'être héritée dans une zone de
+marge ; et la ligne « Effectif porté de A à B le … » du rapport reste dans le
+code (« Lot suivant — le document de réglages qualité »).
+
+**Fermés depuis leur report, vérifiés dans le code** : les quatre mineurs
+reportés à la tâche 11 — `majLeMs` exposé, lecture des résultats en transaction
+`readOnly`, nom de fichier borné, empreinte SHA-256 du CSV au journal — et le
+préchargement de l'attestation, corrigé le 4 décembre 2026.
 
 ### Lot suivant — la relance hebdomadaire de l'entraînement
 

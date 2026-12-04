@@ -26,7 +26,12 @@
     "recette:nettoyer": "node --env-file=.env.local scripts/nettoyer-recette.ts",
     "formations:transverse": "node --env-file=.env.local scripts/creer-formation-transverse.ts",
     "regles:verifier": "node --env-file-if-exists=.env.local scripts/verifier-regles.ts",
-    "fonctions:deploy": "node scripts/deployer-fonctions.mjs"
+    "fonctions:deploy": "node scripts/deployer-fonctions.mjs",
+    "recette:emulateurs": "node scripts/recette/emulateurs.mjs",
+    "recette:serveur": "node scripts/recette/serveur.mjs",
+    "recette:parcours": "node scripts/recette/parcours.mjs",
+    "recette:mesures": "node scripts/recette/mesures.mjs",
+    "recette:poids": "node scripts/recette/poids.mjs"
   },
   "dependencies": {
     "firebase": "12.18.0",

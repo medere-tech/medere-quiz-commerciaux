@@ -3,6 +3,9 @@ import 'server-only';
 import { DOMAINE_DES_REGLES, estAdresseSimple, estDuDomaine } from '@/lib/auth/domaine';
 import { ErreurConfiguration, exigerVariables, listeDAdresses } from '@/lib/env/validation';
 import { envPubliques } from '@/lib/env/publiques';
+// Juge RECETTE_SANS_SMTP au démarrage, avec le reste : posée hors émulateur,
+// elle fait refuser le serveur (voir le module).
+import '@/lib/env/recette';
 
 /**
  * Variables strictement serveur. Le module `server-only` fait échouer la

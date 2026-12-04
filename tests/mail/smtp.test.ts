@@ -455,3 +455,29 @@ describe('envoyerMail : les erreurs SMTP', () => {
     expect(await rejet(envoyerMail(MESSAGE))).toBe(panne);
   });
 });
+
+describe('RECETTE_SANS_SMTP, la garde du harnais de recette', () => {
+  it('compose le message sans ouvrir de connexion, et compte chaque destinataire accepté', async () => {
+    vi.doMock(import('@/lib/env/recette'), () => ({ recetteSansSmtp: true, jugerRecetteSansSmtp: () => true }));
+    etat.suite.push(accepte);
+    const { envoyerMail } = await module();
+
+    const fait = await envoyerMail({ ...MESSAGE, a: ['camille.durand@medere.fr', 'karim.diallo@medere.fr'] });
+
+    expect(etat.options).toHaveLength(1);
+    // Un transport à flux : ni hôte, ni port, ni identifiants.
+    expect(etat.options[0]).not.toHaveProperty('host');
+    expect(etat.options[0]).not.toHaveProperty('auth');
+    expect(fait.acceptes).toEqual(['camille.durand@medere.fr', 'karim.diallo@medere.fr']);
+    expect(fait.refuses).toEqual([]);
+    expect(fait.id).toMatch(/^<.+@.+>$/);
+    vi.doUnmock('@/lib/env/recette');
+  });
+
+  it('sans elle, la connexion SMTP est bien demandée', async () => {
+    etat.suite.push(accepte);
+    const { envoyerMail } = await module();
+    await envoyerMail(MESSAGE);
+    expect(etat.options[0]).toMatchObject({ host: 'smtp.gmail.com', port: 587 });
+  });
+});

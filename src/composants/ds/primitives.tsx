@@ -87,6 +87,15 @@ type ProprietesBouton = ButtonHTMLAttributes<HTMLButtonElement> &
      */
     href?: Route;
     /**
+     * `false` : le lien ne précharge pas. **Seulement pour une page dont
+     * l'affichage est un acte** — l'attestation (B7) s'inscrit au journal
+     * d'audit à chaque rendu, et un préchargement la rend en entier : ouvrir
+     * les résultats d'une édition journalisait une attestation que personne
+     * n'avait demandée (mesuré le 4 décembre 2026). Son `loading.tsx` répond
+     * au clic sans attendre.
+     */
+    prechargement?: false;
+    /**
      * Adresse hors de l'application, ouverte dans un nouvel onglet : la
      * présentation d'un sujet, sur Google Drive. Même dessin que le bouton,
      * mais une ancre simple — Next n'a rien à précharger ailleurs.
@@ -148,6 +157,7 @@ export function Bouton({
   iconeDroite,
   disabled = false,
   href,
+  prechargement,
   externe,
   telechargement,
   style,
@@ -234,6 +244,7 @@ export function Bouton({
         {...gestes}
         style={apparence}
         href={href}
+        {...(prechargement === false ? { prefetch: false } : {})}
       >
         {contenu}
       </Link>
