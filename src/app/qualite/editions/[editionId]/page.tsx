@@ -2,17 +2,17 @@ import type { Route } from 'next';
 
 import { EtatVide } from '@/composants/ds/etats';
 import { Bouton } from '@/composants/ds/primitives';
-import { DiffusionOuverte } from '@/composants/qualite/editeur/DiffusionOuverte';
 import { EditeurBrouillon } from '@/composants/qualite/editeur/EditeurBrouillon';
 import { EnTeteQuestionnaire } from '@/composants/qualite/PageQuestionnaire';
+import { ResultatsEdition } from '@/composants/qualite/resultats/ResultatsEdition';
 import { contenuSeul } from '@/lib/qualite/editeur';
-import { instantParis } from '@/lib/questionnaires/presentation';
+import { vueResultats, type VueResultats } from '@/lib/qualite/resultats';
 import { accesQualite } from '@/lib/serveur/acces-qualite';
-import { lireEditeur } from '@/lib/serveur/questionnaires';
+import { lireEditeur, resultatsEdition } from '@/lib/serveur/questionnaires';
 import { lienDeLEdition, lienSalarieDeLEdition } from '@/lib/serveur/rapports';
 
 /**
- * B3 · Éditer un brouillon.
+ * B3 · Éditer un brouillon ; B6 · les résultats d'une édition ouverte ou close.
  *
  * **L'accès se juge ici aussi**, avant toute lecture, comme sur les autres
  * pages de l'espace (`acces-qualite.ts`).
@@ -28,9 +28,9 @@ export const dynamic = 'force-dynamic';
 
 type Parametres = { params: Promise<{ editionId: string }> };
 
-/** « depuis le 17 décembre à 14 h 20 » : l'instant se compose au moment de la lecture. */
-async function depuisLOuverture(ouverteLeMs: number | null): Promise<string | null> {
-  return ouverteLeMs === null ? null : instantParis(ouverteLeMs, Date.now());
+/** Les résultats mis en phrases, à l'instant de la lecture : « 7 décembre » se compose maintenant. */
+async function lesResultats(editionId: string): Promise<VueResultats> {
+  return vueResultats(await resultatsEdition(editionId), Date.now());
 }
 
 export default async function PageEdition({ params }: Parametres) {
@@ -42,36 +42,15 @@ export default async function PageEdition({ params }: Parametres) {
   if (!editeur) return <EditionIntrouvable />;
 
   const { edition, titreQuestionnaire, maCopie, autres, destinatairesRapport } = editeur;
-  const retour = `/qualite/questionnaires/${encodeURIComponent(edition.questionnaireId)}` as Route;
-  // B5 : l'ouverture recharge cette page, qui rend alors le lien à diffuser.
-  if (edition.statut === 'ouverte') {
-    return (
-      <DiffusionOuverte
-        titreQuestionnaire={titreQuestionnaire || 'Le questionnaire'}
-        questionnaireId={edition.questionnaireId}
-        numero={edition.numero}
-        lien={lienSalarieDeLEdition(edition.id)}
-        depuis={await depuisLOuverture(edition.ouverteLeMs)}
-      />
-    );
-  }
+  // B6 : ouverte ou close, les résultats. La page n'en passe que les phrases (`vueResultats`), aucun nom.
   if (edition.statut !== 'brouillon') {
     return (
-      <div className="page-qualite">
-        <EnTeteQuestionnaire titre={`Édition n° ${edition.numero}`} />
-        <div className="qualite-liste">
-          <EtatVide
-            picto="question"
-            titre="Cette édition ne se modifie plus"
-            texte="Elle a été close : son contenu est figé. Pour changer les questions, créez une nouvelle édition depuis la page du questionnaire."
-            actions={
-              <Bouton taille="lg" variante="secondaire" href={retour}>
-                Voir le questionnaire
-              </Bouton>
-            }
-          />
-        </div>
-      </div>
+      <ResultatsEdition
+        vue={await lesResultats(edition.id)}
+        questionnaireId={edition.questionnaireId}
+        titreQuestionnaire={titreQuestionnaire || 'Le questionnaire'}
+        lienSalarie={lienSalarieDeLEdition(edition.id)}
+      />
     );
   }
 

@@ -3086,6 +3086,9 @@ describe('Supprimer un questionnaire : seulement si aucune édition n’a jamais
     expect(await rejet(supprimerQuestionnaire('a/b'))).toBeInstanceOf(ErreurIntrouvable);
   });
 
+  // Quarante secondes au lieu des vingt de la configuration : sur l'émulateur de cette machine, les quatre
+  // tours de transactions concurrentes ont pris 12,3, 18,2 et 20,3 s (3 décembre 2026) — vingt ne laissaient
+  // aucune marge. C'est le chronomètre qui s'allonge ; la règle testée, elle, ne bouge pas.
   it('concurrente d’une ouverture : jamais un questionnaire supprimé dont une édition s’est ouverte', async () => {
     for (let tour = 0; tour < 4; tour += 1) {
       const { questionnaireId, editionId } = await creerQuestionnaire('Hygiène des mains');
@@ -3108,5 +3111,5 @@ describe('Supprimer un questionnaire : seulement si aucune édition n’a jamais
         expect((await lireEdition(editionId))?.statut).toBe('ouverte');
       }
     }
-  });
+  }, 40_000);
 });

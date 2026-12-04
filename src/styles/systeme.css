@@ -7754,3 +7754,400 @@ html.apercu-q-page-cadre {
     font-size: 27px;
   }
 }
+
+/*
+ * B6 · Les résultats d'une édition (maquette 10, B6Results, B6Results1024,
+ * B6Mobile, B6Empty). Sans le tableau des salariés, qui fait le lot suivant.
+ * Rien ne classe : chiffres dans l'encre du texte, aucun fond d'alerte sur un
+ * compteur ; le ton d'erreur ne sert qu'aux envois et à l'empreinte.
+ */
+.resultats {
+  --resultats-carte-rembourrage: 22px 24px;
+  --resultats-taux-rembourrage: 22px 26px;
+}
+
+.resultats-entete {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+}
+
+.resultats-entete-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.resultats-titre-ligne {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.resultats-dates {
+  margin-top: 10px;
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.resultats-entete-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resultats-marqueur {
+  margin-top: 24px;
+}
+
+.resultats-marqueur-refus {
+  margin-top: 8px;
+}
+
+.resultats-taux {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resultats-taux-titre {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-taux-valeur {
+  margin: 10px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.resultats-taux-pourcentage {
+  font-family: var(--font-display);
+  font-size: 42px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.resultats-taux-compte {
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-taux-aide {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.resultats-compteurs {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resultats-compteurs-titre {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.resultats-compteurs-lignes {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resultats-compteurs-lignes li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.resultats-compteurs-valeur {
+  flex: none;
+  min-width: 40px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.1;
+  color: var(--text-heading);
+}
+
+.resultats-compteurs-libelle {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--neutral-80);
+}
+
+.resultats-colonnes {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.resultats-effectif-formulaire {
+  margin-top: 14px;
+}
+
+/* Le cadre de saisie du champ (le deuxième enfant du libellé, après son intitulé) : un nombre, pas une phrase. */
+.resultats-effectif-saisie > label > span:nth-child(2) {
+  max-width: 160px;
+}
+
+.resultats-effectif-fige {
+  margin: 14px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultats-effectif-valeur {
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--text-heading);
+}
+
+.resultats-historique,
+.resultats-rapports {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resultats-rapports {
+  margin-top: 14px;
+}
+
+.resultats-historique li,
+.resultats-rapport {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+}
+
+.resultats-rapport {
+  gap: 4px;
+  padding: 12px;
+}
+
+.resultats-historique li:nth-child(odd),
+.resultats-rapport:nth-child(odd) {
+  background: var(--surface-page);
+}
+
+.resultats-historique-titre,
+.resultats-rapport-titre {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-historique-detail {
+  font-size: 12px;
+  color: var(--neutral-70);
+}
+
+.resultats-rapport-etat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.resultats-rapport-refuses {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.resultats-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.resultats-envoi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-envoi-attente {
+  color: var(--neutral-70);
+}
+
+.resultats-envoi-echec {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.resultats-empreinte {
+  margin-top: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-empreinte-code {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  font-size: 12px;
+  color: var(--text-heading);
+}
+
+/* L'empreinte entière, hors de la vue : ce que la sélection prend si le presse-papiers refuse. */
+.resultats-empreinte-entiere {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.resultats-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.resultats-verification {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resultats-verification-echec {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.resultats-cloture-avertissement {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.resultats-cloture-avertissement p,
+.resultats-cloture-relecture {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-100);
+}
+
+.resultats-cloture-avertissement .resultats-cloture-suite,
+.resultats-cloture-relecture {
+  color: var(--neutral-80);
+}
+
+.resultats-cloture-relecture {
+  margin-top: 20px;
+}
+
+@media (max-width: 719px) {
+  .resultats {
+    --resultats-carte-rembourrage: 20px 18px;
+    --resultats-taux-rembourrage: 18px;
+  }
+
+  .resultats-entete {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .resultats-taux,
+  .resultats-compteurs,
+  .resultats-colonnes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resultats-taux {
+    margin-top: 24px;
+  }
+
+  .resultats-taux-pourcentage {
+    font-size: 34px;
+  }
+
+  .resultats-colonnes {
+    margin-top: 20px;
+    gap: 20px;
+  }
+
+  .resultats-empreinte {
+    margin-top: 24px;
+  }
+}
+
+/* Le lien de l'édition dans l'en-tête de B6 : toujours joignable sur une édition ouverte. */
+.resultats-lien-edition {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-lien-edition-libelle {
+  color: var(--neutral-70);
+}
+
+.resultats-lien-edition-adresse {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-heading);
+  user-select: all;
+}
+
+.resultats-lien-edition-refus {
+  flex-basis: 100%;
+}
