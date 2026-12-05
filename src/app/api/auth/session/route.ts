@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 
 import { authAdmin, firestoreAdmin } from '@/lib/firebase/admin';
 import { envServeur } from '@/lib/env/serveur';
+import { calculerClaims, memesClaims } from '@/lib/auth/claims';
 import { estDuDomaine } from '@/lib/auth/domaine';
 import { estIdentifiantSansValeur } from '@/lib/auth/identifiant-invalide';
 import {
@@ -11,6 +12,7 @@ import {
   documentUtilisateurNeuf,
 } from '@/lib/auth/document-utilisateur';
 import { DUREE_SESSION_MS, NOM_COOKIE_SESSION } from '@/lib/auth/session-serveur';
+import { lireAnnuaire } from '@/lib/serveur/annuaire';
 
 // Le SDK Admin exige l'exécution Node.
 export const runtime = 'nodejs';
@@ -88,14 +90,48 @@ export async function POST(requete: Request): Promise<NextResponse> {
   }
 
   const adresse = email as string;
-  const doitEtreAdmin = envServeur.adressesAdministrateurs.includes(adresse);
 
-  // Le custom claim n'apparaît dans le jeton qu'à son renouvellement. Si le
-  // jeton présenté ne porte pas encore la bonne valeur, on la pose et on
-  // demande au navigateur un jeton frais : sans cela, le cookie de session
-  // serait scellé avec un rôle périmé, pour cinq jours.
-  if ((jeton.admin === true) !== doitEtreAdmin) {
-    await auth.setCustomUserClaims(jeton.uid, doitEtreAdmin ? { admin: true } : {});
+  // L'annuaire des commerciaux, lu dans le miroir Firestore — jamais dans
+  // Airtable, dont une panne empêcherait alors tout le monde de se connecter.
+  //
+  // **Absent et illisible ne sont pas la même chose.** `null` veut dire
+  // qu'aucune synchronisation n'a encore eu lieu : le claim `commercial` n'est
+  // alors pas posé, et rien ne change pour personne. Une lecture qui échoue,
+  // elle, est une panne : la traiter comme un annuaire absent retirerait le
+  // claim `commercial` à quiconque se connecte pendant l'incident. Elle remonte
+  // donc en 503, comme une vérification d'identité impossible.
+  let annuaire;
+  try {
+    annuaire = await lireAnnuaire();
+  } catch (panne) {
+    console.error("Lecture de l'annuaire des commerciaux impossible", panne);
+    return NextResponse.json(
+      {
+        erreur:
+          "La connexion n'a pas abouti : l'annuaire des commerciaux est momentanément " +
+          'illisible. Réessayez dans un instant ; si cela persiste, signalez-le à ' +
+          'l’équipe technique.',
+      },
+      { status: 503 },
+    );
+  }
+
+  const attendus = calculerClaims({
+    email: adresse,
+    admins: envServeur.adressesAdministrateurs,
+    qualite: envServeur.adressesQualite,
+    membres: annuaire === null ? null : annuaire.membres.map((membre) => membre.email),
+  });
+
+  // Les custom claims n'apparaissent dans le jeton qu'à son renouvellement. Si
+  // le jeton présenté ne porte pas exactement les trois attendus, on les pose
+  // et on demande au navigateur un jeton frais : sans cela, le cookie de
+  // session serait scellé avec des droits périmés, pour quatorze jours.
+  //
+  // `setCustomUserClaims` remplace tous les claims d'un coup : on pose donc
+  // toujours les trois ensemble, jamais un seul.
+  if (!memesClaims(jeton, attendus)) {
+    await auth.setCustomUserClaims(jeton.uid, attendus);
     return NextResponse.json(
       { rafraichirJeton: true, erreur: 'Vos droits ont changé, jeton à renouveler.' },
       { status: 409 },
@@ -109,7 +145,8 @@ export async function POST(requete: Request): Promise<NextResponse> {
     email: adresse,
     nom: typeof jeton.name === 'string' ? jeton.name : adresse,
     photoURL: typeof jeton.picture === 'string' ? jeton.picture : '',
-    admin: doitEtreAdmin,
+    admin: attendus.admin === true,
+    commercial: attendus.commercial,
   };
 
   if (existant.exists) {
@@ -130,7 +167,13 @@ export async function POST(requete: Request): Promise<NextResponse> {
     expiresIn: DUREE_SESSION_MS,
   });
 
-  const reponse = NextResponse.json({ uid: jeton.uid, email: adresse, admin: doitEtreAdmin });
+  const reponse = NextResponse.json({
+    uid: jeton.uid,
+    email: adresse,
+    admin: identite.admin,
+    qualite: attendus.qualite === true,
+    commercial: attendus.commercial ?? null,
+  });
 
   reponse.cookies.set({
     name: NOM_COOKIE_SESSION,

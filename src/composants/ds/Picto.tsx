@@ -22,7 +22,13 @@ export type NomPicto =
   | 'soin'
   | 'dentaire'
   // `book-flip-page` du jeu livré : la page d'un sujet sans présentation.
-  | 'livre';
+  | 'livre'
+  // `medical-notes` : l'espace qualité sans questionnaire (B1, vide).
+  | 'notes'
+  // `envelope-letter-front` : aucun questionnaire n'attend le salarié (A1), personne n'a commencé (B6).
+  | 'enveloppe'
+  // `time-clock-nine-twenty-five` : une tentative interrompue par la clôture (A9).
+  | 'horloge';
 
 export function Picto({
   nom,

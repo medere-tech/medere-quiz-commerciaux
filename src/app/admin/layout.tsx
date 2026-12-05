@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ConnexionAdmin, GardeNavigateur } from '@/composants/admin/acces';
 import { CoquilleAdmin } from '@/composants/admin/CoquilleAdmin';
 import { lireSession } from '@/lib/auth/session-serveur';
+import { basculesDe } from '@/lib/navigation/espaces';
 
 /**
  * Protection du back-office, côté serveur.
@@ -28,7 +29,11 @@ export default async function DispositionAdmin({ children }: { children: ReactNo
   const barreReduite = choisi === 'reduite' || choisi === 'etendue' ? choisi : 'auto';
 
   return (
-    <CoquilleAdmin nom={session.nom || session.email} barreReduite={barreReduite}>
+    <CoquilleAdmin
+      nom={session.nom || session.email}
+      bascules={basculesDe(session, 'backOffice')}
+      barreReduite={barreReduite}
+    >
       <GardeNavigateur renouveler={session.renouvellementConseille}>{children}</GardeNavigateur>
     </CoquilleAdmin>
   );

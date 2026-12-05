@@ -399,6 +399,41 @@
       "collectionGroup": "reponses",
       "fieldPath": "optionsChoisies",
       "indexes": []
+    },
+    {
+      "collectionGroup": "editions",
+      "fieldPath": "questions",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editions",
+      "fieldPath": "planAction",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editions",
+      "fieldPath": "mail",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editions",
+      "fieldPath": "description",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "passations",
+      "fieldPath": "reponses",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "passations",
+      "fieldPath": "correction",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "envois",
+      "fieldPath": "corps",
+      "indexes": []
     }
   ]
 }

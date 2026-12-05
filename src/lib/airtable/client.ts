@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { envServeur } from '@/lib/env/serveur';
+import { CHAMPS_COMMERCIAL, TABLE_COMMERCIAUX } from '@/lib/airtable/commerciaux';
 import {
   CHAMPS,
   CHAMPS_SUJET,
@@ -62,28 +63,11 @@ type Lecture = {
   champs: readonly string[];
 };
 
-async function lirePage(
-  lecture: Lecture,
-  offset: string | undefined,
-): Promise<{
-  enregistrements: EnregistrementAirtable[];
-  suivant: string | undefined;
-}> {
-  const adresse = new URL(`${RACINE}/${envServeur.airtable.baseId}/${lecture.table}`);
-  // Sans ce paramètre, la réponse est indexée par nom de champ, et un
-  // renommage dans Airtable casse la synchronisation en silence.
-  adresse.searchParams.set('returnFieldsByFieldId', 'true');
-  adresse.searchParams.set('pageSize', String(TAILLE_PAGE));
-  /*
-   * **Seuls les champs du contrat.** Sans cette liste, Airtable renvoie toutes
-   * les colonnes de l'enregistrement : la synchronisation lisait Prix, Devis
-   * et Indemnisation depuis le premier lot, alors que le contrat dit de ne pas
-   * les lire. Ignorés à la conversion, ils transitaient quand même par le
-   * serveur. Moins on lit, moins on expose.
-   */
-  for (const champ of lecture.champs) adresse.searchParams.append('fields[]', champ);
-  if (offset) adresse.searchParams.set('offset', offset);
-
+/**
+ * Un GET vers l'API, avec ses reprises : délai dépassé, quota atteint. Rend le
+ * JSON tel quel ; c'est à l'appelant d'en vérifier la forme.
+ */
+async function obtenirJson(adresse: URL, libelle: string): Promise<unknown> {
   let derniereErreur: ErreurAirtable | undefined;
 
   for (let tentative = 1; tentative <= TENTATIVES_MAXIMUM; tentative += 1) {
@@ -122,27 +106,52 @@ async function lirePage(
     if (!reponse.ok) {
       const detail = (await reponse.text().catch(() => '')).slice(0, 300);
       throw new ErreurAirtable(
-        messageSelonStatut(reponse.status, detail, lecture.libelle),
+        messageSelonStatut(reponse.status, detail, libelle),
         reponse.status,
       );
     }
 
-    const page = (await reponse.json()) as PageAirtable;
-
-    if (!Array.isArray(page.records)) {
-      throw new ErreurAirtable(
-        `Réponse Airtable inattendue : aucun tableau « records ». ` +
-          `Vérifiez que ${lecture.libelle} désigne bien la bonne table.`,
-      );
-    }
-
-    return {
-      enregistrements: page.records as EnregistrementAirtable[],
-      suivant: typeof page.offset === 'string' ? page.offset : undefined,
-    };
+    return (await reponse.json()) as unknown;
   }
 
   throw derniereErreur ?? new ErreurAirtable('Airtable est resté injoignable.');
+}
+
+async function lirePage(
+  lecture: Lecture,
+  offset: string | undefined,
+): Promise<{
+  enregistrements: EnregistrementAirtable[];
+  suivant: string | undefined;
+}> {
+  const adresse = new URL(`${RACINE}/${envServeur.airtable.baseId}/${lecture.table}`);
+  // Sans ce paramètre, la réponse est indexée par nom de champ, et un
+  // renommage dans Airtable casse la synchronisation en silence.
+  adresse.searchParams.set('returnFieldsByFieldId', 'true');
+  adresse.searchParams.set('pageSize', String(TAILLE_PAGE));
+  /*
+   * **Seuls les champs du contrat.** Sans cette liste, Airtable renvoie toutes
+   * les colonnes de l'enregistrement : la synchronisation lisait Prix, Devis
+   * et Indemnisation depuis le premier lot, alors que le contrat dit de ne pas
+   * les lire. Ignorés à la conversion, ils transitaient quand même par le
+   * serveur. Moins on lit, moins on expose.
+   */
+  for (const champ of lecture.champs) adresse.searchParams.append('fields[]', champ);
+  if (offset) adresse.searchParams.set('offset', offset);
+
+  const page = (await obtenirJson(adresse, lecture.libelle)) as PageAirtable;
+
+  if (!Array.isArray(page.records)) {
+    throw new ErreurAirtable(
+      `Réponse Airtable inattendue : aucun tableau « records ». ` +
+        `Vérifiez que ${lecture.libelle} désigne bien la bonne table.`,
+    );
+  }
+
+  return {
+    enregistrements: page.records as EnregistrementAirtable[],
+    suivant: typeof page.offset === 'string' ? page.offset : undefined,
+  };
 }
 
 function messageSelonStatut(statut: number, detail: string, libelle: string): string {
@@ -193,6 +202,68 @@ export function lireSujets(): Promise<EnregistrementAirtable[]> {
     libelle: `la table Sujets (${TABLE_SUJETS})`,
     champs: Object.values(CHAMPS_SUJET),
   });
+}
+
+/** Lit la table des commerciaux : adresse, nom et statut, rien d'autre. */
+export function lireCommerciaux(): Promise<EnregistrementAirtable[]> {
+  return lireTable({
+    table: TABLE_COMMERCIAUX,
+    libelle: `la table Commerciaux (${TABLE_COMMERCIAUX})`,
+    champs: Object.values(CHAMPS_COMMERCIAL),
+  });
+}
+
+type SchemaChoix = { id?: unknown; name?: unknown };
+type SchemaChamp = { id?: unknown; options?: { choices?: unknown } };
+type SchemaTable = { id?: unknown; fields?: unknown };
+
+/**
+ * Le nom actuel d'une option de liste à choix, retrouvée par son identifiant.
+ *
+ * Un enregistrement porte le **nom** de l'option, pas son identifiant : pour
+ * comparer à un identifiant stable, il faut passer par le schéma de la table.
+ *
+ * Source (documentation Airtable, vérifiée le 25 novembre 2026) :
+ * `GET /v0/meta/bases/{baseId}/tables` (scope `schema.bases:read`) rend
+ * `tables[].fields[]`, et un champ `singleSelect` porte
+ * `options.choices[]` avec `id`, `name` et, facultative, `color`
+ * (https://airtable.com/developers/web/api/get-base-schema et
+ * https://airtable.com/developers/web/api/field-model).
+ *
+ * L'API des métadonnées rend le schéma de **toute la base** — noms de tables et
+ * de champs compris, aucune valeur d'enregistrement. On n'en garde que
+ * l'option cherchée : le reste est lu puis jeté.
+ *
+ * Rend `undefined` quand la table, le champ ou l'option n'existent plus : c'est
+ * à l'appelant de décider que cela interrompt la synchronisation. Lecture
+ * seule : GET, comme tout ce module.
+ */
+export async function libelleOption(
+  table: string,
+  champ: string,
+  optionId: string,
+): Promise<string | undefined> {
+  const adresse = new URL(`${RACINE}/meta/bases/${envServeur.airtable.baseId}/tables`);
+  const schema = (await obtenirJson(adresse, 'le schéma de la base')) as { tables?: unknown };
+
+  if (!Array.isArray(schema.tables)) {
+    throw new ErreurAirtable(
+      `Réponse Airtable inattendue : aucun tableau « tables » dans le schéma de la base. ` +
+        `Vérifiez que le jeton porte le scope schema.bases:read.`,
+    );
+  }
+
+  const tableTrouvee = (schema.tables as SchemaTable[]).find((candidate) => candidate.id === table);
+  if (!tableTrouvee || !Array.isArray(tableTrouvee.fields)) return undefined;
+
+  const champTrouve = (tableTrouvee.fields as SchemaChamp[]).find(
+    (candidat) => candidat.id === champ,
+  );
+  const choix = champTrouve?.options?.choices;
+  if (!Array.isArray(choix)) return undefined;
+
+  const option = (choix as SchemaChoix[]).find((candidate) => candidate.id === optionId);
+  return typeof option?.name === 'string' ? option.name : undefined;
 }
 
 async function lireTable(lecture: Lecture): Promise<EnregistrementAirtable[]> {

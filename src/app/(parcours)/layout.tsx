@@ -2,9 +2,10 @@ import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 
 import { Connexion } from '@/composants/parcours/Connexion';
-import { Coquille, type Bascule, type Entree } from '@/composants/ds/Coquille';
+import { Coquille } from '@/composants/ds/Coquille';
 import { GardeNavigateur } from '@/composants/admin/acces';
 import { lireSession } from '@/lib/auth/session-serveur';
+import { basculesDe, NAVIGATION_COMMERCIAL } from '@/lib/navigation/espaces';
 
 /**
  * Espace du commercial : accueil et questions à revoir.
@@ -14,47 +15,10 @@ import { lireSession } from '@/lib/auth/session-serveur';
  * focus décrit par les maquettes.
  *
  * **Plus aucune entrée inerte.** « Session du jeudi » s'est activée au lot 7 ;
- * la navigation ne mène plus qu'à des écrans qui existent.
- *
- * Deux entrées y figuraient et ont été retirées. « Catalogue » ne correspondait
- * à aucune maquette — elle avait été inventée. « Séries » renvoie à l'écran
- * 01b, en attente d'un arbitrage produit qui n'est pas pris : la sélection
- * manuelle permet d'éviter les formations mal maîtrisées, ce que le tirage
- * pondéré cherche justement à empêcher. Une entrée morte dans une navigation
- * est un défaut : soit elle mène quelque part, soit elle n'existe pas. Voir
- * `docs/design-imports.md`, écran 01b.
+ * la navigation ne mène plus qu'à des écrans qui existent. Les entrées et les
+ * passages vers les autres espaces sont dans `@/lib/navigation/espaces`.
  */
 export const dynamic = 'force-dynamic';
-
-/**
- * Le retour vers le back-office, réservé à l'équipe pédagogique.
- *
- * Il vise `/admin/questions` et non `/admin`, qui n'est qu'une redirection :
- * une route préchargée doit être celle qui rend, pas celle qui renvoie.
- */
-const VERS_LE_BACK_OFFICE: Bascule = {
-  route: '/admin/questions',
-  libelle: 'Revenir au back-office',
-  icone: 'pencil',
-};
-
-const NAVIGATION_COMMERCIAL: Entree[] = [
-  { libelle: 'Accueil', icone: 'home', chemin: '/', route: '/' },
-  {
-    libelle: 'À revoir',
-    icone: 'refresh',
-    chemin: '/a-revoir',
-    route: '/a-revoir',
-    compteur: 'ratees',
-  },
-  {
-    libelle: 'Récompenses',
-    icone: 'award',
-    chemin: '/recompenses',
-    route: '/recompenses',
-  },
-  { libelle: 'Session du jeudi', icone: 'users', chemin: '/session', route: '/session' },
-];
 
 export default async function DispositionParcours({ children }: { children: ReactNode }) {
   const session = await lireSession();
@@ -73,7 +37,7 @@ export default async function DispositionParcours({ children }: { children: Reac
       role={session.admin ? 'Responsable pédagogique' : 'Commercial'}
       contexte="Quiz Médéré"
       entrees={NAVIGATION_COMMERCIAL}
-      bascule={session.admin ? VERS_LE_BACK_OFFICE : undefined}
+      bascules={basculesDe(session, 'entrainement')}
       barreReduite={barreReduite}
     >
       <GardeNavigateur renouveler={session.renouvellementConseille} surLaFoiDuCookie>

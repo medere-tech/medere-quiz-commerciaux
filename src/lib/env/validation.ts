@@ -31,9 +31,11 @@ export function exigerVariables<C extends string>(
   if (manquantes.length > 0) {
     throw new ErreurConfiguration(
       `Configuration ${portee} incomplète. ` +
-        `${manquantes.length} variable(s) d'environnement absente(s) ou vide(s) : ` +
+        (manquantes.length > 1
+          ? `${manquantes.length} variables d'environnement absentes ou vides : `
+          : `1 variable d'environnement absente ou vide : `) +
         `${manquantes.join(', ')}. ` +
-        `Renseignez-les dans .env.local, en vous appuyant sur .env.example, ` +
+        `${manquantes.length > 1 ? 'Renseignez-les' : 'Renseignez-la'} dans .env.local, en vous appuyant sur .env.example, ` +
         `puis relancez l'application.`,
     );
   }

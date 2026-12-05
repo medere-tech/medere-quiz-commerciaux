@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Icone, type NomIcone } from '@/composants/ds/Icone';
+import { Picto, type NomPicto } from '@/composants/ds/Picto';
 
 /**
  * États vides, chargement et erreur.
@@ -26,11 +27,19 @@ const BASE_TEXTE = 240;
 /** État vide pleine largeur : un titre en serif, une phrase, une action. */
 export function EtatVide({
   icone,
+  picto,
   titre,
   texte,
   actions,
-}: {
-  icone: NomIcone;
+}: (
+  | { icone: NomIcone; picto?: never }
+  /**
+   * Le picto de la marque à la place de l'icône : les questionnaires le
+   * posent, comme leurs maquettes. Ajout sans effet sur les appels existants,
+   * qui passent tous une icône.
+   */
+  | { picto: NomPicto; icone?: never }
+) & {
   titre: string;
   texte: string;
   actions?: ReactNode;
@@ -48,20 +57,24 @@ export function EtatVide({
         alignItems: 'center',
       }}
     >
-      <span
-        style={{
-          width: 44,
-          height: 44,
-          flex: 'none',
-          borderRadius: 999,
-          background: 'var(--surface-page)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Icone nom={icone} taille={22} couleur="var(--neutral-70)" />
-      </span>
+      {picto ? (
+        <Picto nom={picto} taille={44} />
+      ) : (
+        <span
+          style={{
+            width: 44,
+            height: 44,
+            flex: 'none',
+            borderRadius: 999,
+            background: 'var(--surface-page)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icone nom={icone} taille={22} couleur="var(--neutral-70)" />
+        </span>
+      )}
       <span style={{ flex: `1 1 ${BASE_TEXTE}px`, minWidth: 0 }}>
         {/*
          * **Un titre, pas un texte qui ressemble à un titre.**

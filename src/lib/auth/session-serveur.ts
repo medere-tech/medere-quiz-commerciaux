@@ -53,9 +53,21 @@ export type Session = {
   email: string;
   nom: string;
   admin: boolean;
+  /** L'équipe qualité : `QUALITE_EMAILS`, porté par le claim `qualite`. */
+  qualite: boolean;
   /**
-   * Vrai quand le cookie a passé la moitié de sa vie. Le navigateur s'en sert
-   * pour refaire la session en silence, sans que personne ne se reconnecte.
+   * Membre de l'annuaire des commerciaux, d'après le claim `commercial`.
+   *
+   * **`null` veut dire « pas encore connu », pas « non ».** Un cookie scellé
+   * avant le déploiement des trois claims n'en porte pas ; un cookie scellé
+   * avant la première synchronisation de l'annuaire non plus. Lire `null` comme
+   * `false` sortirait les commerciaux de leur parcours au premier chargement.
+   */
+  commercial: boolean | null;
+  /**
+   * Vrai quand le cookie a passé la moitié de sa vie, ou qu'il ne porte pas
+   * encore le claim `commercial`. Le navigateur s'en sert pour refaire la
+   * session en silence, sans que personne ne se reconnecte.
    */
   renouvellementConseille: boolean;
 };
@@ -91,13 +103,22 @@ export const lireSession = cache(async function lireSession(): Promise<Session |
 
     // `exp` est en secondes, comme tout ce que porte un jeton JWT.
     const restantMs = jeton.exp * 1000 - Date.now();
+    const commercial = typeof jeton.commercial === 'boolean' ? jeton.commercial : null;
 
     return {
       uid: jeton.uid,
       email: email as string,
       nom: typeof jeton.name === 'string' ? jeton.name : '',
       admin: jeton.admin === true,
-      renouvellementConseille: restantMs < DUREE_SESSION_MS * SEUIL_DE_RENOUVELLEMENT,
+      qualite: jeton.qualite === true,
+      commercial,
+      // Un cookie sans claim `commercial` est refait tout de suite : c'est la
+      // connexion qui pose les trois claims, et le cookie suivant les porte.
+      // Tant que l'annuaire n'a jamais été synchronisé, la connexion ne pose
+      // pas ce claim : le renouvellement se rejoue alors à chaque visite, sans
+      // effet sur l'écran, jusqu'à la première synchronisation.
+      renouvellementConseille:
+        commercial === null || restantMs < DUREE_SESSION_MS * SEUIL_DE_RENOUVELLEMENT,
     };
   } catch (probleme) {
     // Cookie expiré, révoqué ou falsifié : c'est une absence de session, un
@@ -129,6 +150,19 @@ export async function exigerAdmin(): Promise<Session> {
   const session = await exigerSession();
   if (!session.admin) {
     throw new ErreurAcces("Cet espace est réservé à l'équipe pédagogique.", 403);
+  }
+  return session;
+}
+
+/**
+ * Rôle qualité obligatoire. Même principe que `exigerAdmin` : le custom claim
+ * `qualite`, jamais un champ Firestore. Les deux rôles sont indépendants — un
+ * administrateur n'a pas la qualité du seul fait d'être administrateur.
+ */
+export async function exigerQualite(): Promise<Session> {
+  const session = await exigerSession();
+  if (!session.qualite) {
+    throw new ErreurAcces("Cet espace est réservé à l'équipe qualité.", 403);
   }
   return session;
 }

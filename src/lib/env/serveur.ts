@@ -1,8 +1,11 @@
 import 'server-only';
 
-import { DOMAINE_DES_REGLES } from '@/lib/auth/domaine';
+import { DOMAINE_DES_REGLES, estAdresseSimple, estDuDomaine } from '@/lib/auth/domaine';
 import { ErreurConfiguration, exigerVariables, listeDAdresses } from '@/lib/env/validation';
 import { envPubliques } from '@/lib/env/publiques';
+// Juge RECETTE_SANS_SMTP au démarrage, avec le reste : posée hors émulateur,
+// elle fait refuser le serveur (voir le module).
+import '@/lib/env/recette';
 
 /**
  * Variables strictement serveur. Le module `server-only` fait échouer la
@@ -14,6 +17,8 @@ const brutes = exigerVariables('serveur', {
   FIREBASE_ADMIN_PRIVATE_KEY: process.env.FIREBASE_ADMIN_PRIVATE_KEY,
   ALLOWED_EMAIL_DOMAIN: process.env.ALLOWED_EMAIL_DOMAIN,
   ADMIN_EMAILS: process.env.ADMIN_EMAILS,
+  // L'équipe qualité : rédige les questionnaires et en lit les résultats.
+  QUALITE_EMAILS: process.env.QUALITE_EMAILS,
   // Airtable, en lecture seule. Le jeton ne quitte jamais le serveur.
   AIRTABLE_TOKEN: process.env.AIRTABLE_TOKEN,
   AIRTABLE_BASE_ID: process.env.AIRTABLE_BASE_ID,
@@ -23,6 +28,12 @@ const brutes = exigerVariables('serveur', {
   // route qui écrit dans la base ne peut pas rester ouverte sans
   // authentification.
   CRON_SECRET: process.env.CRON_SECRET,
+  // Le mail de fin de questionnaire, par le SMTP de Gmail : la boîte
+  // expéditrice, qui est aussi l'utilisateur SMTP, et le mot de passe
+  // d'application de cette boîte. Il ne quitte jamais le serveur. Voir
+  // docs/mise-en-service.md.
+  MAIL_EXPEDITEUR: process.env.MAIL_EXPEDITEUR,
+  MAIL_MOT_DE_PASSE_APPLICATION: process.env.MAIL_MOT_DE_PASSE_APPLICATION,
 });
 
 const domaineAutorise = brutes.ALLOWED_EMAIL_DOMAIN.trim().toLowerCase();
@@ -45,26 +56,46 @@ if (brutes.FIREBASE_ADMIN_PROJECT_ID !== envPubliques.NEXT_PUBLIC_FIREBASE_PROJE
   );
 }
 
-const adressesAdministrateurs = listeDAdresses(brutes.ADMIN_EMAILS);
+/**
+ * Une liste de rôle : non vide, et entièrement dans le domaine.
+ *
+ * Les deux listes — administrateurs et qualité — passent par ici, avec les
+ * mêmes contrôles. Une adresse hors domaine ne pourra jamais se connecter : la
+ * laisser passer, c'est croire un rôle attribué qui ne l'est pas.
+ */
+function listeDeRole(nom: string, valeur: string, sansElle: string): readonly string[] {
+  const adresses = listeDAdresses(valeur);
 
-if (adressesAdministrateurs.length === 0) {
-  throw new ErreurConfiguration(
-    `ADMIN_EMAILS ne contient aucune adresse exploitable. ` +
-      `Sans elle, personne ne reçoit le rôle administrateur et le back-office ` +
-      `reste inaccessible. Attendu : des adresses séparées par des virgules.`,
-  );
+  if (adresses.length === 0) {
+    throw new ErreurConfiguration(
+      `${nom} ne contient aucune adresse exploitable. ${sansElle} ` +
+        `Attendu : des adresses séparées par des virgules.`,
+    );
+  }
+
+  const horsDomaine = adresses.filter((adresse) => !adresse.endsWith(`@${domaineAutorise}`));
+
+  if (horsDomaine.length > 0) {
+    throw new ErreurConfiguration(
+      `${nom} contient des adresses hors du domaine autorisé : ` +
+        `${horsDomaine.join(', ')}. Elles ne pourront jamais se connecter.`,
+    );
+  }
+
+  return adresses;
 }
 
-const horsDomaine = adressesAdministrateurs.filter(
-  (adresse) => !adresse.endsWith(`@${domaineAutorise}`),
+const adressesAdministrateurs = listeDeRole(
+  'ADMIN_EMAILS',
+  brutes.ADMIN_EMAILS,
+  'Sans elle, personne ne reçoit le rôle administrateur et le back-office reste inaccessible.',
 );
 
-if (horsDomaine.length > 0) {
-  throw new ErreurConfiguration(
-    `ADMIN_EMAILS contient des adresses hors du domaine autorisé : ` +
-      `${horsDomaine.join(', ')}. Elles ne pourront jamais se connecter.`,
-  );
-}
+const adressesQualite = listeDeRole(
+  'QUALITE_EMAILS',
+  brutes.QUALITE_EMAILS,
+  "Sans elle, personne ne reçoit le rôle qualité et l'espace qualité reste inaccessible.",
+);
 
 // Les identifiants Airtable portent un préfixe stable. Le vérifier ici évite
 // une erreur 404 incompréhensible au premier appel : une base confondue avec
@@ -97,6 +128,42 @@ if (brutes.CRON_SECRET.trim().length < 16) {
   );
 }
 
+// Une vraie boîte du domaine : elle est l'expéditeur et l'utilisateur SMTP.
+// Le message ne cite pas la valeur : elle sert d'identifiant de connexion, et
+// une erreur de configuration finit dans les journaux du déploiement.
+const expediteur = brutes.MAIL_EXPEDITEUR.trim().toLowerCase();
+
+if (!estAdresseSimple(expediteur) || !estDuDomaine(expediteur, domaineAutorise)) {
+  throw new ErreurConfiguration(
+    `MAIL_EXPEDITEUR n'est pas une adresse simple du domaine « ${domaineAutorise} ». ` +
+      `Attendu : une seule adresse, sans nom affiché, celle de la boîte qui envoie ` +
+      `et dont le mot de passe d'application est posé.`,
+  );
+}
+
+// Le mot de passe d'application : seize lettres minuscules, rien d'autre.
+// Google l'affiche en quatre groupes de quatre séparés par des espaces ; on ne
+// les retire pas en silence, pour qu'une valeur mal collée se voie. Aucun
+// message ne cite la valeur.
+const motDePasseApplication = brutes.MAIL_MOT_DE_PASSE_APPLICATION;
+
+if (/\s/.test(motDePasseApplication)) {
+  throw new ErreurConfiguration(
+    `MAIL_MOT_DE_PASSE_APPLICATION contient des espaces. Google l'affiche en quatre ` +
+      `groupes de quatre lettres séparés par des espaces : retirez-les, et collez ` +
+      `les seize lettres d'un seul tenant.`,
+  );
+}
+
+if (!/^[a-z]{16}$/.test(motDePasseApplication)) {
+  throw new ErreurConfiguration(
+    `MAIL_MOT_DE_PASSE_APPLICATION n'a pas la forme d'un mot de passe d'application ` +
+      `Google : exactement seize lettres minuscules, de a à z. Créez-le sur ` +
+      `myaccount.google.com/apppasswords, connecté à la boîte de MAIL_EXPEDITEUR. ` +
+      `Voir docs/mise-en-service.md.`,
+  );
+}
+
 export const envServeur = {
   projetId: brutes.FIREBASE_ADMIN_PROJECT_ID,
   clientEmail: brutes.FIREBASE_ADMIN_CLIENT_EMAIL,
@@ -108,10 +175,15 @@ export const envServeur = {
   clePrivee: brutes.FIREBASE_ADMIN_PRIVATE_KEY.replace(/\\n/g, '\n'),
   domaineAutorise,
   adressesAdministrateurs,
+  adressesQualite,
   airtable: {
     jeton: brutes.AIRTABLE_TOKEN,
     baseId: identifiantBase,
     tableFormations: identifiantTable,
   },
   secretCron: brutes.CRON_SECRET,
+  mail: {
+    expediteur,
+    motDePasseApplication,
+  },
 } as const;

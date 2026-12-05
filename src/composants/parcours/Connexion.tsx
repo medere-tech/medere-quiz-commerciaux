@@ -1,14 +1,16 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
 import { Bouton, Carte } from '@/composants/ds/primitives';
 import { EtatErreur } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
-import { Marque } from '@/composants/ds/Coquille';
+import { Marque } from '@/composants/ds/Marque';
 import { Collage } from '@/composants/session/Collage';
 import { ErreurConnexion, seConnecter } from '@/lib/auth/connexion-client';
 import { DOMAINE_DES_REGLES } from '@/lib/auth/domaine';
+import { atterrissage } from '@/lib/navigation/espaces';
 import { TAILLE_SERIE } from '@/lib/serie/tirage';
 
 /**
@@ -23,6 +25,24 @@ import { TAILLE_SERIE } from '@/lib/serie/tirage';
  * carte centrée, ton, hiérarchie.
  */
 export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
+  /*
+   * **Le chemin demandé décide du texte, pas du dessin.** Un salarié qui ouvre
+   * le lien d'une édition reçu par mail arrive ici avant d'avoir vu le
+   * questionnaire ; la moitié n'a jamais ouvert l'outil. Lui annoncer « votre
+   * série du jour » serait incompréhensible. Sous `/questionnaires`, l'écran
+   * parle du questionnaire ; partout ailleurs, le texte du quiz commercial
+   * reste celui d'avant, au caractère près (`tests/ecrans/connexion-textes.test.tsx`).
+   *
+   * Aucune durée, aucun nombre de questions : seule l'édition les connaît, et
+   * cet écran ne la lit pas.
+   *
+   * **Sous `/qualite`, l'espace qualité** : Justine y vient rédiger et rendre
+   * compte, pas répondre. Lui annoncer « un questionnaire vous attend » serait
+   * faux. Le dessin reste le même ; aucune maquette ne dessine ce texte-ci.
+   */
+  const chemin = usePathname() ?? '';
+  const qualite = chemin === '/qualite' || chemin.startsWith('/qualite/');
+  const questionnaire = chemin.startsWith('/questionnaires');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string>();
 
@@ -30,8 +50,18 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
     setEnCours(true);
     setErreur(undefined);
     try {
-      await seConnecter();
-      window.location.reload();
+      const droits = await seConnecter();
+      /*
+       * **L'atterrissage ne vaut que pour l'entrée générique.** Connecté depuis
+       * `/`, chacun arrive dans son espace : le commercial sur son
+       * entraînement, l'administrateur au back-office, les autres salariés sur
+       * leurs questionnaires (`atterrissage`). Connecté depuis une autre page —
+       * le lien d'une édition reçu par mail, une page de l'entraînement mise
+       * en favori —, on reste où l'on voulait aller.
+       */
+      const destination = window.location.pathname === '/' ? atterrissage(droits) : null;
+      if (destination && destination !== '/') window.location.assign(destination);
+      else window.location.reload();
     } catch (probleme) {
       setErreur(
         probleme instanceof ErreurConnexion
@@ -82,7 +112,12 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
         </span>
 
         <span style={{ position: 'relative' }}>
-          <Marque contexte="Quiz Médéré" taille={34} tailleLibelle="var(--body-md-size)" fond="encre" />
+          <Marque
+            contexte={qualite ? 'Espace qualité' : questionnaire ? 'Questionnaires' : 'Quiz Médéré'}
+            taille={34}
+            tailleLibelle="var(--body-md-size)"
+            fond="encre"
+          />
         </span>
 
         <div className="connexion-promesse-marque">
@@ -97,11 +132,31 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
               textWrap: 'pretty',
             }}
           >
-            Dix minutes par jour, et le catalogue{' '}
-            <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
-              ne vous surprend plus
-            </em>
-            .
+            {qualite ? (
+              <>
+                Les questionnaires de{' '}
+                <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
+                  l’équipe qualité
+                </em>
+                .
+              </>
+            ) : questionnaire ? (
+              <>
+                Un questionnaire de{' '}
+                <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
+                  l’équipe qualité
+                </em>
+                .
+              </>
+            ) : (
+              <>
+                Dix minutes par jour, et le catalogue{' '}
+                <em style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400 }}>
+                  ne vous surprend plus
+                </em>
+                .
+              </>
+            )}
           </h2>
           <p
             style={{
@@ -116,8 +171,11 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
                 être lu ici : cet écran est le seul qui ne charge pas Firestore,
                 et l'y remettre coûterait 166 ko au premier écran de chaque
                 visite. Un nombre inventé serait pire qu'un nombre absent. */}
-            Des questions écrites par la responsable pédagogique, sur les formations du
-            catalogue et leurs modalités.
+            {qualite
+              ? 'Rédigez, diffusez par un lien, suivez les résultats et produisez les preuves.'
+              : questionnaire
+              ? 'Il fait partie de la démarche qualité de Médéré. Vos réponses sont enregistrées au fil de l’eau : vous pouvez vous arrêter et reprendre plus tard.'
+              : 'Des questions écrites par la responsable pédagogique, sur les formations du catalogue et leurs modalités.'}
           </p>
         </div>
       </aside>
@@ -140,7 +198,23 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
             textWrap: 'pretty',
           }}
         >
-          {motif === 'anonyme' ? (
+          {motif === 'anonyme' && qualite ? (
+            'Espace qualité'
+          ) : motif === 'anonyme' && questionnaire ? (
+            <>
+              Un questionnaire{' '}
+              <em
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontStyle: 'italic',
+                  fontWeight: 400,
+                }}
+              >
+                vous attend
+              </em>
+              .
+            </>
+          ) : motif === 'anonyme' ? (
             <>
               Le catalogue Médéré,{' '}
               <em
@@ -154,6 +228,10 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
               </em>
               .
             </>
+          ) : qualite ? (
+            'Cette adresse n’ouvre pas l’espace qualité'
+          ) : questionnaire ? (
+            'Cette adresse n’ouvre pas les questionnaires'
           ) : (
             'Cette adresse n’ouvre pas l’entraînement'
           )}
@@ -168,9 +246,17 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
             textWrap: 'pretty',
           }}
         >
-          {motif === 'anonyme'
-            ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES}. Six minutes suffisent pour une série.`
-            : `L’entraînement est réservé aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`}
+          {qualite
+            ? motif === 'anonyme'
+              ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES} pour ouvrir l’espace qualité.`
+              : `L’espace qualité est réservé aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`
+            : questionnaire
+            ? motif === 'anonyme'
+              ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES} pour l’ouvrir.`
+              : `Les questionnaires sont réservés aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`
+            : motif === 'anonyme'
+              ? `Connectez-vous avec votre adresse professionnelle @${DOMAINE_DES_REGLES}. Six minutes suffisent pour une série.`
+              : `L’entraînement est réservé aux adresses @${DOMAINE_DES_REGLES}. Reconnectez-vous avec votre compte professionnel.`}
         </p>
 
         {erreur && (
@@ -185,9 +271,15 @@ export function Connexion({ motif }: { motif: 'anonyme' | 'domaine' }) {
           * pas : l'écran y est large et la promesse est déjà dans le panneau.
           */}
         <p className="connexion-promesse">
-          <Icone nom="clock" taille={17} couleur="var(--neutral-60)" />
+          <Icone nom={qualite ? 'shield' : questionnaire ? 'mail' : 'clock'} taille={17} couleur="var(--neutral-60)" />
           <span>
-            Votre série du jour vous attend : {TAILLE_SERIE} questions, quelques minutes.
+            {qualite ? (
+              'Vous arrivez sur la liste des questionnaires dès la connexion faite.'
+            ) : questionnaire ? (
+              'Vous arrivez sur le questionnaire dès la connexion faite.'
+            ) : (
+              <>Votre série du jour vous attend : {TAILLE_SERIE} questions, quelques minutes.</>
+            )}
           </span>
         </p>
 

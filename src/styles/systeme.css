@@ -244,6 +244,49 @@ a:hover {
   box-shadow: var(--focus-halo);
 }
 
+/*
+ * Les questionnaires : l'option de réponse, la tuile d'un vrai ou faux, le
+ * choix segmenté et la case à cocher. Même procédé que l'option du quiz :
+ * bordure et ombre viennent de variables posées par le composant, pour que le
+ * halo de focus puisse les remplacer. Aucune de ces règles ne touche un
+ * composant existant.
+ */
+.option-questionnaire {
+  border: var(--bordure-option-questionnaire, 1px solid transparent);
+  box-shadow: var(--ombre-option-questionnaire, none);
+}
+
+button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.tuile-vrai-faux {
+  border: var(--bordure-tuile, 1px solid transparent);
+  box-shadow: var(--ombre-tuile, none);
+}
+
+.choix-segmente {
+  box-shadow: var(--ombre-choix-segmente, none);
+}
+
+.option-questionnaire:focus-visible,
+.tuile-vrai-faux:focus-visible,
+.choix-segmente:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: var(--focus-halo);
+}
+
+/* La case est masquée à l'œil : son focus se montre sur la boîte dessinée. */
+.case-a-cocher {
+  position: relative;
+}
+
+.case-a-cocher-entree:focus-visible + .case-a-cocher-boite {
+  box-shadow: var(--focus-halo);
+}
+
 /* Le mouvement est un confort, pas une information. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -4328,4 +4371,4589 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* ------------------------------------------------- questionnaires (maquette 9)
+ *
+ * L'espace des questionnaires : un en-tête horizontal, sans barre latérale.
+ * Trois largeurs dessinées — 375, 1024, 1280. Sous 960 px, les sections, les
+ * passages et la pastille passent dans un tiroir ; sous 720 px, les cartes
+ * passent en colonne.
+ */
+
+.coquille-q {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.coquille-q-entete {
+  flex: none;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 40px;
+  background: var(--surface-card);
+}
+
+.coquille-q-nav {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coquille-q-droite {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Le bouton du tiroir n'existe qu'à l'étroit. */
+.coquille-q-menu {
+  display: none;
+}
+
+.coquille-q-contenu {
+  flex: 1;
+  padding: 56px 24px 40px;
+}
+
+.page-questionnaires {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.accueil-q-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.1;
+  color: var(--text-heading);
+}
+
+.accueil-q-sous-titre {
+  margin: 12px 0 0;
+  max-width: 560px;
+  font-size: var(--body-md-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.accueil-q-liste {
+  margin-top: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Une carte : le texte à gauche, l'action à droite, sur une ligne. */
+.carte-edition {
+  --carte-edition-rembourrage: 24px 28px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.carte-edition-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.carte-edition-titre {
+  margin: 0;
+  font-size: var(--heading-sm-size);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.carte-edition-etat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.carte-edition-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+/*
+ * L'en-tête passe au tiroir sous 960 px, et non avec le contenu. Mesuré : pour
+ * un commercial administrateur — deux passages, « Entraînement » et
+ * « Back-office pédagogique » —, la ligne demande 920 px avec ses marges ; à
+ * 768 px elle débordait de la fenêtre et rognait les libellés. La maquette ne
+ * dessine rien entre 375 et 1024 : au-dessous de 960, le tiroir, qui tient tout.
+ */
+@media (max-width: 959px) {
+  .coquille-q-entete {
+    height: 60px;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+  }
+
+  .coquille-q-nav,
+  .coquille-q-droite {
+    display: none;
+  }
+
+  .coquille-q-menu {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--neutral-60);
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 719px) {
+  .coquille-q-contenu {
+    padding: 28px 20px 32px;
+  }
+
+  .accueil-q-titre {
+    font-size: 28px;
+  }
+
+  .accueil-q-sous-titre {
+    font-size: var(--body-sm-size);
+  }
+
+  .accueil-q-liste {
+    margin-top: 28px;
+    gap: 10px;
+  }
+
+  /* À l'étroit, l'action passe sous le texte, en pleine largeur, au pouce. */
+  .carte-edition {
+    --carte-edition-rembourrage: 18px 18px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .carte-edition-titre {
+    font-size: var(--body-md-size);
+    line-height: 1.4;
+  }
+
+  .carte-edition-etat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .carte-edition-action {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+/* Le tiroir : posé par-dessus la page, depuis la gauche, comme celui de `Coquille`. */
+.coquille-q-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: none;
+  padding: 0;
+  background: rgba(48, 45, 45, 0.38);
+}
+
+.coquille-q-tiroir {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 41;
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 16px 20px;
+  overflow-y: auto;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raised);
+}
+
+/* ------------------------------------------------- une édition, mode focus (A2, A9)
+ *
+ * Sans coquille : un en-tête, une colonne de lecture de 760 px, et l'action en
+ * bas de l'écran. **L'action est fixée à la fenêtre, à toutes les largeurs** —
+ * la maquette la pose au pied du cadre, et un salarié qui lit une longue
+ * description doit pouvoir commencer sans revenir chercher le bouton. La page
+ * réserve sa hauteur seulement quand elle porte la barre (`.focus-q-avec-pied`).
+ */
+
+.focus-q {
+  min-height: 100vh;
+  background: var(--surface-page);
+}
+
+.focus-q-entete {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 0 40px;
+  background: var(--surface-card);
+}
+
+.focus-q-titre {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.focus-q-quitter {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+  text-decoration: none;
+}
+
+.focus-q-quitter:hover {
+  color: var(--text-heading);
+  text-decoration: none;
+}
+
+.focus-q-corps {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 52px 24px 40px;
+}
+
+/* La hauteur de la barre d'action, et un peu d'air : rien ne reste caché dessous. */
+.focus-q-avec-pied {
+  padding-bottom: 140px;
+}
+
+.intro-q-edition {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.intro-q-titre {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1.12;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.intro-q-chiffres {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.intro-q-chiffre {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.intro-q-chiffre-valeur {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.intro-q-chiffre-libelle {
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.intro-q-description {
+  margin-top: 28px;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.intro-q-description p {
+  margin: 0;
+  font-size: var(--body-md-size);
+  line-height: 1.65;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.intro-q-regles {
+  margin: 32px 0 0;
+  padding: 22px 24px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.intro-q-regle {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.intro-q-regle-icone {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--surface-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.intro-q-regle-titre {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.intro-q-regle-detail {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.intro-q-historique:not(:empty) {
+  margin-top: 40px;
+}
+
+.etat-q-carte {
+  margin-top: 16px;
+}
+
+.etat-q-precision {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+/* A8 · l'historique : des lignes à fond alterné, jamais un trait sous chaque ligne. */
+.historique-q-titre {
+  margin: 0;
+  font-size: var(--heading-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.historique-q-liste {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.historique-q-ligne {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  font-size: var(--body-sm-size);
+}
+
+.historique-q-ligne:nth-child(odd) {
+  background: var(--surface-card);
+}
+
+.historique-q-numero {
+  flex: none;
+  width: 110px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.historique-q-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--neutral-70);
+}
+
+.historique-q-score {
+  color: var(--text-body);
+}
+
+/* La barre d'action, fixée au bas de la fenêtre. */
+.focus-q-pied {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.focus-q-pied-contenu {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  min-height: 88px;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.focus-q-pied-action {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 719px) {
+  .focus-q-entete {
+    height: 60px;
+    gap: 12px;
+    padding: 0 12px 0 20px;
+  }
+
+  .focus-q-titre {
+    display: none;
+  }
+
+  .focus-q-corps {
+    padding: 22px 20px 32px;
+  }
+
+  .focus-q-avec-pied {
+    padding-bottom: 150px;
+  }
+
+  .intro-q-titre {
+    font-size: 27px;
+  }
+
+  .intro-q-chiffres {
+    margin-top: 22px;
+    gap: 20px;
+  }
+
+  .intro-q-chiffre-valeur {
+    font-size: 21px;
+  }
+
+  .intro-q-description {
+    margin-top: 22px;
+  }
+
+  .intro-q-description p {
+    font-size: var(--body-sm-size);
+  }
+
+  .intro-q-regles {
+    margin-top: 22px;
+    padding: 16px 18px;
+    gap: 14px;
+  }
+
+  .intro-q-historique:not(:empty) {
+    margin-top: 28px;
+  }
+
+  .historique-q-ligne {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 12px 14px;
+  }
+
+  .historique-q-numero {
+    width: auto;
+  }
+
+  .focus-q-pied-contenu {
+    min-height: 0;
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  /* Au pouce : l'action en pleine largeur, l'état de la demande dessous. */
+  .focus-q-pied-action {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .focus-q-bouton {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------- une question (A3)
+ *
+ * L'intitulé, la mise en situation, puis la question : trois textes distincts,
+ * dans l'ordre du document de Justine. L'intitulé en petit corps gras, la mise
+ * en situation en texte courant, la question en serif — c'est elle qu'on lit
+ * en dernier, et à laquelle on répond.
+ */
+
+.focus-q-progression {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.focus-q-progression + .focus-q-quitter {
+  margin-left: 0;
+}
+
+.focus-q-progression-texte {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.focus-q-progression-sur {
+  font-weight: 400;
+  color: var(--neutral-70);
+}
+
+.focus-q-progression-jauge {
+  width: 220px;
+  flex: none;
+}
+
+button.focus-q-quitter {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.question-q-intitule {
+  margin: 0 0 10px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.question-q-contexte {
+  margin: 0 0 22px;
+  max-width: 68ch;
+  font-size: var(--body-lg-size);
+  line-height: 1.65;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.question-q-enonce {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.2;
+  color: var(--text-heading);
+  text-wrap: pretty;
+  outline: none;
+}
+
+.question-q-enonce-vf {
+  font-size: 32px;
+}
+
+.question-q-options {
+  margin-top: 26px;
+}
+
+.question-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.question-q-statut {
+  flex: 1;
+  min-width: 0;
+}
+
+.question-q-boutons {
+  display: flex;
+  gap: 12px;
+}
+
+@media (max-width: 719px) {
+  .focus-q-progression-jauge {
+    width: 72px;
+  }
+
+  .question-q-contexte {
+    margin-bottom: 16px;
+    font-size: var(--body-sm-size);
+  }
+
+  .question-q-enonce {
+    font-size: 22px;
+  }
+
+  .question-q-enonce-vf {
+    font-size: 24px;
+  }
+
+  .question-q-options {
+    margin-top: 18px;
+  }
+
+  /* Au pouce : l'état au-dessus, les deux actions côte à côte, Suivante plus large. */
+  .question-q-commandes {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .question-q-statut {
+    display: flex;
+    justify-content: center;
+  }
+
+  .question-q-statut:empty {
+    display: none;
+  }
+
+  .question-q-boutons .question-q-precedente {
+    flex: 1;
+  }
+
+  .question-q-boutons .question-q-suivante {
+    flex: 1.4;
+  }
+}
+
+.focus-q-pied-avis {
+  margin-bottom: 10px;
+}
+
+/* ------------------------------------------------- le récapitulatif (A4)
+ *
+ * Une ligne par question, chacune un lien vers sa question. Les questions
+ * sans réponse se distinguent par le fond sable et une bordure complète, dont
+ * les couleurs viennent des jetons du registre (`jetons.ts`), posées par le
+ * composant. Deux colonnes au bureau, une au téléphone.
+ */
+
+.focus-q-aside {
+  margin-left: auto;
+  flex: none;
+}
+
+.focus-q-aside + .focus-q-quitter {
+  margin-left: 0;
+}
+
+.recap-q-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1.12;
+  color: var(--text-heading);
+}
+
+.recap-q-phrase {
+  margin: 12px 0 0;
+  max-width: 620px;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.recap-q-liste {
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.recap-q-liste > li {
+  min-width: 0;
+}
+
+.recap-q-ligne {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  color: var(--text-body);
+  text-decoration: none;
+}
+
+.recap-q-ligne[data-repondue='non'] {
+  box-shadow: none;
+}
+
+.recap-q-ligne:hover {
+  text-decoration: none;
+}
+
+.recap-q-ligne:hover .recap-q-action {
+  text-decoration: underline;
+}
+
+.recap-q-ligne:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.recap-q-pastille {
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--neutral-100);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recap-q-ligne[data-repondue='non'] .recap-q-pastille {
+  background: var(--surface-card);
+  border: 1.5px dashed var(--neutral-60);
+  color: var(--neutral-80);
+}
+
+.recap-q-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap-q-repere {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  line-height: 1.4;
+}
+
+.recap-q-numero {
+  font-weight: 600;
+}
+
+.recap-q-vide {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--neutral-80);
+}
+
+.recap-q-action {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.recap-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.recap-q-modifier {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap-q-aller-telephone {
+  display: none !important;
+}
+
+.recap-q-confirmation {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recap-q-avertissement {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-100);
+}
+
+.recap-q-avertissement > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.recap-q-enjeu {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+@media (max-width: 719px) {
+  .focus-q-aside {
+    display: none;
+  }
+
+  .recap-q-titre {
+    font-size: 27px;
+  }
+
+  .recap-q-phrase {
+    font-size: var(--body-sm-size);
+  }
+
+  .recap-q-liste {
+    margin-top: 24px;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .recap-q-ligne {
+    padding: 12px 14px;
+  }
+
+  /* Au téléphone, le repère se lit en entier. */
+  .recap-q-repere {
+    white-space: normal;
+  }
+
+  /* Au pouce : Terminer d'abord, en pleine largeur, puis la question vide. */
+  .recap-q-commandes {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .recap-q-modifier {
+    display: none;
+  }
+
+  .recap-q-commandes .recap-q-terminer {
+    order: 1;
+    width: 100%;
+  }
+
+  .recap-q-commandes .recap-q-aller {
+    order: 2;
+    width: 100%;
+  }
+
+  /* Au téléphone, la maquette dessine « Aller à la question » en bouton discret. */
+  .recap-q-aller-bureau {
+    display: none !important;
+  }
+
+  .recap-q-aller-telephone {
+    display: inline-flex !important;
+  }
+}
+
+/* ------------------------------------------------- la fin d'une tentative (A5 à A9)
+ *
+ * Le score dans une grande carte, puis les sections espacées de 52 px (36 au
+ * téléphone). Aucun rouge, aucun vert : une réussite se dit sans célébration,
+ * un échec sans ton de faute — l'échéance et l'action sur un fond doux.
+ */
+
+.resultat-q-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-section {
+  margin-top: 52px;
+}
+
+.resultat-q-h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.resultat-q-titre-section {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Le score. */
+
+.resultat-q-score {
+  padding: 34px 40px 30px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.resultat-q-score-entete {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-score-chiffres {
+  margin: 16px 0 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.resultat-q-score-pourcentage {
+  font-family: var(--font-display);
+  font-size: 72px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.resultat-q-score-bonnes {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultat-q-score-seuil {
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.resultat-q-score-barre {
+  margin-top: 22px;
+}
+
+.resultat-q-score-phrase {
+  margin: 16px 0 0;
+  max-width: 620px;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+/* L'échéance et l'action : une proposition, jamais une alerte. */
+
+.resultat-q-apres-score {
+  margin-top: 16px;
+}
+
+.resultat-q-refaire {
+  padding: 22px 26px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-chip);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resultat-q-refaire-rangee {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.resultat-q-refaire-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.resultat-q-refaire-titre {
+  display: block;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultat-q-refaire-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultat-q-refaire-bouton {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Le rappel du bouton après le plan : la maquette ne le dessine qu'au téléphone. */
+.resultat-q-rappel {
+  display: none;
+}
+
+.resultat-q-refaire-rappel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* La correction (A5). */
+
+.resultat-q-correction,
+.resultat-q-retravailler {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.correction-q-carte {
+  padding: 26px 28px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.correction-q-entete {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.correction-q-numero {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.correction-q-etiquette {
+  margin-left: auto;
+}
+
+.correction-q-intitule {
+  margin: 14px 0 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.correction-q-contexte {
+  margin: 8px 0 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.correction-q-enonce {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.correction-q-options {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.correction-q-explication {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+}
+
+.correction-q-explication-titre {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.correction-q-explication-texte {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+/* Une question juste, repliée : une ligne qui se déplie d'un clic. */
+
+.correction-q-resume {
+  box-sizing: border-box;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.correction-q-resume::-webkit-details-marker {
+  display: none;
+}
+
+.correction-q-resume:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.correction-q-resume-texte {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+}
+
+.correction-q-chevron {
+  flex: none;
+  display: flex;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.correction-q-repliee[open] .correction-q-chevron {
+  transform: rotate(180deg);
+}
+
+.correction-q-repliee[open] > .correction-q-carte {
+  margin-top: 8px;
+}
+
+/* Les questions à retravailler (A6) : ce que le salarié avait lu, rien d'autre. */
+
+.resultat-q-retravailler {
+  margin-top: 18px;
+  gap: 8px;
+}
+
+.retravailler-q-ligne {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.retravailler-q-numero {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neutral-80);
+}
+
+.retravailler-q-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.retravailler-q-intitule {
+  display: block;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.retravailler-q-contexte {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.retravailler-q-intitule + .retravailler-q-enonce,
+.retravailler-q-contexte + .retravailler-q-enonce {
+  margin-top: 6px;
+}
+
+.retravailler-q-enonce {
+  display: block;
+  font-size: var(--body-md-size);
+  line-height: 1.6;
+  color: var(--text-body);
+  text-wrap: pretty;
+}
+
+/* Le plan remis. */
+
+.resultat-q-plan {
+  padding: 36px 40px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.resultat-q-plan-titre {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1.14;
+  color: var(--text-heading);
+}
+
+.resultat-q-plan-corps {
+  margin-top: 22px;
+}
+
+/* Le mail (A7) : une ligne discrète. */
+
+.resultat-q-mail {
+  margin-top: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  font-size: var(--body-sm-size);
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.resultat-q-mail > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.resultat-q-mail-adresse {
+  color: var(--text-heading);
+  word-break: break-all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .correction-q-chevron {
+    transition: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .resultat-q {
+    padding: 20px 16px 32px;
+  }
+
+  .resultat-q-section {
+    margin-top: 36px;
+  }
+
+  .resultat-q-h2 {
+    font-size: 23px;
+  }
+
+  .resultat-q-score {
+    padding: 22px 20px 20px;
+  }
+
+  .resultat-q-score-chiffres {
+    margin-top: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .resultat-q-score-pourcentage {
+    font-size: 54px;
+  }
+
+  .resultat-q-score-bonnes {
+    font-size: var(--body-md-size);
+  }
+
+  .resultat-q-score-barre {
+    margin-top: 16px;
+  }
+
+  .resultat-q-score-phrase {
+    margin-top: 12px;
+    font-size: var(--body-sm-size);
+  }
+
+  .resultat-q-apres-score {
+    margin-top: 12px;
+  }
+
+  .resultat-q-refaire {
+    padding: 18px;
+  }
+
+  .resultat-q-refaire-rangee {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .resultat-q-refaire-bouton {
+    width: 100%;
+  }
+
+  .resultat-q-rappel {
+    display: block;
+    margin-top: 16px;
+  }
+
+  .resultat-q-correction {
+    margin-top: 14px;
+    gap: 10px;
+  }
+
+  .correction-q-carte {
+    padding: 18px 16px;
+  }
+
+  .correction-q-enonce {
+    font-size: 19px;
+  }
+
+  .correction-q-explication {
+    padding: 14px;
+  }
+
+  .correction-q-resume {
+    padding: 10px 14px;
+  }
+
+  .resultat-q-retravailler {
+    margin-top: 14px;
+  }
+
+  .retravailler-q-ligne {
+    padding: 14px 16px;
+  }
+
+  .retravailler-q-enonce {
+    font-size: var(--body-sm-size);
+  }
+
+  /* La maquette veut le plan compact au téléphone : `RenduPlan` lit ces propriétés. */
+  .resultat-q-plan {
+    padding: 24px 20px;
+    --plan-q-corps: var(--body-sm-size);
+    --plan-q-intertitre: 20px;
+    --plan-q-avant-intertitre: 28px;
+    --plan-q-apres-intertitre: 8px;
+  }
+
+  .resultat-q-plan-titre {
+    font-size: 25px;
+  }
+
+  .resultat-q-plan-corps {
+    margin-top: 18px;
+  }
+
+  .resultat-q-mail {
+    margin-top: 16px;
+    padding: 12px 14px;
+  }
+}
+
+
+/* ------------------------------------------------- l'espace qualité (B1)
+ *
+ * La coquille est celle des questionnaires (`.coquille-q`). La page prend la
+ * largeur de la maquette 10 : 1120 px à 1280, la fenêtre moins 96 à 1024.
+ *
+ * B1 : un seul balisage. À partir de 1200 px, un tableau à cinq colonnes, les
+ * envois en échec dans la leur ; de 720 à 1199, quatre colonnes, les envois
+ * sous le titre ; sous 720, des cartes empilées. Aucun trait sous les lignes :
+ * chaque ligne est une carte.
+ */
+
+.page-qualite {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.qualite-entete {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+}
+
+.qualite-entete-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.qualite-entete-action {
+  flex: none;
+  display: flex;
+  gap: 10px;
+}
+
+.qualite-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1.12;
+  color: var(--text-heading);
+  text-wrap: pretty;
+}
+
+.qualite-sous-titre {
+  margin: 12px 0 0;
+  max-width: 640px;
+  font-size: var(--body-md-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-liste {
+  margin-top: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qualite-lignes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/*
+ * Les questionnaires archivés (B1) : une section repliée en bas de la liste.
+ * La maquette ne dessine pas l'archivage ; le repli reprend celui des
+ * questions réussies de la correction (`.correction-q-resume`).
+ */
+.qualite-liste-note {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  font-size: var(--body-sm-size);
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-archives {
+  margin-top: 28px;
+}
+
+.qualite-archives-resume {
+  box-sizing: border-box;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.qualite-archives-resume::-webkit-details-marker {
+  display: none;
+}
+
+.qualite-archives-resume:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.qualite-archives-titre {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.qualite-archives-chevron {
+  flex: none;
+  display: flex;
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.qualite-archives[open] .qualite-archives-chevron {
+  transform: rotate(180deg);
+}
+
+.qualite-archives[open] > .qualite-archives-lignes {
+  margin-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qualite-archives-chevron {
+    transition: none;
+  }
+}
+
+.qualite-ligne-entetes,
+.qualite-ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px 190px 240px 24px;
+  gap: 24px;
+}
+
+.qualite-ligne-entetes {
+  padding: 0 22px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.qualite-ligne {
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  text-decoration: none;
+  color: inherit;
+}
+
+.qualite-ligne:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.qualite-ligne-titre {
+  min-width: 0;
+}
+
+.qualite-ligne-nom {
+  display: block;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-heading);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* À 1280, les envois ont leur colonne : pas de copie sous le titre. */
+.qualite-ligne-envois-sous {
+  display: none;
+  margin-top: 6px;
+}
+
+.qualite-ligne-edition {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qualite-ligne-numero {
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+  white-space: nowrap;
+}
+
+.qualite-ligne-numero-long {
+  display: none;
+}
+
+.qualite-ligne-termines {
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+}
+
+.qualite-ligne-discret {
+  color: var(--neutral-60);
+}
+
+.qualite-envois {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.qualite-envois-relancer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.qualite-envois-reprise {
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.qualite-envois-aucun {
+  font-size: 13px;
+  color: var(--neutral-60);
+}
+
+.qualite-ligne-chevron {
+  display: flex;
+}
+
+/* 1024 : quatre colonnes, les envois passent sous le titre. */
+@media (max-width: 1199px) {
+  /* La maquette pose la page à la fenêtre moins 96 : 24 de plus de chaque côté que la coquille. */
+  .page-qualite {
+    max-width: calc(100% - 48px);
+  }
+
+  .qualite-ligne-entetes,
+  .qualite-ligne {
+    grid-template-columns: minmax(0, 1fr) 150px 170px 24px;
+  }
+
+  .qualite-ligne-envois-colonne {
+    display: none;
+  }
+
+  .qualite-ligne-envois-sous {
+    display: block;
+  }
+
+  .qualite-liste {
+    margin-top: 40px;
+  }
+}
+
+/* Au téléphone : des cartes empilées, l'action en pleine largeur sous le titre. */
+@media (max-width: 719px) {
+  .page-qualite {
+    max-width: none;
+  }
+
+  .qualite-entete {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  /* Archiver et Supprimer (B2), l'un sous l'autre, chacun en pleine largeur. */
+  .qualite-entete-action {
+    flex-direction: column;
+  }
+
+  .qualite-entete-action > * {
+    width: 100%;
+  }
+
+  .qualite-titre {
+    font-size: 27px;
+  }
+
+  .qualite-sous-titre {
+    font-size: var(--body-sm-size);
+  }
+
+  .qualite-liste {
+    margin-top: 28px;
+  }
+
+  .qualite-lignes {
+    gap: 10px;
+  }
+
+  .qualite-ligne-entetes {
+    display: none;
+  }
+
+  .qualite-ligne {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 18px;
+    border-radius: var(--radius-xl);
+  }
+
+  .qualite-ligne-edition {
+    order: 1;
+    margin-top: 10px;
+  }
+
+  .qualite-ligne-numero {
+    font-size: 13px;
+    color: var(--neutral-70);
+  }
+
+  .qualite-ligne-numero-long {
+    display: inline;
+  }
+
+  .qualite-ligne-termines {
+    order: 2;
+    margin-top: 8px;
+    color: var(--neutral-80);
+  }
+
+  .qualite-ligne-termines.qualite-ligne-discret {
+    color: var(--neutral-60);
+  }
+
+  .qualite-ligne-envois-sous {
+    order: 3;
+    margin-top: 8px;
+  }
+
+  /* Les envois quittent le titre pour le bas de la carte. */
+  .qualite-ligne-titre {
+    display: contents;
+  }
+
+  .qualite-ligne-chevron {
+    display: none;
+  }
+}
+
+
+/* ------------------------------------------------- l'espace qualité (B2)
+ *
+ * Un questionnaire : ses éditions, et les destinataires de son rapport d'état
+ * (maquette 10, `q-qual-list.jsx`, `B2Page`). À partir de 1200 px, les
+ * éditions à gauche et les destinataires à droite, dans une colonne de 420 ;
+ * en dessous, une seule colonne. Chaque édition est une carte : aucun trait
+ * sous les lignes.
+ */
+
+.page-qualite {
+  --qualite-q-carte-rembourrage: 26px 28px;
+}
+
+.qualite-q-entete {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qualite-q-colonnes {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 48px;
+  align-items: start;
+}
+
+.qualite-q-section-titre {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qualite-q-section-titre h2,
+.qualite-q-carte-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.qualite-q-indice {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.qualite-q-section-action {
+  margin-left: auto;
+}
+
+/* « Nouvelle édition » : petit à côté du titre, en pleine largeur dessous au téléphone. */
+.qualite-q-action-etroite {
+  display: none !important;
+}
+
+.qualite-q-avis {
+  margin-top: 16px;
+}
+
+.qualite-q-vide {
+  margin: 16px 0 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-q-liste-editions {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qualite-edition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 6px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+.qualite-edition-nom {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qualite-edition-numero {
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.qualite-edition-dates {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-edition-termines {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-body);
+}
+
+.qualite-edition-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Les destinataires : une carte. */
+.qualite-q-aide {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.qualite-q-formulaire {
+  margin-top: 16px;
+}
+
+.qualite-q-enregistrer {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.qualite-q-enregistre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.qualite-q-historique {
+  margin-top: 24px;
+}
+
+.qualite-q-historique-bascule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.qualite-q-historique-bascule:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.qualite-q-historique-vide {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.qualite-q-historique-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qualite-q-modification {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-page);
+}
+
+.qualite-q-modification-entete {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.qualite-q-modification-avant,
+.qualite-q-modification-apres {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+  overflow-wrap: anywhere;
+}
+
+.qualite-q-modification-avant {
+  margin-top: 6px;
+}
+
+.qualite-q-modification-apres {
+  color: var(--neutral-80);
+}
+
+/* 1024 : une seule colonne, les destinataires sous les éditions. */
+@media (max-width: 1199px) {
+  .qualite-q-colonnes {
+    margin-top: 40px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+  }
+}
+
+/* Au téléphone : les éditions en cartes empilées, « Nouvelle édition » en pleine largeur. */
+@media (max-width: 719px) {
+  .page-qualite {
+    --qualite-q-carte-rembourrage: 20px 18px;
+  }
+
+  .qualite-q-entete {
+    gap: 12px;
+  }
+
+  .qualite-retour {
+    font-size: 13px;
+  }
+
+  .qualite-q-colonnes {
+    margin-top: 28px;
+    gap: 36px;
+  }
+
+  .qualite-q-action-large {
+    display: none !important;
+  }
+
+  .qualite-q-action-etroite {
+    display: inline-flex !important;
+    margin-top: 14px;
+  }
+
+  .qualite-edition {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 16px;
+  }
+
+  .qualite-edition-dates {
+    flex: none;
+  }
+
+  .qualite-edition-actions {
+    margin-left: 0;
+  }
+}
+
+/* ------------------------------------------------- l'espace qualité (B3)
+ *
+ * Éditer un brouillon (maquette 10, `q-qual-editor.jsx`). À partir de 1200 px,
+ * le sommaire à gauche, dans une colonne de 220 **qui s'étire sur toute la
+ * hauteur de la grille** : le sommaire y colle en haut de la fenêtre, et un
+ * collant s'arrête au bord de son bloc conteneur (CLAUDE.md). En dessous, une
+ * colonne, le sommaire en pastille dépliable. Au téléphone, « Enregistrer »
+ * passe dans un pied fixé au bas de la fenêtre, dont la réserve suit la
+ * hauteur mesurée (`useReservePied`).
+ *
+ * Aucun filet d'un seul côté : la question dépliée porte une bordure complète
+ * et un halo, la ligne fautive un fond et une bordure complète.
+ */
+
+.page-editeur {
+  --editeur-question-rembourrage: 24px 26px;
+}
+
+.editeur-barre {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-barre-etat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-copie-echec {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--status-danger-texte);
+}
+
+.editeur-avis {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.editeur-avis:empty {
+  display: none;
+}
+
+.editeur-conflit-texte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editeur-conflit-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.editeur-grille {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 48px;
+}
+
+.editeur-colonne-sommaire {
+  align-self: stretch;
+}
+
+.editeur-colonne-travail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 52px;
+}
+
+/* Le sommaire.
+ *
+ * Un collant s'arrête au bord de son bloc conteneur, qui est son parent : le
+ * `nav`, pas la colonne. Sans `height: 100%`, le `nav` est aussi court que sa
+ * liste, et le sommaire part avec la page — mesuré à la recette du 2 décembre
+ * 2026 : −593 px après 900 px de défilement, alors que la colonne s'étirait
+ * bien sur toute la grille. C'est le quatrième piège du même genre (CLAUDE.md). */
+.editeur-sommaire {
+  height: 100%;
+}
+
+.editeur-sommaire-large {
+  position: sticky;
+  top: 24px;
+}
+
+.editeur-sommaire-etroit {
+  display: none;
+}
+
+.editeur-sommaire-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editeur-sommaire-lien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+  text-decoration: none;
+}
+
+.editeur-sommaire-lien[aria-current] {
+  background: var(--surface-chip);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-sommaire-lien:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-sommaire-numero {
+  width: 18px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--neutral-60);
+}
+
+.editeur-sommaire-titre {
+  flex: 1;
+  min-width: 0;
+}
+
+.editeur-sommaire-erreurs {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(194, 66, 66, 0.12);
+  color: var(--status-danger-texte);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editeur-sommaire-bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.editeur-sommaire-bascule:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-sommaire-panneau {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card-sm);
+}
+
+/* Les sections. */
+.editeur-section {
+  scroll-margin-top: 24px;
+}
+
+.editeur-section:focus {
+  outline: none;
+}
+
+.editeur-section-titre {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editeur-section-titre h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.editeur-section-numero {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--neutral-100);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editeur-section-indice {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.editeur-section-action {
+  margin-left: auto;
+}
+
+.editeur-champs {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.editeur-suffixe {
+  flex: none;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+/* Le résumé des erreurs. */
+.editeur-resume {
+  padding: 18px 22px;
+  border-radius: var(--radius-lg);
+  background: rgba(194, 66, 66, 0.05);
+  border: 1px solid rgba(194, 66, 66, 0.32);
+}
+
+.editeur-resume-titre {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-resume-liste {
+  margin: 10px 0 0;
+  padding: 0 0 0 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.editeur-resume-liste a {
+  color: var(--neutral-100);
+}
+
+/* Les questions. */
+.editeur-questions {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editeur-question-repliee {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editeur-questions > li:nth-child(odd) > .editeur-question-repliee {
+  background: var(--surface-page);
+}
+
+.editeur-questions > li > .editeur-question-repliee-fautive {
+  background: rgba(194, 66, 66, 0.05);
+  border-color: rgba(194, 66, 66, 0.32);
+}
+
+.editeur-question-repliee:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-question-numero {
+  width: 22px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--neutral-70);
+}
+
+.editeur-question-type {
+  width: 112px;
+  flex: none;
+}
+
+.editeur-question-resume {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  color: var(--text-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editeur-question-erreurs {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-question-cible:focus {
+  outline: none;
+}
+
+.editeur-question {
+  border: 1px solid var(--focus-ring);
+  box-shadow: 0 0 0 3px rgba(0, 110, 144, 0.1) !important;
+}
+
+.editeur-question-entete {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editeur-question-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.editeur-question-titre h3 {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-question-titre:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+.editeur-question-commandes {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.editeur-commande {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-page);
+  color: var(--neutral-80);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.editeur-commande:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editeur-commande:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.editeur-question-defaut,
+.editeur-erreur {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--status-danger-texte);
+}
+
+.editeur-erreur-section {
+  margin-top: 12px;
+}
+
+.editeur-champ {
+  margin-top: 14px;
+}
+
+.editeur-libelle {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-options {
+  margin: 18px 0 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.editeur-options:focus {
+  outline: none;
+}
+
+.editeur-options-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editeur-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editeur-aide {
+  display: block;
+  margin-top: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.editeur-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.editeur-lien:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+.editeur-ajouter {
+  margin-top: 14px;
+}
+
+/* Le texte d'une section, sous son titre : l'aide de syntaxe des plans, le
+ * figement du délai et du rappel. */
+.editeur-section-texte {
+  margin: 10px 0 0;
+  max-width: 760px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+/* Le figement n'est pas une aide parmi d'autres : il se lit avant les champs. */
+.editeur-fige {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-champ-espace {
+  margin-top: 14px;
+}
+
+/* Les plans (section 4).
+ *
+ * Un seul aperçu par plan, que la largeur place : à côté du texte à 1280, une
+ * bascule « Texte / Aperçu » à 1024, replié sous le champ à 375. La bascule et
+ * le dépliant n'existent qu'à leur largeur. */
+.editeur-plans {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.editeur-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.editeur-plan-bascule,
+.editeur-plan-deplier {
+  display: none;
+}
+
+.editeur-plan-apercu-titre {
+  display: block;
+  margin-bottom: 8px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-plan-apercu-fond {
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  overflow-wrap: anywhere;
+}
+
+.editeur-plan-apercu-vide {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--neutral-70);
+}
+
+.editeur-compteur {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.editeur-compteur-depasse {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.editeur-plan-deplier {
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.editeur-plan-deplier:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-sm);
+}
+
+/* Les mails (section 5). */
+.page-editeur {
+  --editeur-mail-rembourrage: 22px 24px;
+}
+
+.editeur-mails {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.editeur-mail-titre {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-mail-mention {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.editeur-variables {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editeur-variable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--neutral-80);
+  cursor: pointer;
+}
+
+.editeur-variable b {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-variable:hover {
+  background: var(--surface-chip);
+}
+
+.editeur-variable:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* Où sont les fautes : l'extrait, la faute marquée par le fond. */
+.editeur-reperes {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editeur-repere {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(194, 66, 66, 0.05);
+}
+
+.editeur-repere-extrait {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editeur-repere-ligne {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.editeur-repere-faute {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: rgba(194, 66, 66, 0.18);
+  color: var(--status-danger-texte);
+  font-weight: 600;
+}
+
+.editeur-repere-actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+
+.editeur-repere-actions .editeur-lien {
+  margin-top: 0;
+}
+
+/* L'avis de refus : la liste des champs en cause. */
+.editeur-refus-liste {
+  margin: 6px 0 0;
+  padding: 0 0 0 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editeur-refus-liste a {
+  color: inherit;
+}
+
+/* Les réglages (sections 6 et 7) : deux colonnes, une au téléphone. */
+.editeur-reglages {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* L'état d'un enregistrement (EtatEnregistrement) : sur une ligne, sauf sous
+   375 px, où il va à la ligne plutôt que de passer sous son voisin. L'icône ne
+   se tasse jamais. */
+.etat-enregistrement {
+  white-space: nowrap;
+}
+
+.etat-enregistrement > svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 374px) {
+  .etat-enregistrement {
+    white-space: normal;
+  }
+}
+
+/* Le pied du téléphone : absent du bureau. */
+.editeur-pied {
+  display: none;
+}
+
+@media (max-width: 1199px) {
+  .editeur-grille {
+    margin-top: 22px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .editeur-sommaire-large {
+    display: none;
+  }
+
+  .editeur-sommaire-etroit {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .page-editeur {
+    --editeur-question-rembourrage: 18px 16px;
+  }
+
+  .editeur-barre-action {
+    display: none;
+  }
+
+  .editeur-colonne-travail {
+    gap: 44px;
+  }
+
+  .editeur-section-action {
+    display: none;
+  }
+
+  .editeur-ajouter > * {
+    width: 100%;
+  }
+
+  .editeur-question-type {
+    width: auto;
+  }
+
+  .editeur-question-repliee {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .editeur-pied {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--surface-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .editeur-pied-contenu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .editeur-pied-etat {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 1199px) {
+  .editeur-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .editeur-plan-bascule {
+    display: block;
+    order: 2;
+  }
+
+  .editeur-plan-apercu {
+    order: 1;
+  }
+
+  .editeur-plan[data-vue='texte'] .editeur-plan-apercu,
+  .editeur-plan[data-vue='apercu'] .editeur-plan-champ {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .page-editeur {
+    --editeur-mail-rembourrage: 18px 16px;
+  }
+
+  .editeur-plan-bascule {
+    display: none;
+  }
+
+  /* Au téléphone, le texte toujours, et l'aperçu dessous quand on le déplie. */
+  .editeur-plan[data-vue='apercu'] .editeur-plan-champ {
+    display: block;
+  }
+
+  .editeur-plan-deplier {
+    display: inline-flex;
+    order: 2;
+  }
+
+  .editeur-plan .editeur-plan-apercu {
+    display: none;
+    order: 3;
+  }
+
+  .editeur-plan[data-deplie] .editeur-plan-apercu {
+    display: block;
+  }
+
+  .editeur-plan-apercu-titre {
+    display: none;
+  }
+
+  .editeur-reglages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * B5 · Ouvrir la diffusion (maquette 10, `q-qual-misc.jsx`) : la note de ce
+ * qui se fige, la liste de ce qui manque, l'écran du lien. Distinction par le
+ * fond et la bordure complète, jamais par un filet.
+ */
+
+.ouverture-note {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ouverture-lignes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ouverture-ligne {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-100);
+}
+
+.ouverture-ligne > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ouverture-ligne-attenuee {
+  color: var(--neutral-80);
+}
+
+.ouverture-refus {
+  margin-top: 16px;
+}
+
+.ouverture-manques {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ouverture-manque {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(194, 66, 66, 0.05);
+  border: 1px solid rgba(194, 66, 66, 0.24);
+  text-decoration: none;
+}
+
+.ouverture-manque:hover {
+  text-decoration: none;
+  border-color: rgba(194, 66, 66, 0.4);
+}
+
+.ouverture-manque > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ouverture-manque-texte {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.ouverture-manque-section {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+/* Les gestes de la barre de l'éditeur, à l'étroit : à côté de l'étiquette (maquette 10, B3, 375). */
+.editeur-barre-etroite {
+  display: none;
+}
+
+/* Sous 600 px, le dialogue d'ouverture prend l'écran ; ses actions passent en pied, le geste au-dessus. */
+@media (max-width: 599px) {
+  .dialogue-plein-ecran {
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: 100dvh;
+    border-radius: 0 !important;
+  }
+
+  .dialogue-plein-ecran > * {
+    min-height: 100%;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dialogue-plein-ecran .dialogue-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto !important;
+    padding: 14px 0 calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface-card);
+    flex-direction: column-reverse;
+    flex-wrap: nowrap !important;
+  }
+
+  .dialogue-plein-ecran .dialogue-actions > * {
+    width: 100%;
+  }
+}
+
+.diffusion-ouverte {
+  margin-top: 28px;
+  max-width: 640px;
+}
+
+.diffusion-ouverte-statut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.diffusion-ouverte-titre {
+  margin: 14px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.diffusion-ouverte-texte {
+  margin: 10px 0 20px;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-80);
+  text-wrap: pretty;
+}
+
+.diffusion-ouverte-lien {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.3;
+  color: var(--text-heading);
+  word-break: break-all;
+  user-select: all;
+}
+
+.diffusion-ouverte-copie {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.diffusion-ouverte-etat {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.diffusion-ouverte-etat:empty {
+  display: none;
+}
+
+.diffusion-ouverte-actions {
+  margin-top: 22px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 719px) {
+  .editeur-barre-etroite {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* L'état d'enregistrement est dans le pied, à l'étroit. */
+  .editeur-barre-etat-texte {
+    display: none;
+  }
+
+  .diffusion-ouverte-lien {
+    padding: 16px;
+    font-size: 20px;
+  }
+
+  .diffusion-ouverte-copie > :first-child {
+    width: 100%;
+  }
+
+  .diffusion-ouverte-actions > * {
+    width: 100%;
+  }
+}
+
+/*
+ * B4 · L'aperçu d'un brouillon (maquette 10, B4Preview, B4Mails). Posé sur la
+ * page : le reste du document est masqué, l'éditeur reste monté.
+ */
+
+html.apercu-q-actif body > :not(.apercu-q) {
+  display: none !important;
+}
+
+html.apercu-q-page-cadre {
+  scrollbar-width: none;
+}
+
+.apercu-q-bandeau {
+  background: var(--brand-ink);
+  color: #fff;
+}
+
+.apercu-q-bandeau-ligne {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 40px;
+}
+
+.apercu-q-bandeau-ligne > svg {
+  flex: none;
+}
+
+.apercu-q-bandeau-titre {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+}
+
+.apercu-q-bandeau-detail {
+  min-width: 0;
+  font-size: var(--body-sm-size);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.apercu-q-quitter {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: #fff;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.apercu-q-quitter:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Les commandes sous le bandeau : à l'étroit, et autour du cadre du téléphone. Au bureau, dans l'en-tête. */
+.apercu-q-bandeau-commandes {
+  display: none;
+  padding: 10px 40px;
+  background: var(--surface-card);
+}
+
+.apercu-q-racine-telephone .apercu-q-bandeau-commandes {
+  display: block;
+}
+
+.apercu-q-commandes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apercu-q-impossible {
+  margin: 0;
+  padding: 10px 40px;
+  background: var(--surface-sunken);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.apercu-q-telephone {
+  padding: 24px 40px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.apercu-q-telephone-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+  text-align: center;
+}
+
+.apercu-q-cadre {
+  /* 375 px de page, bordure en plus : sous la règle globale border-box, elle les prendrait sur la page. */
+  box-sizing: content-box;
+  width: 375px;
+  height: min(812px, calc(100vh - 200px));
+  min-height: 560px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--surface-page);
+  box-shadow: var(--shadow-card);
+}
+
+.apercu-q-attente {
+  padding: 40px 20px;
+  font-size: var(--body-sm-size);
+  color: var(--neutral-70);
+}
+
+.apercu-q-mails {
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 52px 24px 40px;
+}
+
+.apercu-q-mails-titre {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.15;
+  color: var(--text-heading);
+}
+
+.apercu-q-mails-note {
+  margin: 12px 0 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.55;
+  color: var(--neutral-70);
+  max-width: 640px;
+}
+
+.apercu-q-mails-liste {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.apercu-q-mail-titre {
+  margin: 0;
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.apercu-q-mail {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+}
+
+.apercu-q-mail-a {
+  display: block;
+  font-size: 13px;
+  color: var(--neutral-70);
+  overflow-wrap: anywhere;
+}
+
+.apercu-q-mail-objet {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.apercu-q-mail-corps {
+  display: block;
+  margin-top: 12px;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-80);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sous 1200 px, l'en-tête ne tient plus trois bascules : elles passent sous le bandeau. */
+@media (max-width: 1199px) {
+  .apercu-q-racine .focus-q-aside {
+    display: none;
+  }
+
+  .apercu-q-bandeau-commandes {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .apercu-q-bandeau-ligne,
+  .apercu-q-bandeau-commandes,
+  .apercu-q-impossible {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .apercu-q-bandeau-detail,
+  .apercu-q-largeur {
+    display: none;
+  }
+
+  .apercu-q-mails {
+    padding: 28px 20px 32px;
+  }
+
+  .apercu-q-mails-titre {
+    font-size: 27px;
+  }
+}
+
+/*
+ * B6 · Les résultats d'une édition (maquette 10, B6Results, B6Results1024,
+ * B6Mobile, B6Empty). Le tableau des salariés a sa section, plus bas.
+ * Rien ne classe : chiffres dans l'encre du texte, aucun fond d'alerte sur un
+ * compteur ; le ton d'erreur ne sert qu'aux envois et à l'empreinte.
+ */
+.resultats {
+  --resultats-carte-rembourrage: 22px 24px;
+  --resultats-taux-rembourrage: 22px 26px;
+}
+
+.resultats-entete {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+}
+
+.resultats-entete-texte {
+  flex: 1;
+  min-width: 0;
+}
+
+.resultats-titre-ligne {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.resultats-dates {
+  margin-top: 10px;
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.resultats-entete-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resultats-marqueur {
+  margin-top: 24px;
+}
+
+.resultats-marqueur-refus {
+  margin-top: 8px;
+}
+
+.resultats-taux {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resultats-taux-titre {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-taux-valeur {
+  margin: 10px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.resultats-taux-pourcentage {
+  font-family: var(--font-display);
+  font-size: 42px;
+  line-height: 1;
+  color: var(--text-heading);
+}
+
+.resultats-taux-compte {
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-taux-aide {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.resultats-compteurs {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resultats-compteurs-titre {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.resultats-compteurs-lignes {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resultats-compteurs-lignes li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.resultats-compteurs-valeur {
+  flex: none;
+  min-width: 40px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.1;
+  color: var(--text-heading);
+}
+
+.resultats-compteurs-libelle {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--neutral-80);
+}
+
+.resultats-colonnes {
+  margin-top: 44px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.resultats-effectif-formulaire {
+  margin-top: 14px;
+}
+
+/* Le cadre de saisie du champ (le deuxième enfant du libellé, après son intitulé) : un nombre, pas une phrase. */
+.resultats-effectif-saisie > label > span:nth-child(2) {
+  max-width: 160px;
+}
+
+.resultats-effectif-fige {
+  margin: 14px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+.resultats-effectif-valeur {
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--text-heading);
+}
+
+.resultats-historique,
+.resultats-rapports {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resultats-rapports {
+  margin-top: 14px;
+}
+
+.resultats-historique li,
+.resultats-rapport {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+}
+
+.resultats-rapport {
+  gap: 4px;
+  padding: 12px;
+}
+
+.resultats-historique li:nth-child(odd),
+.resultats-rapport:nth-child(odd) {
+  background: var(--surface-page);
+}
+
+.resultats-historique-titre,
+.resultats-rapport-titre {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.resultats-historique-detail {
+  font-size: 12px;
+  color: var(--neutral-70);
+}
+
+.resultats-rapport-etat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.resultats-rapport-refuses {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--neutral-80);
+}
+
+.resultats-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-70);
+}
+
+.resultats-envoi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-envoi-attente {
+  color: var(--neutral-70);
+}
+
+.resultats-envoi-echec {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.resultats-empreinte {
+  margin-top: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-empreinte-code {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  font-size: 12px;
+  color: var(--text-heading);
+}
+
+/* L'empreinte entière, hors de la vue : ce que la sélection prend si le presse-papiers refuse. */
+.resultats-empreinte-entiere {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.resultats-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.resultats-verification {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resultats-verification-echec {
+  font-weight: 600;
+  color: var(--status-danger-texte);
+}
+
+.resultats-cloture-avertissement {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.resultats-cloture-avertissement p,
+.resultats-cloture-relecture {
+  margin: 0;
+  font-size: var(--body-sm-size);
+  line-height: 1.6;
+  color: var(--neutral-100);
+}
+
+.resultats-cloture-avertissement .resultats-cloture-suite,
+.resultats-cloture-relecture {
+  color: var(--neutral-80);
+}
+
+.resultats-cloture-relecture {
+  margin-top: 20px;
+}
+
+@media (max-width: 719px) {
+  .resultats {
+    --resultats-carte-rembourrage: 20px 18px;
+    --resultats-taux-rembourrage: 18px;
+  }
+
+  .resultats-entete {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .resultats-taux,
+  .resultats-compteurs,
+  .resultats-colonnes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resultats-taux {
+    margin-top: 24px;
+  }
+
+  .resultats-taux-pourcentage {
+    font-size: 34px;
+  }
+
+  .resultats-colonnes {
+    margin-top: 20px;
+    gap: 20px;
+  }
+
+  .resultats-empreinte {
+    margin-top: 24px;
+  }
+}
+
+/* Le lien de l'édition dans l'en-tête de B6 : toujours joignable sur une édition ouverte. */
+.resultats-lien-edition {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.resultats-lien-edition-libelle {
+  color: var(--neutral-70);
+}
+
+.resultats-lien-edition-adresse {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-heading);
+  user-select: all;
+}
+
+.resultats-lien-edition-refus {
+  flex-basis: 100%;
+}
+
+/*
+ * B6 · Le tableau des salariés (maquette 10, StaffTable, StaffCards). Un seul
+ * document pour trois largeurs : le tableau complet à partir de 1 200 px, un
+ * tableau réduit en dessous — le rappel passe dans la ligne dépliée —, des
+ * cartes sous 720 px. Aucun trait sous les lignes : l'alternance des fonds les
+ * sépare. Aucun ton d'erreur : un envoi en échec se lit au texte.
+ */
+.salaries {
+  --salaries-colonnes: minmax(0, 1fr) 150px 140px 140px 190px 32px;
+  margin-top: 52px;
+}
+
+.salaries-entete {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.salaries-titre {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-heading);
+}
+
+.salaries-filtre {
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.salaries-colonnes {
+  margin-top: 16px;
+  padding: 0 18px 6px;
+  display: grid;
+  grid-template-columns: var(--salaries-colonnes);
+  gap: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--neutral-70);
+}
+
+.salaries-colonne-rappel {
+  display: none;
+}
+
+.salaries-liste,
+.salaries-tentatives {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.salaries-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.salaries-ligne {
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.salaries-ligne:nth-child(odd) {
+  background: var(--surface-page);
+}
+
+.salaries-ligne.salaries-ligne-ouverte {
+  background: var(--surface-chip);
+}
+
+.salaries-resume {
+  display: grid;
+  grid-template-columns: var(--salaries-colonnes);
+  gap: 12px 16px;
+  align-items: center;
+  min-height: 56px;
+  padding: 12px 18px;
+  box-sizing: border-box;
+}
+
+.salaries-identite {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.salaries-nom {
+  font-size: var(--body-sm-size);
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+.salaries-adresse {
+  font-size: 12px;
+  color: var(--neutral-70);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.salaries-comptes,
+.salaries-echeance {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--neutral-80);
+}
+
+.salaries-echeance-prefixe {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.salaries-vide {
+  color: var(--neutral-60);
+}
+
+.salaries-echange,
+.salaries-rappel {
+  min-width: 0;
+}
+
+/* Le rappel du tableau réduit : dans la ligne dépliée, sur toute la largeur. */
+.salaries-rappel {
+  display: none;
+}
+
+.salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide) {
+  display: block;
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.salaries-deplier {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--neutral-60);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.salaries-deplier-texte {
+  display: none;
+}
+
+.salaries-tentatives {
+  padding: 0 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.salaries-tentative {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.salaries-t-numero {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.salaries-t-score {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.salaries-t-envois {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.salaries-t-envois:empty {
+  display: none;
+}
+
+.salaries-envoi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.salaries-envoi-libelle {
+  font-size: 12px;
+  color: var(--neutral-70);
+}
+
+.salaries-envoi-etat {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--neutral-80);
+}
+
+.salaries-envoi-etat > svg {
+  margin-right: -4px;
+}
+
+.salaries-envoi-motif {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--neutral-70);
+}
+
+/* Un refus du serveur, sur un envoi ou sur la case : neutre, sans icône — il est à côté d'un nom. */
+.salaries-refus {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--neutral-100);
+}
+
+.salaries-vanessa {
+  display: flex;
+  flex-direction: column;
+}
+
+.salaries-affiches {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--neutral-70);
+}
+
+@media (min-width: 1200px) {
+  .salaries {
+    --salaries-colonnes: minmax(0, 1.2fr) 150px 140px 150px 190px minmax(0, 1fr) 32px;
+  }
+
+  .salaries-colonne-rappel {
+    display: block;
+  }
+
+  .salaries-rappel,
+  .salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide) {
+    display: block;
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .salaries-tentative {
+    grid-template-columns: 96px 150px 190px 70px 170px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .salaries-t-envois:empty {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .salaries {
+    margin-top: 36px;
+  }
+
+  .salaries-filtre {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+
+  .salaries-colonnes {
+    display: none;
+  }
+
+  .salaries-liste {
+    margin-top: 14px;
+    gap: 8px;
+  }
+
+  .salaries-ligne,
+  .salaries-ligne:nth-child(odd),
+  .salaries-ligne.salaries-ligne-ouverte {
+    border-radius: var(--radius-xl);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-card-sm);
+  }
+
+  .salaries-resume {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 16px 16px 4px;
+  }
+
+  .salaries-identite {
+    flex: 1 1 0;
+  }
+
+  .salaries-nom {
+    font-size: var(--body-md-size);
+  }
+
+  .salaries-adresse {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .salaries-etat {
+    flex: none;
+    max-width: 50%;
+  }
+
+  .salaries-comptes,
+  .salaries-echeance,
+  .salaries-echange,
+  .salaries-rappel,
+  .salaries-ligne-ouverte .salaries-rappel:not(.salaries-cellule-vide),
+  .salaries-deplier {
+    flex: 0 0 100%;
+  }
+
+  .salaries-rappel {
+    display: block;
+  }
+
+  .salaries-echeance-prefixe {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .salaries-cellule-vide,
+  .salaries-ligne-ouverte .salaries-rappel.salaries-cellule-vide,
+  .salaries-vide {
+    display: none;
+  }
+
+  .salaries-deplier {
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    justify-content: flex-start;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-primary);
+  }
+
+  .salaries-deplier-texte {
+    display: inline;
+  }
+
+  .salaries-tentatives {
+    padding: 0 16px 16px;
+  }
+
+  .salaries-tentative {
+    background: var(--surface-page);
+  }
+}
+
+/*
+ * B7 · L'attestation (maquette 10, B7Screen, B7ScreenMobile, B7Print1,
+ * B7Print2). Sans la coquille, en encre sur blanc : lisible en noir et blanc.
+ * Aucune bordure sur un seul côté : le tableau et les totaux ont un cadre
+ * complet, les lignes se distinguent par l'alternance des fonds.
+ *
+ * **Les règles du téléphone sont bornées à l'écran** (`screen and`) : la page
+ * A4, marges ôtées, mesure environ 680 px, et une règle de largeur seule
+ * empilerait le tableau imprimé comme sur un téléphone.
+ */
+.attestation {
+  min-height: 100vh;
+  background: var(--surface-page);
+  color: var(--neutral-100);
+}
+
+.attestation-barre {
+  height: 68px;
+  padding: 0 40px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  background: var(--surface-card);
+}
+
+.attestation-retour-court {
+  display: none;
+}
+
+.attestation-feuille {
+  width: min(900px, calc(100% - 48px));
+  margin: 40px auto;
+  padding: 44px 48px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.attestation-provenance {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.attestation-titre {
+  margin: 12px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.18;
+  color: var(--neutral-100);
+}
+
+.attestation-edition {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.attestation-empreinte {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.attestation-totaux {
+  margin: 26px 0 0;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 18px;
+  border: 1px solid var(--neutral-100);
+  border-radius: 4px;
+}
+
+.attestation-total dt {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.attestation-total dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.attestation-section {
+  margin: 28px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--neutral-100);
+}
+
+.attestation-texte {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.attestation-tentatives {
+  width: 100%;
+  border: 1px solid var(--neutral-100);
+  border-radius: 4px;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.attestation-tentatives th,
+.attestation-tentatives td {
+  padding: 6px 7px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.attestation-tentatives thead th {
+  font-weight: 700;
+  background: var(--brand-chip);
+}
+
+.attestation-tentatives tbody tr:nth-child(even) {
+  background: var(--neutral-10);
+}
+
+.attestation-tentatives .attestation-salarie {
+  font-weight: 600;
+}
+
+.attestation-numero-court {
+  display: none;
+}
+
+.attestation-rapports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.attestation-vide {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+@media screen and (max-width: 719px) {
+  .attestation-barre {
+    height: 60px;
+    padding: 0 16px 0 20px;
+  }
+
+  .attestation-retour-long {
+    display: none;
+  }
+
+  .attestation-retour-court {
+    display: inline;
+  }
+
+  .attestation-feuille {
+    width: auto;
+    margin: 0;
+    padding: 24px 20px 32px;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  .attestation-totaux {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Le tableau devient une liste de lignes empilées : une carte par tentative. */
+  .attestation-tentatives,
+  .attestation-tentatives tbody,
+  .attestation-tentatives tr,
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    display: block;
+  }
+
+  .attestation-tentatives {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .attestation-tentatives thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .attestation-tentatives tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .attestation-tentatives tbody tr,
+  .attestation-tentatives tbody tr:nth-child(even) {
+    padding: 10px 12px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    padding: 0;
+  }
+
+  .attestation-tentatives .attestation-salarie {
+    font-size: 13px;
+  }
+
+  .attestation-numero-court {
+    display: inline;
+  }
+
+  .attestation-tentatives td.attestation-numero {
+    display: none;
+  }
+
+  .attestation-tentatives td {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .attestation-tentatives td::before {
+    content: attr(data-libelle) ' : ';
+  }
+}
+
+@media print {
+  html,
+  body,
+  .attestation {
+    min-height: 0;
+    background: none;
+  }
+
+  .attestation {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .attestation-barre {
+    display: none;
+  }
+
+  .attestation-feuille {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+
+  .attestation-provenance {
+    font-size: 10px;
+  }
+
+  .attestation-titre {
+    margin-top: 8px;
+    font-size: 22px;
+  }
+
+  .attestation-edition {
+    font-size: 11.5px;
+  }
+
+  .attestation-empreinte {
+    font-size: 10.5px;
+  }
+
+  .attestation-totaux {
+    margin-top: 18px;
+    padding: 10px 12px;
+    gap: 8px 16px;
+    break-inside: avoid;
+  }
+
+  .attestation-total dt {
+    font-size: 9.5px;
+  }
+
+  .attestation-total dd {
+    font-size: 12px;
+  }
+
+  .attestation-section {
+    margin: 22px 0 8px;
+    font-size: 12px;
+    break-after: avoid;
+  }
+
+  .attestation-texte,
+  .attestation-rapports {
+    font-size: 10px;
+  }
+
+  .attestation-tentatives {
+    font-size: 10px;
+  }
+
+  .attestation-tentatives th,
+  .attestation-tentatives td {
+    padding: 5px 6px;
+  }
+
+  .attestation-tentatives thead {
+    display: table-header-group;
+  }
+
+  .attestation-tentatives tr {
+    break-inside: avoid;
+  }
+}
+
+/* Les zones de marge : leur texte est écrit par la page (`Attestation.tsx`). */
+@page {
+  @top-left {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    color: #302d2d;
+    vertical-align: bottom;
+  }
+
+  @bottom-right {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    color: #302d2d;
+  }
 }

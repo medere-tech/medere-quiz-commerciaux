@@ -18,19 +18,28 @@
  *   2. **La confirmation est explicite et typée.** `--confirmer=EFFACER`, pas
  *      un simple drapeau : un `--confirmer` seul se tape par réflexe à la fin
  *      d'une ligne qu'on a déjà lancée dix fois.
- *   3. **Chaque périmètre s'active séparément.** Rien n'est effacé « aussi, tant
- *      qu'on y est ». En particulier, **en nettoyage partiel, aucune question
- *      n'est supprimée sans être nommée** (`--questions=…`) : seul un humain
- *      distingue un essai d'une vraie question.
+ *   3. **Chaque périmètre s'active séparément, et seulement s'il est nommé.**
+ *      Rien n'est effacé « aussi, tant qu'on y est », et il n'y a plus de « tous
+ *      par défaut » : sans aucun périmètre, le script n'ouvre pas la base, affiche
+ *      la liste des périmètres et sort en erreur. Un argument inconnu est refusé
+ *      de la même façon — une faute de frappe ne doit pas retomber sur un autre
+ *      choix. `--questions=…` est un périmètre à part entière : seul, il n'active
+ *      que les questions.
  *
- *      **`--table-rase` est l'exception, et elle est voulue** : elle efface
- *      toutes les collections sauf `formations` et `sujets`, **questions comprises**. La
- *      banque repart vide, et Noémie importe la sienne sur une base propre —
- *      sans quoi ses questions se mêleraient à celles de recette.
+ *      **Trois périmètres sont en lecture seule depuis le 26 novembre 2026 :**
+ *      `--progression`, `--seances` et `--questions=…`. Ils s'affichent en essai
+ *      à blanc — on voit ce qu'ils effaceraient — mais le code qui les effaçait
+ *      est retiré : ce qui ne s'écrit plus ne peut plus s'écrire. Joindre
+ *      `--confirmer=EFFACER` à l'un d'eux **refuse toute la commande**, avant
+ *      d'ouvrir la base, sans exécution partielle des autres périmètres.
+ *
+ *      **Le mode `--table-rase` a été retiré le 25 novembre 2026** : la
+ *      production tourne depuis le 5 octobre sur des données réelles, et un
+ *      mode qui efface tout n'a plus sa place : un garde-fou se contourne.
  *
  * **Ce à quoi il ne touche pas, et pourquoi :**
  *
- *   - `formations` et `sujets` — les miroirs d'Airtable. Ils se reconstruisent
+ *   - `formations`, `sujets` et `annuaire` — les miroirs d'Airtable. Ils se reconstruisent
  *     par synchronisation, et Airtable est en lecture seule : rien à effacer ici.
  *     Seule exception, la formation transverse, qui ne vient pas d'Airtable :
  *     elle se recrée par `npm run formations:transverse`.
@@ -38,31 +47,32 @@
  *     remet la progression à zéro ; effacer le compte déconnecterait aussi les
  *     administrateurs et ferait perdre les custom claims, qui ne se
  *     réattribuent pas tout seuls.
- *   - `questions` sans `--questions=…`. Voir plus haut.
+ *   - `questions`, la progression et les séances : lecture seule. Voir plus haut.
  *
  * Usage :
- *   node --env-file=.env.local scripts/nettoyer-recette.ts
+ *   node --env-file=.env.local scripts/nettoyer-recette.ts --progression
  *   node --env-file=.env.local scripts/nettoyer-recette.ts --questions=toutes
- *   node --env-file=.env.local scripts/nettoyer-recette.ts --confirmer=EFFACER
- *   node --env-file=.env.local scripts/nettoyer-recette.ts --seances --confirmer=EFFACER
+ *   node --env-file=.env.local scripts/nettoyer-recette.ts --seances --questions=<id>,<id>
+ *   node --env-file=.env.local scripts/nettoyer-recette.ts --synchros --confirmer=EFFACER
  *   node --env-file=.env.local scripts/nettoyer-recette.ts --orphelins
- *   node --env-file=.env.local scripts/nettoyer-recette.ts --references
- *   node --env-file=.env.local scripts/nettoyer-recette.ts --table-rase
+ *   node --env-file=.env.local scripts/nettoyer-recette.ts --references --confirmer=EFFACER
  *
- * Périmètres (aucun n'est activé quand on en nomme au moins un ; tous le sont
- * quand on n'en nomme aucun, sauf `--questions`, toujours explicite) :
- *   --progression   réponses, états, étoiles, séries terminées, prix, assiduité,
- *                   récompenses, et le podium de régularité (classements/)
- *   --seances       toutes les séances collectives et leur contenu
+ * Périmètres (seuls ceux qui sont nommés sont actifs ; aucun nommé, aucun
+ * argument inconnu : le script refuse sans ouvrir la base. `--confirmer=EFFACER`
+ * ne choisit aucun périmètre) :
+ *   --progression   (lecture seule) réponses, états, étoiles, séries terminées,
+ *                   prix, assiduité, récompenses, et le podium de régularité
+ *                   (classements/)
+ *   --seances       (lecture seule) toutes les séances collectives et leur contenu
  *   --synchros      le journal des synchronisations Airtable
  *   --orphelins     les documents users/ dont le compte Authentication a disparu
  *   --references    les séances qui pointent vers une question effacée
+ *   --questions=…   (lecture seule) « toutes », ou des identifiants séparés par
+ *                   des virgules
  *
  * Il n'y a plus de périmètre `--statistiques` : depuis le 1er octobre 2026,
- * les taux d'échec se calculent à la lecture sur les états, qui partent avec
- * `--progression`. Ce qui resterait d'une ancienne collection `questionStats`
- * part avec `--table-rase`, qui parcourt toutes les collections.
- *   --questions=…   « toutes », ou des identifiants séparés par des virgules
+ * les taux d'échec se calculent à la lecture sur les états. Ce qui resterait
+ * d'une ancienne collection `questionStats` n'est plus effacé par ce script.
  *
  * **`--references` ne supprime aucune séance, il la recoud.** C'est le seul
  * périmètre qui *modifie* au lieu d'effacer : il retire d'une séance les
@@ -86,9 +96,10 @@
  */
 
 import { createInterface } from 'node:readline/promises';
+import { pathToFileURL } from 'node:url';
 
 import { cert, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth, type UserRecord } from 'firebase-admin/auth';
+import { getAuth } from 'firebase-admin/auth';
 import {
   FieldValue,
   getFirestore,
@@ -96,8 +107,6 @@ import {
   type Firestore,
   type Timestamp,
 } from 'firebase-admin/firestore';
-
-import { documentUtilisateurNeuf } from '../src/lib/auth/document-utilisateur.ts';
 
 const PERIMETRES = [
   'progression',
@@ -110,19 +119,86 @@ type Perimetre = (typeof PERIMETRES)[number];
 
 const MOT_DE_CONFIRMATION = 'EFFACER';
 
+/**
+ * Périmètres en lecture seule depuis le 26 novembre 2026 : ils s'affichent en
+ * essai à blanc, la confirmation les refuse. `--questions=…` en fait partie.
+ */
+const PERIMETRES_LECTURE_SEULE: readonly string[] = ['progression', 'seances'];
+
+/** Ce que le script lit sur sa ligne de commande, une fois validée. */
+export type Selection = {
+  actifs: Perimetre[];
+  /** « toutes » ou des identifiants séparés par des virgules ; absent si non nommé. */
+  questions: string | undefined;
+  confirmation: string | undefined;
+};
+
+export type ResultatSelection = ({ ok: true } & Selection) | { ok: false; message: string };
+
+const USAGE =
+  `Périmètres : ${PERIMETRES.map((perimetre) => `--${perimetre}`).join(', ')}, --questions=<toutes|id,id>\n` +
+  'Exemple : npm run recette:nettoyer -- --seances --questions=<id>,<id>\n' +
+  `Ajoutez --confirmer=${MOT_DE_CONFIRMATION} pour exécuter ; ce mot ne choisit aucun périmètre.`;
+
+/**
+ * Choisit les périmètres à partir des arguments (`process.argv.slice(2)`).
+ *
+ * Fonction pure : elle ne lit ni l'environnement ni la base, de sorte que le
+ * refus se produit avant toute connexion. Seuls les périmètres nommés sont
+ * actifs ; `--questions=…` en est un. Un argument inconnu est refusé.
+ */
+export function perimetresActifs(arguments_: readonly string[]): ResultatSelection {
+  const connus = new Set<string>([...PERIMETRES, 'questions', 'confirmer']);
+  const inconnus = arguments_.filter((valeur) => {
+    const nom = /^--([^=]+)(?:=.*)?$/.exec(valeur)?.[1];
+    return nom === undefined || !connus.has(nom);
+  });
+  if (inconnus.length > 0) {
+    return {
+      ok: false,
+      message: `Argument inconnu : ${inconnus.join(', ')}. Rien n’a été lu, rien n’a été touché.\n${USAGE}`,
+    };
+  }
+
+  const lire = (nom: string): string | undefined => {
+    const prefixe = `--${nom}=`;
+    if (arguments_.includes(`--${nom}`)) return '';
+    return arguments_.find((valeur) => valeur.startsWith(prefixe))?.slice(prefixe.length);
+  };
+
+  const actifs = PERIMETRES.filter((perimetre) => lire(perimetre) !== undefined);
+  const questions = lire('questions');
+  if (actifs.length === 0 && questions === undefined) {
+    return {
+      ok: false,
+      message: `Aucun périmètre nommé : rien n’a été lu, rien n’a été touché.\n${USAGE}`,
+    };
+  }
+
+  const confirmation = lire('confirmer');
+  const enLectureSeule = [
+    ...actifs.filter((perimetre) => PERIMETRES_LECTURE_SEULE.includes(perimetre)).map((p) => `--${p}`),
+    ...(questions !== undefined ? ['--questions'] : []),
+  ];
+  if (confirmation !== undefined && enLectureSeule.length > 0) {
+    return {
+      ok: false,
+      message:
+        `--confirmer refusé : ${enLectureSeule.join(', ')} ${enLectureSeule.length > 1 ? 'sont' : 'est'} ` +
+        'en lecture seule depuis le 26 novembre 2026. Rien n’a été lu, rien n’a été touché.\n' +
+        'Retirez-' + (enLectureSeule.length > 1 ? 'les' : 'le') + ' de la commande, ou relancez sans --confirmer pour un essai à blanc.',
+    };
+  }
+
+  return { ok: true, actifs, questions, confirmation };
+}
+
 type Plan = {
   /** Chemins des documents qui partiraient, dans l'ordre d'affichage. */
   chemins: string[];
   /** Ce qu'on en dit à l'écran, une ligne par élément reconnaissable. */
   lignes: string[];
 };
-
-function argument(nom: string): string | undefined {
-  const prefixe = `--${nom}=`;
-  const exact = process.argv.find((valeur) => valeur === `--${nom}`);
-  if (exact) return '';
-  return process.argv.find((valeur) => valeur.startsWith(prefixe))?.slice(prefixe.length);
-}
 
 /**
  * L'application Admin, initialisée une fois.
@@ -625,251 +701,44 @@ async function recoudre(db: Firestore, recoutures: Recouture[]): Promise<void> {
   }
 }
 
-/**
- * Remet un compte à l'état d'avant sa première série.
- *
- * `assiduite` et `recompenses` étaient oubliés : un commercial serait arrivé
- * avec la série de jours et les badges de la recette. Ils sont retirés plutôt
- * que mis à zéro — un compte neuf ne les porte pas, et l'application sait lire
- * leur absence. Le nom de séance et l'avatar restent : ce sont des réglages,
- * pas de la progression.
- */
-async function remettreAZero(db: Firestore, uids: string[]): Promise<void> {
-  const lot = db.batch();
-  for (const uid of uids) {
-    lot.update(db.collection('users').doc(uid), {
-      etoiles: 0,
-      seriesTerminees: 0,
-      assiduite: FieldValue.delete(),
-      recompenses: FieldValue.delete(),
-    });
-  }
-  await lot.commit();
-}
-
-/* ------------------------------------------------------------- table rase */
-
-/**
- * `--table-rase` : on repart d'une base vide, avec les comptes administrateur
- * et rien d'autre.
- *
- * **Ce qui part.** Toutes les collections racine de Firestore, et tout ce
- * qu'elles contiennent — parcourues, pas énumérées : une collection qu'on
- * aurait oublié de nommer partirait quand même, ce qui est le sens d'une
- * table rase. Les documents `users/` des administrateurs partent aussi, avec
- * leurs réponses, leurs états, leurs prix. Les comptes Authentication qui ne
- * sont pas dans `ADMIN_EMAILS` sont supprimés.
- *
- * **Ce qui reste.**
- *   - Les comptes Authentication listés dans `ADMIN_EMAILS`, et leur rôle.
- *     Leurs documents `users/{uid}` sont **recréés neufs**, par la fonction
- *     qu'emploie la connexion : un administrateur déjà connecté garde une
- *     session valable quatorze jours, et un document absent ferait refuser
- *     toutes ses écritures jusqu'à sa reconnexion.
- *   - `formations` et `sujets`. Ce ne sont pas des données de l'application
- *     mais les miroirs d'Airtable, qui se reconstruiraient à l'identique par
- *     synchronisation. Les vider ne gagnerait rien et casserait l'application
- *     tant qu'une synchronisation n'est pas passée : sans `formations`, chaque
- *     formation citée à l'import serait « inconnue » ; sans `sujets`, chaque
- *     formation garderait un `sujetId` vers un sujet qui n'existe plus, et les
- *     pages de sujet répondraient « introuvable ».
- *
- *     **Une collection qu'Airtable reconstruit se garde ici, et nulle part
- *     ailleurs.** La table rase parcourt les collections sans les énumérer : un
- *     miroir ajouté sans être inscrit ci-dessous partirait sans bruit. C'est ce
- *     qui est arrivé à `sujets`, ajouté au lot de la page d'un sujet. À la
- *     prochaine table Airtable synchronisée, l'inscrire dans la même liste.
- *
- * **Mot de confirmation distinct.** `--confirmer=TABLE-RASE`, pas `EFFACER` :
- * une commande de nettoyage partiel rejouée depuis l'historique ne doit pas
- * pouvoir devenir une table rase par une option ajoutée en bout de ligne.
- */
-const MOT_TABLE_RASE = 'TABLE-RASE';
-/** Les miroirs d'Airtable, et ce qu'on perdrait à les vider. */
-const COLLECTIONS_GARDEES = new Map<string, string>([
-  ['formations', "miroir d'Airtable"],
-  ['sujets', "miroir d'Airtable, référencé par chaque formation (sujetId)"],
-]);
-
-type PlanTableRase = {
-  chemins: string[];
-  lignes: string[];
-  administrateurs: UserRecord[];
-  comptesASupprimer: UserRecord[];
-};
-
-async function planTableRase(db: Firestore): Promise<PlanTableRase> {
-  const adresses = (process.env.ADMIN_EMAILS ?? '')
-    .split(',')
-    .map((adresse) => adresse.trim().toLowerCase())
-    .filter(Boolean);
-
-  const comptes: UserRecord[] = [];
-  let page: string | undefined;
-  do {
-    const lot = await getAuth(application()).listUsers(1000, page);
-    comptes.push(...lot.users);
-    page = lot.pageToken;
-  } while (page);
-
-  const administrateurs = comptes.filter((compte) => adresses.includes((compte.email ?? '').toLowerCase()));
-  const comptesASupprimer = comptes.filter((compte) => !administrateurs.includes(compte));
-
-  const chemins: string[] = [];
-  const lignes: string[] = [];
-
-  for (const collection of await db.listCollections()) {
-    const raison = COLLECTIONS_GARDEES.get(collection.id);
-    if (raison !== undefined) {
-      const nombre = (await collection.count().get()).data().count;
-      lignes.push(`  ${collection.id.padEnd(20)} GARDÉE — ${nombre} document(s), ${raison}`);
-      continue;
-    }
-    const sous = await sousArbre(collection);
-    chemins.push(...sous);
-    lignes.push(`  ${collection.id.padEnd(20)} ${String(sous.length).padStart(6)} document(s), sous-collections comprises`);
-  }
-
-  return { chemins, lignes, administrateurs, comptesASupprimer };
-}
-
-async function tableRase(db: Firestore, confirmation: string | undefined): Promise<void> {
-  const plan = await planTableRase(db);
-  const adressesListees = (process.env.ADMIN_EMAILS ?? '').split(',').filter((a) => a.trim()).length;
-
-  console.log("TABLE RASE — tout part, sauf les comptes administrateur et les miroirs d'Airtable\n");
-  console.log('FIRESTORE');
-  console.log(plan.lignes.length > 0 ? plan.lignes.join('\n') : '  (base déjà vide)');
-  console.log();
-  console.log('COMPTES AUTHENTICATION GARDÉS — administrateurs (ADMIN_EMAILS)');
-  console.log(
-    plan.administrateurs.length > 0
-      ? plan.administrateurs.map((compte) => `  ${compte.email} — document users/ recréé neuf`).join('\n')
-      : '  (aucun)',
-  );
-  if (plan.administrateurs.length < adressesListees) {
-    console.log(`  ${adressesListees - plan.administrateurs.length} adresse(s) de ADMIN_EMAILS sans compte : elles en auront un à leur première connexion.`);
-  }
-  console.log();
-  console.log('COMPTES AUTHENTICATION SUPPRIMÉS');
-  console.log(
-    plan.comptesASupprimer.length > 0
-      ? plan.comptesASupprimer.map((compte) => `  ${compte.email ?? compte.uid}`).join('\n')
-      : '  (aucun)',
-  );
-  console.log();
-  console.log(
-    `TOTAL : ${plan.chemins.length} document(s) Firestore à supprimer, ` +
-      `${plan.comptesASupprimer.length} compte(s) à supprimer, ` +
-      `${plan.administrateurs.length} compte(s) administrateur remis à neuf.`,
-  );
-
-  // Garde-fou : sans administrateur gardé, plus personne ne pourrait ouvrir
-  // le back-office ni relancer quoi que ce soit depuis l'application.
-  if (plan.administrateurs.length === 0) {
-    console.log('\nAucun compte administrateur trouvé dans ADMIN_EMAILS. Rien n’a été touché.');
-    process.exitCode = 1;
-    return;
-  }
-
-  if (confirmation !== MOT_TABLE_RASE) {
-    console.log(
-      `\nESSAI À BLANC — rien n'a été touché.\n` +
-        `Pour exécuter : ajoutez --confirmer=${MOT_TABLE_RASE} à la même commande.\n` +
-        `Firestore n'a pas de corbeille, et les comptes supprimés ne reviennent pas.`,
-    );
-    return;
-  }
-
-  const console_ = createInterface({ input: process.stdin, output: process.stdout });
-  const saisi = await console_.question(
-    `\nTapez le nom du projet pour confirmer (${process.env.FIREBASE_ADMIN_PROJECT_ID}) : `,
-  );
-  console_.close();
-  if (saisi.trim() !== process.env.FIREBASE_ADMIN_PROJECT_ID) {
-    console.log('Nom du projet non confirmé. Rien n’a été touché.');
-    process.exitCode = 1;
-    return;
-  }
-
-  if (plan.comptesASupprimer.length > 0) {
-    console.log(`\nSuppression de ${plan.comptesASupprimer.length} compte(s) Authentication.`);
-    await getAuth(application()).deleteUsers(plan.comptesASupprimer.map((compte) => compte.uid));
-  }
-
-  console.log('\nSuppression Firestore :');
-  await effacer(db, plan.chemins);
-
-  // Création, pas mise à jour : la Cloud Function du podium ne se déclenche
-  // que sur une mise à jour, et il n'y a plus rien à classer.
-  for (const compte of plan.administrateurs) {
-    await db
-      .collection('users')
-      .doc(compte.uid)
-      .set(
-        documentUtilisateurNeuf(
-          {
-            email: (compte.email ?? '').toLowerCase(),
-            nom: compte.displayName ?? compte.email ?? '',
-            photoURL: compte.photoURL ?? '',
-            admin: true,
-          },
-          FieldValue.serverTimestamp(),
-        ),
-      );
-  }
-  console.log(`${plan.administrateurs.length} document(s) administrateur recréé(s).`);
-
-  console.log(
-    '\nTerminé. La base ne contient plus que les comptes administrateur, `formations` et `sujets`.\n' +
-      'Si la formation transverse manque : `npm run formations:transverse -- --faire`.',
-  );
-}
-
 /* ------------------------------------------------------------- programme */
 
 async function principal(): Promise<void> {
-  if (argument('table-rase') !== undefined) {
-    const autres = [...PERIMETRES, 'questions'].filter((nom) => argument(nom) !== undefined);
-    if (autres.length > 0) {
-      console.log(`--table-rase efface déjà tout : retirez ${autres.map((nom) => `--${nom}`).join(', ')}.`);
-      process.exitCode = 1;
-      return;
-    }
-    console.log(`Projet : ${process.env.FIREBASE_ADMIN_PROJECT_ID}\n`);
-    await tableRase(base(), argument('confirmer'));
+  const selection = perimetresActifs(process.argv.slice(2));
+  if (!selection.ok) {
+    console.error(selection.message);
+    process.exitCode = 1;
     return;
   }
-
-  const nommes = PERIMETRES.filter((perimetre) => argument(perimetre) !== undefined);
-  const actifs: Perimetre[] = nommes.length > 0 ? nommes : [...PERIMETRES];
-  const questions = argument('questions');
-  const confirmation = argument('confirmer');
+  const { actifs, questions, confirmation } = selection;
 
   const db = base();
 
   console.log(`Projet : ${process.env.FIREBASE_ADMIN_PROJECT_ID}`);
   console.log(`Périmètres : ${actifs.join(', ')}${questions !== undefined ? ', questions' : ''}\n`);
 
+  /** Ce que la confirmation peut vraiment exécuter : synchros, orphelins, références. */
   const chemins: string[] = [];
-  let remisesAZero: string[] = [];
   let recoutures: Recouture[] = [];
+  /** Ce qui s'affiche sans pouvoir partir : progression, séances, questions. */
+  const apercu: string[] = [];
+  let comptesApercu = 0;
 
   if (actifs.includes('progression')) {
     const plan = await planProgression(db);
-    remisesAZero = plan.remisesAZero;
-    console.log('PROGRESSION — réponses, états, prix, étoiles, séries, assiduité, récompenses, podium');
+    comptesApercu = plan.remisesAZero.length;
+    console.log('PROGRESSION (lecture seule) — réponses, états, prix, étoiles, séries, assiduité, récompenses, podium');
     console.log(plan.lignes.length > 0 ? plan.lignes.join('\n') : '  (rien)');
     console.log();
-    chemins.push(...plan.chemins);
+    apercu.push(...plan.chemins);
   }
 
   if (actifs.includes('seances')) {
     const plan = await planSeances(db);
-    console.log('SÉANCES COLLECTIVES — séances, votes, présences, bilans, classements');
+    console.log('SÉANCES COLLECTIVES (lecture seule) — séances, votes, présences, bilans, classements');
     console.log(plan.lignes.length > 0 ? plan.lignes.join('\n') : '  (rien)');
     console.log();
-    chemins.push(...plan.chemins);
+    apercu.push(...plan.chemins);
   }
 
   if (actifs.includes('synchros')) {
@@ -899,52 +768,65 @@ async function principal(): Promise<void> {
 
   if (questions !== undefined) {
     const plan = await planQuestions(db, questions);
-    console.log('QUESTIONS — suppression définitive de la banque');
+    console.log('QUESTIONS (lecture seule) — ce que la suppression retirerait de la banque');
     console.log(plan.lignes.length > 0 ? plan.lignes.join('\n') : '  (rien)');
     console.log();
-    chemins.push(...plan.chemins);
-  } else {
-    console.log(
-      'QUESTIONS — aucune. Pour en supprimer, nommez-les :\n' +
-        '  --questions=toutes  ou  --questions=<id>,<id>\n',
-    );
+    apercu.push(...plan.chemins);
   }
 
   /*
    * Le contrôle de cohérence, avant le total et avant toute écriture.
    *
    * Il s'affiche même en essai à blanc, et même quand aucun périmètre ne le
-   * concerne : c'est un constat sur la base, pas un périmètre de plus.
+   * concerne : c'est un constat sur la base, pas un périmètre de plus. Les
+   * séances de l'aperçu comptent : elles ne partent pas, mais le constat dit ce
+   * qui deviendrait orphelin si elles partaient.
    */
-  const prix = await auditPrix(db, new Set(chemins.filter((chemin) => /^sessions\/[^/]+$/.test(chemin))));
+  const seancesVisees = new Set(
+    [...chemins, ...apercu].filter((chemin) => /^sessions\/[^/]+$/.test(chemin)),
+  );
+  const prix = await auditPrix(db, seancesVisees);
 
   if (prix.lignes.length > 0) {
     console.log('COHÉRENCE — prix renvoyant à une séance qui n’existe pas ou plus');
     console.log(prix.lignes.join('\n'));
     console.log(
-      `  ${prix.deja} déjà orphelin(s), ${prix.aVenir} qui le deviendrai(en)t par ce lancement.` +
-        (actifs.includes('progression')
-          ? ' Le périmètre « progression » les efface de toute façon.'
-          : ' Ils restent affichables : un prix porte son code, son rang et sa date.'),
+      `  ${prix.deja} déjà orphelin(s), ${prix.aVenir} qui le deviendrai(en)t si les séances de l’aperçu partaient.` +
+        ' Ils restent affichables : un prix porte son code, son rang et sa date.',
     );
     console.log();
   }
 
   console.log(
-    `TOTAL : ${chemins.length} document(s) à supprimer, ` +
-      `${recoutures.length} séance(s) à recoudre, ` +
-      `${remisesAZero.length} compte(s) à remettre à zéro.`,
+    `TOTAL : ${chemins.length} document(s) à supprimer, ` + `${recoutures.length} séance(s) à recoudre.`,
   );
+  if (apercu.length > 0 || comptesApercu > 0) {
+    console.log(
+      `APERÇU (lecture seule) : ${apercu.length} document(s) et ${comptesApercu} compte(s) à remettre à zéro, ` +
+        'que ce script n’efface plus.',
+    );
+  }
 
-  if (chemins.length === 0 && recoutures.length === 0 && remisesAZero.length === 0) {
-    console.log('\nRien à faire.');
+  const executable = chemins.length > 0 || recoutures.length > 0;
+  const seulementLectureSeule =
+    questions !== undefined || actifs.some((perimetre) => PERIMETRES_LECTURE_SEULE.includes(perimetre));
+
+  if (!executable) {
+    console.log(
+      seulementLectureSeule
+        ? '\nPérimètres en lecture seule depuis le 26 novembre 2026 : rien n’a été touché, rien ne peut l’être.'
+        : '\nRien à faire.',
+    );
     return;
   }
 
   if (confirmation !== MOT_DE_CONFIRMATION) {
     console.log(
       `\nESSAI À BLANC — rien n'a été touché.\n` +
-        `Pour exécuter : ajoutez --confirmer=${MOT_DE_CONFIRMATION} à la même commande.\n` +
+        `Pour exécuter : ajoutez --confirmer=${MOT_DE_CONFIRMATION} à la même commande` +
+        (seulementLectureSeule
+          ? ', sans les périmètres en lecture seule (progression, séances, questions), que la confirmation refuse.\n'
+          : '.\n') +
         `Firestore n'a pas de corbeille : relisez la liste ci-dessus d'abord.`,
     );
     return;
@@ -979,20 +861,18 @@ async function principal(): Promise<void> {
   console.log('\nSuppression :');
   await effacer(db, chemins);
 
-  if (remisesAZero.length > 0) {
-    console.log(`Remise à zéro de ${remisesAZero.length} compte(s).`);
-    await remettreAZero(db, remisesAZero);
-  }
-
   console.log(
     '\nTerminé.\n' +
       'Rappel : les comptes Firebase Authentication et leurs custom claims sont intacts, ' +
-      'et `formations` et `sujets` aussi — ils se reconstruisent par synchronisation Airtable, ' +
+      'et `formations`, `sujets` et `annuaire` aussi — ils se reconstruisent par synchronisation Airtable, ' +
       'sauf la formation transverse : `npm run formations:transverse`.',
   );
 }
 
-principal().catch((erreur: unknown) => {
-  console.error(erreur instanceof Error ? erreur.message : erreur);
-  process.exitCode = 1;
-});
+/* Lancé directement, pas importé : le test n'ouvre jamais la base. */
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  principal().catch((erreur: unknown) => {
+    console.error(erreur instanceof Error ? erreur.message : erreur);
+    process.exitCode = 1;
+  });
+}

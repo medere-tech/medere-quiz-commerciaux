@@ -19,7 +19,7 @@ import {
  * de ce lot que l'équipe saisit elle-même.
  *
  * La présentation vit à part de `sujets/`, que la synchronisation réécrit
- * chaque nuit. Ses deux garanties se vérifient ici : seul un administrateur
+ * chaque jour. Ses deux garanties se vérifient ici : seul un administrateur
  * l'écrit, et l'auteur qu'elle affiche est celui du jeton, pas celui qu'on
  * déclare.
  */
@@ -104,7 +104,7 @@ describe('Sujets — le miroir de la table Sujets', () => {
     );
   });
 
-  it('REFUS — un sujet qui porte un lien de présentation : il serait effacé chaque nuit', async () => {
+  it('REFUS — un sujet qui porte un lien de présentation : il serait effacé chaque jour', async () => {
     await assertFails(
       setDoc(
         doc(connecte(env, NOEMIE), `sujets/${SUJET}`),

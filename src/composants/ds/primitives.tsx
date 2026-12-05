@@ -3,6 +3,7 @@
 import type { Route } from 'next';
 import Link from 'next/link';
 import {
+  useId,
   useState,
   type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
@@ -10,6 +11,8 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+
+import { Icone } from '@/composants/ds/Icone';
 
 /**
  * Primitives du système de design Médéré, transposées du bundle Claude Design.
@@ -84,11 +87,27 @@ type ProprietesBouton = ButtonHTMLAttributes<HTMLButtonElement> &
      */
     href?: Route;
     /**
+     * `false` : le lien ne précharge pas. **Seulement pour une page dont
+     * l'affichage est un acte** — l'attestation (B7) s'inscrit au journal
+     * d'audit à chaque rendu, et un préchargement la rend en entier : ouvrir
+     * les résultats d'une édition journalisait une attestation que personne
+     * n'avait demandée (mesuré le 4 décembre 2026). Son `loading.tsx` répond
+     * au clic sans attendre.
+     */
+    prechargement?: false;
+    /**
      * Adresse hors de l'application, ouverte dans un nouvel onglet : la
      * présentation d'un sujet, sur Google Drive. Même dessin que le bouton,
      * mais une ancre simple — Next n'a rien à précharger ailleurs.
      */
     externe?: string;
+    /**
+     * Un fichier rendu par une route de l'application, à télécharger : l'export
+     * CSV. Une ancre simple avec `download`, dans le même onglet : ni `<Link>`,
+     * qui tenterait de précharger une route d'API comme une page, ni nouvel
+     * onglet, qui resterait vide. Le nom du fichier vient de la réponse.
+     */
+    telechargement?: string;
   };
 
 /** Styles communs aux deux rendus : le dessin ne dépend pas de la balise. */
@@ -138,7 +157,9 @@ export function Bouton({
   iconeDroite,
   disabled = false,
   href,
+  prechargement,
   externe,
+  telechargement,
   style,
   ...reste
 }: ProprietesBouton) {
@@ -197,6 +218,21 @@ export function Bouton({
     );
   }
 
+  if (telechargement && !disabled) {
+    const proprietesLien = { ...reste, type: undefined };
+    return (
+      <a
+        {...(proprietesLien as AnchorHTMLAttributes<HTMLAnchorElement>)}
+        {...gestes}
+        style={apparence}
+        href={telechargement}
+        download
+      >
+        {contenu}
+      </a>
+    );
+  }
+
   // Un lien ne se désactive pas : quand l'action est indisponible, on rend un
   // bouton inerte, qui l'annonce correctement au lecteur d'écran.
   if (href && !disabled) {
@@ -208,6 +244,7 @@ export function Bouton({
         {...gestes}
         style={apparence}
         href={href}
+        {...(prechargement === false ? { prefetch: false } : {})}
       >
         {contenu}
       </Link>
@@ -328,12 +365,113 @@ export function EtiquetteStatut({
   );
 }
 
+/* ------------------------------------------------- libellé, aide, erreurs */
+
+/**
+ * Le libellé d'un champ, avec à sa droite un élément facultatif : le compteur
+ * de caractères d'un plan (« 1 204 / 6 000 », maquette B3, `QField aside`).
+ */
+function LibelleDeChamp({ label, aside }: { label?: ReactNode; aside?: ReactNode }) {
+  if (!label && !aside) return null;
+  return (
+    <span
+      style={{
+        display: 'flex',
+        alignItems: 'baseline',
+        gap: 10,
+        marginBottom: 'var(--space-2)',
+      }}
+    >
+      {label && (
+        <span
+          style={{
+            fontSize: 'var(--body-sm-size)',
+            fontWeight: 'var(--weight-semibold)',
+            color: 'var(--text-heading)',
+          }}
+        >
+          {label}
+        </span>
+      )}
+      {aside && <span style={{ marginLeft: 'auto' }}>{aside}</span>}
+    </span>
+  );
+}
+
+/**
+ * Sous le champ, quand il porte une liste d'erreurs (`erreurs`) : **l'aide
+ * d'abord, toujours visible, puis chaque erreur**, avec l'icône d'alerte —
+ * comme `QField` de la maquette 10, où un plan peut porter plusieurs refus à
+ * la fois. Les erreurs ne s'annoncent pas une à une (`role="alert"`) : elles
+ * suivent la frappe, et le lecteur d'écran les lit avec le champ, par
+ * `aria-describedby`.
+ */
+function AideEtErreurs({
+  idAide,
+  idErreurs,
+  aide,
+  erreurs,
+}: {
+  idAide: string;
+  idErreurs: string;
+  aide?: ReactNode;
+  erreurs: readonly string[];
+}) {
+  return (
+    <>
+      {aide && (
+        <span
+          id={idAide}
+          style={{
+            display: 'block',
+            marginTop: 7,
+            fontSize: 13,
+            lineHeight: 1.5,
+            color: 'var(--neutral-70)',
+          }}
+        >
+          {aide}
+        </span>
+      )}
+      {erreurs.length > 0 && (
+        <span id={idErreurs} style={{ display: 'block' }}>
+          {erreurs.map((message) => (
+            <span
+              key={message}
+              style={{
+                display: 'flex',
+                gap: 7,
+                alignItems: 'flex-start',
+                marginTop: 7,
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: 'var(--status-danger-texte)',
+              }}
+            >
+              <Icone nom="alert" taille={14} style={{ marginTop: 2, flex: 'none' }} />
+              {message}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Ce que décrit un champ en mode liste d'erreurs : son aide et ses erreurs. */
+function decritPar(idAide: string, idErreurs: string, aide: ReactNode, erreurs: readonly string[]) {
+  const ids = [aide ? idAide : null, erreurs.length > 0 ? idErreurs : null].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
+}
+
 /* ------------------------------------------------------------------- Champ */
 
 export function Champ({
   label,
   aide,
   erreur,
+  erreurs,
+  aside,
   value,
   onChange,
   placeholder,
@@ -347,7 +485,15 @@ export function Champ({
 }: {
   label?: ReactNode;
   aide?: ReactNode;
+  /** Une erreur, qui remplace l'aide sous le champ. */
   erreur?: string;
+  /**
+   * Plusieurs erreurs, affichées **sous** l'aide, qui reste visible (éditeur
+   * des questionnaires). Ne se combine pas avec `erreur`.
+   */
+  erreurs?: readonly string[];
+  /** À droite du libellé : un compteur, une mention. */
+  aside?: ReactNode;
   value: string;
   onChange: (valeur: string) => void;
   placeholder?: string;
@@ -362,22 +508,14 @@ export function Champ({
   'onChange' | 'value' | 'style' | 'prefix' | 'ref'
 >) {
   const [focus, setFocus] = useState(false);
+  const idAide = useId();
+  const idErreurs = useId();
+  const enListe = erreurs !== undefined;
+  const fautif = Boolean(erreur) || (erreurs?.length ?? 0) > 0;
 
   return (
     <label style={{ display: 'block', fontFamily: 'var(--font-sans)', ...style }}>
-      {label && (
-        <span
-          style={{
-            display: 'block',
-            fontSize: 'var(--body-sm-size)',
-            fontWeight: 'var(--weight-semibold)',
-            color: 'var(--text-heading)',
-            marginBottom: 'var(--space-2)',
-          }}
-        >
-          {label}
-        </span>
-      )}
+      <LibelleDeChamp label={label} aside={aside} />
       <span
         style={{
           display: 'flex',
@@ -386,7 +524,7 @@ export function Champ({
           background: disabled ? 'var(--surface-sunken)' : 'var(--surface-card)',
           border:
             '1px solid ' +
-            (erreur
+            (fautif
               ? 'var(--status-danger)'
               : focus
                 ? 'var(--focus-ring)'
@@ -407,7 +545,8 @@ export function Champ({
           disabled={disabled}
           onFocus={() => setFocus(true)}
           onBlur={() => setFocus(false)}
-          aria-invalid={erreur ? true : undefined}
+          aria-invalid={fautif ? true : undefined}
+          aria-describedby={enListe ? decritPar(idAide, idErreurs, aide, erreurs) : undefined}
           style={{
             flex: 1,
             border: 'none',
@@ -422,18 +561,22 @@ export function Champ({
         />
         {suffixe}
       </span>
-      {(aide || erreur) && (
-        <span
-          style={{
-            display: 'block',
-            marginTop: 'var(--space-2)',
-            fontSize: 'var(--body-xs-size)',
-            lineHeight: 1.45,
-            color: erreur ? 'var(--status-danger-texte)' : 'var(--text-muted)',
-          }}
-        >
-          {erreur || aide}
-        </span>
+      {enListe ? (
+        <AideEtErreurs idAide={idAide} idErreurs={idErreurs} aide={aide} erreurs={erreurs} />
+      ) : (
+        (aide || erreur) && (
+          <span
+            style={{
+              display: 'block',
+              marginTop: 'var(--space-2)',
+              fontSize: 'var(--body-xs-size)',
+              lineHeight: 1.45,
+              color: erreur ? 'var(--status-danger-texte)' : 'var(--text-muted)',
+            }}
+          >
+            {erreur || aide}
+          </span>
+        )
       )}
     </label>
   );
@@ -442,19 +585,31 @@ export function Champ({
 /* ------------------------------------------------------------ Zone de texte */
 
 export function ZoneDeTexte({
+  id,
   label,
   aide,
   erreur,
+  erreurs,
+  aside,
   value,
   onChange,
   placeholder,
   lignes = 3,
   mono = false,
   style,
+  ref,
+  'aria-label': libelleAccessible,
 }: {
+  /** L'identifiant de la zone : le résumé des erreurs de l'éditeur y mène. */
+  id?: string;
   label?: ReactNode;
   aide?: ReactNode;
+  /** Une erreur, qui remplace l'aide sous le champ. */
   erreur?: string;
+  /** Plusieurs erreurs, sous l'aide qui reste visible (voir `Champ`). */
+  erreurs?: readonly string[];
+  /** À droite du libellé : le compteur de caractères d'un plan. */
+  aside?: ReactNode;
   value: string;
   onChange: (valeur: string) => void;
   placeholder?: string;
@@ -465,32 +620,32 @@ export function ZoneDeTexte({
    */
   mono?: boolean;
   style?: CSSProperties;
+  /** La zone elle-même : l'éditeur y insère une variable au curseur, et y pointe une faute. */
+  ref?: Ref<HTMLTextAreaElement>;
+  /** Le nom de la zone quand aucun libellé ne s'affiche. */
+  'aria-label'?: string;
 }) {
   const [focus, setFocus] = useState(false);
+  const idAide = useId();
+  const idErreurs = useId();
+  const enListe = erreurs !== undefined;
+  const fautif = Boolean(erreur) || (erreurs?.length ?? 0) > 0;
 
   return (
     <label style={{ display: 'block', fontFamily: 'var(--font-sans)', ...style }}>
-      {label && (
-        <span
-          style={{
-            display: 'block',
-            fontSize: 'var(--body-sm-size)',
-            fontWeight: 'var(--weight-semibold)',
-            color: 'var(--text-heading)',
-            marginBottom: 'var(--space-2)',
-          }}
-        >
-          {label}
-        </span>
-      )}
+      <LibelleDeChamp label={label} aside={aside} />
       <textarea
+        ref={ref}
+        id={id}
+        aria-label={libelleAccessible}
         value={value}
         rows={lignes}
         placeholder={placeholder}
         onChange={(evenement) => onChange(evenement.target.value)}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
-        aria-invalid={erreur ? true : undefined}
+        aria-invalid={fautif ? true : undefined}
+        aria-describedby={enListe ? decritPar(idAide, idErreurs, aide, erreurs) : undefined}
         style={{
           display: 'block',
           width: '100%',
@@ -498,7 +653,7 @@ export function ZoneDeTexte({
           background: 'var(--surface-card)',
           border:
             '1px solid ' +
-            (erreur
+            (fautif
               ? 'var(--status-danger)'
               : focus
                 ? 'var(--focus-ring)'
@@ -518,18 +673,22 @@ export function ZoneDeTexte({
           overflowX: mono ? 'auto' : undefined,
         }}
       />
-      {(aide || erreur) && (
-        <span
-          style={{
-            display: 'block',
-            marginTop: 'var(--space-2)',
-            fontSize: 'var(--body-xs-size)',
-            lineHeight: 1.45,
-            color: erreur ? 'var(--status-danger-texte)' : 'var(--text-secondary)',
-          }}
-        >
-          {erreur || aide}
-        </span>
+      {enListe ? (
+        <AideEtErreurs idAide={idAide} idErreurs={idErreurs} aide={aide} erreurs={erreurs} />
+      ) : (
+        (aide || erreur) && (
+          <span
+            style={{
+              display: 'block',
+              marginTop: 'var(--space-2)',
+              fontSize: 'var(--body-xs-size)',
+              lineHeight: 1.45,
+              color: erreur ? 'var(--status-danger-texte)' : 'var(--text-secondary)',
+            }}
+          >
+            {erreur || aide}
+          </span>
+        )
       )}
     </label>
   );

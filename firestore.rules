@@ -243,8 +243,8 @@ service cloud.firestore {
      * sauter la carte.
      *
      * La signature, parce que les questions écrites avant ce lot n'en portent
-     * pas — et **la raison n'est pas de ménager les données existantes**, qui
-     * sont de la recette : c'est qu'une signature s'acquiert en écrivant. Une
+     * pas — et **la raison n'est pas de ménager les données existantes** :
+     * c'est qu'une signature s'acquiert en écrivant. Une
      * question importée depuis une fiche n'a personne à créditer tant que
      * Noémie n'y a pas touché.
      */
@@ -357,9 +357,11 @@ service cloud.firestore {
     // il ne peut ni s'attribuer un rôle, ni changer son adresse, ni inventer
     // un champ, ni s'offrir des étoiles qu'il n'a pas gagnées.
     //
-    // Aucun plafond de longueur ici : les seuls champs modifiables par le
-    // client sont deux entiers et un horodatage. Les chaînes du document
-    // (email, nom, photoURL, role) ne lui sont pas accessibles en écriture.
+    // Pas de plafond global ici : chaque champ que le client peut modifier est
+    // borné plus bas — nomSession à 32 caractères, avatar et presence dans des
+    // listes fermées, serieCloseSur à 160, recompenses à 24 entrées, semaine à
+    // sept. Les chaînes du document (email, nom, photoURL, role) ne lui sont
+    // pas accessibles en écriture.
 
     function champsUtilisateur() {
       return ['email', 'nom', 'photoURL', 'role',
@@ -1430,6 +1432,27 @@ service cloud.firestore {
         allow read: if domaineAutorise() && (estPresent(sessionId) || estAnimateur(sessionId));
         allow write: if false;
       }
+    }
+
+    // Moteur de questionnaires (docs/superpowers/specs/2026-11-25-questionnaires-design.md).
+    // Tout passe par le serveur (SDK Admin, qui ignore ces règles) : aucun client
+    // n'y lit ni n'y écrit, administrateurs et équipe qualité compris. Le bloc
+    // final les fermerait déjà ; on les nomme pour que la fermeture soit voulue,
+    // et qu'une ouverture future ne passe pas inaperçue.
+    match /questionnaires/{document=**} {
+      allow read, write: if false;
+    }
+    match /editions/{document=**} {
+      allow read, write: if false;
+    }
+    match /envois/{document=**} {
+      allow read, write: if false;
+    }
+    match /annuaire/{document=**} {
+      allow read, write: if false;
+    }
+    match /journalAudit/{document=**} {
+      allow read, write: if false;
     }
 
     // Tout le reste est refusé.

@@ -2,30 +2,26 @@
 
 import type { ReactNode } from 'react';
 
-import { Coquille, NAVIGATION_ADMIN, type Bascule } from '@/composants/ds/Coquille';
-
-/**
- * Le passage vers le parcours, tel que Noémie le voit depuis le back-office.
- * `eye` plutôt que `play` : elle regarde ce que voient les commerciaux, elle
- * ne lance pas une série pour elle-même.
- */
-const VERS_LE_PARCOURS: Bascule = {
-  route: '/',
-  libelle: 'Voir le parcours',
-  icone: 'eye',
-};
+import { Coquille, NAVIGATION_ADMIN } from '@/composants/ds/Coquille';
+import type { Bascule } from '@/lib/navigation/espaces';
 
 /**
  * Coquille du back-office : la coquille commune, avec la navigation
  * pédagogique. Le repli, le tiroir et le piège de focus vivent une seule fois,
  * dans `Coquille` — le parcours commercial s'appuie sur la même.
+ *
+ * Les passages vers les autres espaces viennent du layout, qui connaît la
+ * session (`basculesDe(session, 'backOffice')`). Pour Noémie, c'est « Voir le
+ * parcours », et rien d'autre.
  */
 export function CoquilleAdmin({
   nom,
+  bascules,
   barreReduite,
   children,
 }: {
   nom: string;
+  bascules: readonly Bascule[];
   barreReduite?: 'auto' | 'reduite' | 'etendue';
   children: ReactNode;
 }) {
@@ -35,7 +31,7 @@ export function CoquilleAdmin({
       role="Responsable pédagogique"
       contexte="Back-office"
       entrees={NAVIGATION_ADMIN}
-      bascule={VERS_LE_PARCOURS}
+      bascules={bascules}
       barreReduite={barreReduite}
     >
       {children}

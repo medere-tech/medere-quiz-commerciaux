@@ -29,8 +29,10 @@ vi.mock(import('@/lib/env/serveur'), () => ({
     clePrivee: '',
     domaineAutorise: 'medere.fr' as const,
     adressesAdministrateurs: ['noemie@medere.fr'],
+    adressesQualite: [],
     airtable: { jeton: '', baseId: '', tableFormations: '' },
     secretCron: '',
+    mail: { expediteur: '', motDePasseApplication: '' },
   },
 }));
 
@@ -54,6 +56,8 @@ vi.mock(import('@/lib/auth/session-serveur'), async (original) => {
     email: 'jordan@medere.fr',
     nom: 'Jordan',
     admin: false,
+    qualite: false,
+    commercial: true,
     renouvellementConseille: false,
   });
   return { ...vrai, lireSession: async () => session(), exigerSession: async () => session() };

@@ -48,8 +48,10 @@ jobs:
     #
     # Le build valide la configuration au moment de collecter les données de
     # page : sans ces variables, il échoue. Mais il ne s'en sert que pour la
-    # valider — aucune requête ne part vers Firebase, Airtable ou reCAPTCHA
-    # pendant `next build`. Des valeurs factices conformes suffisent donc, et
+    # valider — aucune requête ne part vers Firebase, Airtable, reCAPTCHA ou
+    # le SMTP de Gmail pendant `next build` : un mail ne part que d'une requête
+    # servie (`after()` de « Terminer », tâche planifiée, « Relancer »), et les
+    # tests remplacent `fetch` et le transport SMTP. Des valeurs factices conformes suffisent donc, et
     # elles valent mieux qu'un vrai jeton : un secret exposé au workflow est
     # lisible par toute action tierce qu'on y ajouterait un jour, et une
     # vérification qui ne peut rien exfiltrer est une vérification qu'on peut
@@ -76,6 +78,10 @@ jobs:
       CRON_SECRET: '0123456789abcdef0123456789abcdef'
       ALLOWED_EMAIL_DOMAIN: medere.fr
       ADMIN_EMAILS: noemie@medere.fr
+      QUALITE_EMAILS: justine@medere.fr
+      MAIL_EXPEDITEUR: factice@medere.fr
+      # Seize lettres minuscules, la forme qu'exige la validation : factice.
+      MAIL_MOT_DE_PASSE_APPLICATION: motdepassefactic
 
     steps:
       - name: Récupérer le dépôt

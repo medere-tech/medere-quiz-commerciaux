@@ -21,6 +21,8 @@ export const NOEMIE = {
   // auteur d'une présentation.
   nom: 'Noémie Vasseur',
 };
+// Équipe qualité : le claim `qualite` ne donne aucun droit côté règles.
+export const JUSTINE = { uid: 'uid-justine', email: 'justine@medere.fr', qualite: true };
 export const EXTERNE = { uid: 'uid-externe', email: 'visiteur@gmail.com' };
 
 /** Horodatage passé, accepté par les règles. */
@@ -42,6 +44,7 @@ type Identite = {
   uid: string;
   email: string;
   admin?: boolean;
+  qualite?: boolean;
   emailVerifie?: boolean;
   nom?: string;
 };
@@ -70,6 +73,7 @@ export function connecte(env: RulesTestEnvironment, identite: Identite): Firesto
     email_verified: identite.emailVerifie ?? true,
   };
   if (identite.admin === true) jeton.admin = true;
+  if (identite.qualite === true) jeton.qualite = true;
   if (identite.nom !== undefined) jeton.name = identite.nom;
 
   return env.authenticatedContext(identite.uid, jeton).firestore() as unknown as Firestore;

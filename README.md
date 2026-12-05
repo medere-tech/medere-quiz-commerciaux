@@ -27,26 +27,30 @@ Navigateur (Next.js, App Router)
    │
    ├── Firebase Auth (Google, domaine restreint)
    ├── Firestore SDK client ──── règles de sécurité ──── Firestore
-   │      (lecture questions, écriture de ses propres réponses,
-   │       écouteur temps réel sur la session du jeudi)
+   │      (écriture de ses propres réponses, états et crédits de série ;
+   │       écouteurs temps réel de la séance ; podium ; back-office)
    │
-   └── Routes serveur Next.js
-          ├── /api/airtable/sync   (jeton serveur, lecture seule, cache)
-          └── /api/admin/*          (vérification du custom claim côté serveur)
+   └── Serveur Next.js (SDK Admin, hors règles)
+          ├── rendu des pages     (référentiel, données privées de la session,
+          │                        suivi d'équipe derrière exigerAdmin)
+          ├── /api/airtable/sync  (jeton Airtable serveur, lecture seule)
+          ├── /api/auth/session   (cookie de session, pose des trois claims)
+          ├── /api/import/modele  (modèle d'import, administrateurs)
+          └── /api/journal-client (pannes du navigateur vers les journaux)
 
 Cloud Functions : compteur et classement des séances, podium de régularité
 Taux d'échec : calculés à la lecture, côté serveur, sur les états des commerciaux
 ```
 
-Le client parle directement à Firestore pour tout ce qui est couvert par les règles de sécurité. Les routes serveur ne servent qu'à ce qui exige un secret ou une vérification de rôle.
+Les écritures passent par le client, sous les règles de sécurité. Les lectures du parcours et du suivi d'équipe passent par le rendu serveur, avec le SDK Admin (décisions du 21 et du 30 septembre 2026, section 8). Les routes serveur ne servent qu'à ce qui exige un secret ou une vérification de rôle.
 
 ### Navigation interne : pourquoi un clic doit être instantané
 
-Les douze routes sont dynamiques : chacune lit le cookie de session, donc chacune est rendue à la demande. Sans précaution, cela veut dire qu'**un clic paie un aller-retour serveur complet** — mesuré à 500 ms de médiane sur la production, pour 1,4 ko de charge utile. Ce n'est pas du transfert, c'est de la latence pure, et elle est là à chaque changement d'écran.
+Les dix-neuf pages sont dynamiques (relevé du 25 novembre 2026) : chacune lit le cookie de session, donc chacune est rendue à la demande. Sans précaution, cela veut dire qu'**un clic paie un aller-retour serveur complet** — mesuré à 500 ms de médiane sur la production, pour 1,4 ko de charge utile. Ce n'est pas du transfert, c'est de la latence pure, et elle est là à chaque changement d'écran.
 
 Trois mécanismes s'ajoutent pour l'effacer. Ils ne se remplacent pas.
 
-**1. Une frontière `loading.tsx` par section** — `(parcours)`, `serie`, `admin`. C'est elle qui donne au clic une réponse immédiate : la coquille et les squelettes s'affichent pendant que le contenu arrive en flux. Mesuré sur une route dynamique équivalente, aller-retour serveur de 400 ms :
+**1. Une frontière `loading.tsx` par section** — `(parcours)`, `(parcours)/recompenses`, `(parcours)/sujet/[id]`, `serie`, `admin`, `admin/statistiques/[questionId]`, `admin/statistiques/commerciaux/[uid]` et `animer` au 25 novembre 2026. C'est elle qui donne au clic une réponse immédiate : la coquille et les squelettes s'affichent pendant que le contenu arrive en flux. Mesuré sur une route dynamique équivalente, aller-retour serveur de 400 ms :
 
 | | sans `loading.tsx` | avec |
 |---|---|---|
@@ -62,7 +66,7 @@ Trois mécanismes s'ajoutent pour l'effacer. Ils ne se remplacent pas.
 | Requêtes réseau | 1 aller-retour | **aucune** |
 | Contenu affiché | ~430 ms | **12 ms** |
 
-Ce cache ne porte que la coquille et la structure. Les données de progression sont relues côté navigateur à chaque affichage : on ne montre jamais un avancement périmé.
+**Ce cache porte aussi la progression.** Depuis le 21 septembre 2026, elle est lue par le serveur et part avec la page (`src/lib/serveur/donnees-privees.ts`) ; quand le serveur a semé, `useDonneesParcours` ne relit rien. Un retour sur un écran déjà vu dans les trente secondes réutilise donc la page de la première visite, avancement compris. Ce cas n'a pas été mesuré.
 
 ---
 
@@ -77,7 +81,9 @@ formations/{formationId}          // identifiant du document = airtableId
   format : string                  // peut être vide
   modalite : string                // peut être vide
   blocsCertification : string[]    // options réelles : « Bloc 1 » à « Bloc 4 »
-                                   // (« 1 » à « 4 » jusqu'en septembre 2026).
+                                   // (« 1 » à « 4 » au relevé du 1er septembre
+                                   // 2026, « Bloc 1 » à « Bloc 4 » à celui du
+                                   // 5 octobre).
                                    // Stocké tel quel, aucune logique applicative
                                    // ne s'y appuie. Voir l'avertissement sur
                                    // libelleBloc ci-dessous
@@ -94,7 +100,7 @@ sujets/{sujetId}                   // miroir de la table Sujets d'Airtable
   syncLe : timestamp
 
 presentations/{sujetId}            // saisie au back-office, à part du miroir :
-                                   // la synchronisation réécrit `sujets/` chaque nuit
+                                   // la synchronisation réécrit `sujets/` chaque jour
   url : string                     // Google Slides ou Drive, en https
   presenteeLe : timestamp          // date de la présentation à l'équipe
   presentePar : string             // le nom du jeton de l'auteur, vérifié par les règles
@@ -117,16 +123,25 @@ questions/{questionId}
   statut : 'brouillon' | 'aRelire' | 'publiee'   // les deux derniers sortent
   sourceFiche : string?            // facultatif : fiche d'argumentaire d'origine
   sourceVersion : string?          // facultatif : version de cette fiche
+  enonceNormalise : string         // normaliserEnonce(enonce), écrit à chaque
+                                   // enregistrement : détection des doublons
   creeeLe, modifieeLe : timestamp
   creeePar : string
 
 users/{uid}
   email, nom, photoURL : string
-  role : 'commercial' | 'admin'    // affichage seulement, jamais autorisation
+  role : 'admin' | 'commercial' | 'salarie'   // affichage seulement, jamais autorisation
   etoiles, seriesTerminees : number
+  nomSession : string              // nom affiché en séance, ≤ 32 caractères
+  avatar : string                  // une teinte de la palette, liste fermée
+  presence : 'salle' | 'visio'?    // facultatif : dernier lieu déclaré en séance
   assiduite : { dernierJour: 'AAAA-MM-JJ', serie, record, semaine[≤7] }
   recompenses : { <palier> : 'AAAA-MM-JJ' }   // ensemble fermé, ≤ 24 entrées
+  serieCloseSur : string?          // la réponse qui a clos la dernière série créditée
+  creditLe : timestamp?            // heure du serveur au dernier crédit
   creeLe, vuLe : timestamp
+
+users/{uid}/prix/{sessionId}       // écrit par classerSessionTerminee seule
 
 users/{uid}/reponses/{reponseId}   // source de vérité, une par tentative
   questionId : string
@@ -138,27 +153,43 @@ users/{uid}/reponses/{reponseId}   // source de vérité, une par tentative
 users/{uid}/etats/{questionId}     // résumé, une par question rencontrée
   reussies, tentatives : number
   derniereRatee : boolean
-  majLe : timestamp
+  derniereReponse : string         // la réponse du même lot, vérifiée par les règles
+  majLe : timestamp                // heure du serveur
 
 sessions/{sessionId}
   code : string                    // court, lisible à voix haute
+  titre, description, animateurNom : string
   questionIds : string[]
   indexCourant : number
-  revelee : boolean
-  statut : 'attente' | 'encours' | 'terminee'
+  revelee, demarree, verrouillee : boolean
+  statut : 'attente' | 'encours' | 'pause' | 'terminee' | 'abandonnee'
   animateurUid : string
+  effectifAttendu, presentsFinal, repondants : number
+  repartition : list               // ≤ 40 entrées
+  dureeQuestionSecondes : number   // 0 à 600, 0 = sans chronomètre
+  questionOuverteLe : timestamp
   creeeLe : timestamp
+  ouverteLe, termineeLe : timestamp | null
 
 sessions/{sessionId}/reponses/{uid_questionId}
   uid, questionId : string
   optionsChoisies : string[]
   correcte : boolean
-  repondueLe : timestamp
+  repondueLe : timestamp           // heure du serveur
+sessions/{sessionId}/participants/{uid}   // nom, rejointLe, avatar, presence
+sessions/{sessionId}/appels/{uid}         // nom, avatar, demandeLe
+sessions/{sessionId}/bilan/*              // Cloud Function seule, lu par l'animatrice
+sessions/{sessionId}/classement/*         // Cloud Function seule, lu par les présents
+
+classements/{classement}           // podium de régularité, Cloud Function seule
+  personnel/{uid}                  // rang de chacun, lu par lui seul
+synchronisations/formations        // compte rendu de la dernière synchronisation
+annuaire/commerciaux               // miroir de la table Commerciaux, serveur seul
 ```
 
 Le modèle `formations` est fixé par `docs/airtable-formations.md`, qui fait foi : il est relevé du schéma réel de la base. L'identifiant du document Firestore est l'identifiant d'enregistrement Airtable, ce qui rend la synchronisation idempotente — relancée deux fois, elle produit le même état.
 
-**`blocsCertification` a changé de forme sans rien casser, et c'est par chance.** Les options Airtable sont passées de `1`…`4` à `Bloc 1`…`Bloc 4` (relevé du 5 octobre 2026). Le seul endroit qui met ces valeurs en forme, `libelleBloc` (`src/lib/import/modele.ts`), n'ajoute « Bloc » qu'à un nombre nu : il avait été écrit pour des nombres, et il se trouve laisser passer tel quel ce qui n'en est pas un. Personne ne l'a conçu pour les deux formes, et aucun test ne garde la nouvelle. Si quelqu'un le simplifie un jour en préfixe inconditionnel, les libellés deviendront « Bloc Bloc 1 » — dans les propositions de réponse générées par l'import, donc sous les yeux des commerciaux.
+**`blocsCertification` a changé de forme sans rien casser, et c'est par chance.** Les options Airtable sont passées de `1`…`4` à `Bloc 1`…`Bloc 4` (relevé du 5 octobre 2026). Le seul endroit qui met ces valeurs en forme, `libelleBloc` (`src/lib/import/modele.ts`), n'ajoute « Bloc » qu'à un nombre nu : il avait été écrit pour des nombres, et il se trouve laisser passer tel quel ce qui n'en est pas un. Personne ne l'a conçu pour les deux formes ; depuis le 5 octobre 2026, un test garde les deux (`tests/import/modele.test.ts`, « écrit « Bloc 1 » quand le référentiel donne… »). Si quelqu'un le simplifie un jour en préfixe inconditionnel, les libellés deviendront « Bloc Bloc 1 » — dans les propositions de réponse générées par l'import, donc sous les yeux des commerciaux.
 
 **Pourquoi un résumé par question en plus des réponses.** Le tirage et la
 maîtrise ne s'intéressent qu'à trois chiffres par question : combien de
@@ -209,14 +240,19 @@ lecture de plus.** Mesuré sur la base réelle : 549 réponses lues en 70 à
 **Ce qui en découle :**
 
 - **Un compte supprimé emporte sa contribution**, puisque ses états partent
-  avec lui. Un commercial ajouté à `ADMIN_EMAILS` sort des taux tout de suite.
-- **Les essais de l'équipe pédagogique ne comptent pas.** Noémie parcourt le
-  quiz pour relire ses explications en situation ; ses réponses, justes par
-  construction, feraient baisser le taux des questions qu'elle inspecte. Elle
-  est écartée par la liste `ADMIN_EMAILS`, la même qui définit qui est suivi.
-- **La table rase remet les taux à zéro**, puisqu'elle efface les comptes et
-  leurs états. C'est voulu : un commercial qui découvre l'outil n'hérite
-  d'aucun taux calculé sur des essais.
+  avec lui. Un compte qui sort de l'annuaire des commerciaux sort des taux dès
+  que le miroir `annuaire/commerciaux` est resynchronisé.
+- **Seuls les comptes de l'annuaire comptent.** Noémie parcourt le quiz pour
+  relire ses explications en situation ; ses réponses, justes par
+  construction, feraient baisser le taux des questions qu'elle inspecte. Depuis
+  le 25 novembre 2026, elle en est écartée tant qu'elle ne figure pas dans
+  l'annuaire Airtable des commerciaux actifs — la même liste qui définit qui
+  est suivi. `ADMIN_EMAILS` n'y joue plus aucun rôle : un administrateur
+  présent dans l'annuaire est suivi comme les autres.
+- **La table rase du 5 octobre 2026 a remis les taux à zéro** avant la mise en
+  service, en effaçant les comptes de recette et leurs états : aucun commercial
+  n'a hérité d'un taux calculé sur des essais. Le mode `--table-rase` a été
+  retiré le 25 novembre 2026.
 
 ### Ce qu'un client écrit, et ce qui le garantit
 
@@ -236,11 +272,11 @@ par le vrai code.
 
 | Écriture | Ce qu'on pouvait falsifier | Ce qui le tient |
 |---|---|---|
-| **État d'une question** | Des réussites sans répondre, qui faussaient les taux et la maîtrise lue par l'équipe pédagogique. | L'état nomme sa réponse (`derniereReponse`). Elle doit naître dans le même lot, porter sur la même question, et ses compteurs suivent son verdict, recalculé par les règles (`getAfter`). Deux lectures de règle par réponse. |
+| **État d'une question** | Des réussites sans répondre, qui faussaient les taux et la maîtrise lue par les administrateurs. | L'état nomme sa réponse (`derniereReponse`). Elle doit naître dans le même lot, porter sur la même question, et ses compteurs suivent son verdict, recalculé par les règles (`getAfter`). Deux lectures de règle par réponse. |
 | **Réponse individuelle** | Des réponses sans état, en nombre illimité : la répartition d'une question divergeait de son taux. | La réponse n'est acceptée que si l'état du même lot la nomme. Une réponse par état et par lot. |
 | **Vote en séance** | Une réponse juste à **n'importe quelle** question de la banque, pendant n'importe quel vote, comptée au classement — le Diamant à qui le voulait. Un non-présent pouvait aussi voter. | La question doit être celle de `indexCourant`, et l'auteur présent. En défense, `classerSessionTerminee` ne compte que les questions de la séance. |
 | **Horodatages** (`repondueLe`, `majLe`, `vuLe`, `rejointLe`, `demandeLe`) | Un instant passé au choix : gagner toutes les égalités d'un classement, se dater une « dernière activité ». | `== request.time` : l'application n'écrit jamais que l'heure du serveur. |
-| **Étoiles, séries terminées, récompenses** | N'importe quelle écriture du document — changer son nom de séance — les emportait au passage ; une boucle depuis la console fabriquait des séries terminées, que l'équipe pédagogique lit. | Elles ne bougent que dans le crédit d'une série, qui nomme une réponse (`serieCloseSur`) donnée depuis le crédit précédent (`creditLe`). Une lecture de règle par série. |
+| **Étoiles, séries terminées, récompenses** | N'importe quelle écriture du document — changer son nom de séance — les emportait au passage ; une boucle depuis la console fabriquait des séries terminées, que les administrateurs lisent. | Elles ne bougent que dans le crédit d'une série, qui nomme une réponse (`serieCloseSur`) donnée depuis le crédit précédent (`creditLe`). Une lecture de règle par série. |
 | **Assiduité** | Une première écriture à cinq cents jours, puis un jour de plus par écriture, en quelques secondes — sur le podium de régularité, lisible par tout le domaine. | Le jour est celui du serveur (date de Paris à UTC+1 ou +2), la série ne bouge pas le même jour, n'avance que d'un cran et seulement si moins de quatre jours séparent les deux dates, la première vaut un, la semaine ne gagne que le jour du jour. |
 
 **Ce qui reste, dit franchement :**
@@ -414,7 +450,7 @@ npm run typecheck   # tsc --noEmit && npm --prefix functions run typecheck
 ```
 
 `npm run build` ne couvre donc plus `functions/`, par construction. **Le
-contrôle avant commit est `npm run build && npm run typecheck`**, et le second
+contrôle avant commit est `npm run build && npm run typecheck && npm run lint && npm test`**, et le deuxième
 échoue clairement si les dépendances de `functions/` ne sont pas installées —
 un `npm install --prefix functions` suffit.
 
@@ -429,10 +465,10 @@ cet ordre.
    et demande s'il faut la supprimer : répondre oui (ou passer
    `npm run fonctions:deploy -- --force`). Tant qu'elle tourne, elle continue
    d'écrire dans `questionStats`, que plus rien ne lit.
-2. **Nettoyage des données de recette** (`npm run recette:nettoyer --
-   --table-rase`), avant d'ouvrir l'application aux commerciaux. Il efface les
-   comptes et leurs états, donc les taux repartent de zéro, et il emporte ce
-   qui reste de l'ancienne collection `questionStats`.
+2. **Nettoyage des données de recette** — fait en table rase le 5 octobre
+   2026, avant l'ouverture aux commerciaux. Le mode `--table-rase` a été retiré
+   le 25 novembre 2026, et `--progression` est en lecture seule depuis le 26 :
+   ce geste ne se refait pas (voir « Le nettoyage des données de recette »).
 3. **Rotation de la clé du compte de service**, en même temps que le nettoyage
    et avant l'ouverture aux commerciaux. Console Google Cloud → IAM et
    administration → Comptes de service → le compte de l'application → Clés :
@@ -489,9 +525,9 @@ une vraie panne de chargement produit une sortie d'erreur, pas une attente.
 Avant de conclure à un problème de code sur ce message, relancer la découverte
 seule et lire son journal — c'est la seule source qui distingue les deux causes.
 
-**Pourquoi les réponses sont sous le document utilisateur.** C'est ce qui rend l'isolation des scores applicable par les règles de sécurité, et pas seulement par un filtre d'affichage : aucun client ne lit les données d'un autre, administrateurs compris. Les statistiques par question se calculent côté serveur, sur les états des commerciaux, et n'en sortent qu'en totaux sans identifiant — voir « Une source pour les taux », section 3.
+**Pourquoi les réponses sont sous le document utilisateur.** C'est ce qui rend l'isolation des scores applicable par les règles de sécurité, et pas seulement par un filtre d'affichage : aucun client ne lit les données d'un autre, administrateurs compris. Les taux par question se calculent côté serveur, sur les états des commerciaux, et n'en sortent qu'en totaux sans identifiant — voir « Une source pour les taux », section 3. Le détail nominatif existe à côté — maîtrise par commercial, suivi d'un commercial, liste « Par commercial » de l'écran d'une question —, réservé à `ADMIN_EMAILS`.
 
-**Le nominatif a été ouvert à l'équipe pédagogique le 30 septembre 2026**, par décision managériale explicite de Noémie et Harry — voir la section 8, « Décision du 30 septembre 2026 ». Il passe par le serveur, pas par les règles : ce qui est dit ci-dessus reste vrai pour tout client.
+**Le nominatif a été ouvert aux administrateurs (`ADMIN_EMAILS`) le 30 septembre 2026**, par décision managériale explicite de Noémie et Harry — voir la section 8, « Décision du 30 septembre 2026 ». Il passe par le serveur, pas par les règles : ce qui est dit ci-dessus reste vrai pour tout client.
 
 **Pourquoi une question peut déclarer sa source.** Les fiches d'argumentaire évoluent. Une formation change de durée, un tarif d'indemnisation bouge, une contre-indication est reformulée — et la question rédigée d'après la version précédente devient fausse. Sans trace de la provenance, cette bascule est silencieuse : rien ne signale qu'une question est périmée, et surtout rien ne permet de retrouver *lesquelles* relire quand une fiche est mise à jour. Renseignés, `sourceFiche` et `sourceVersion` répondent à cette question d'une requête.
 
@@ -503,7 +539,7 @@ seule et lire son journal — c'est la seule source qui distingue les deux cause
 
 ### Index
 
-`firestore.indexes.json` est versionné et déployé avec `firebase deploy --only firestore:indexes`. Il couvre les requêtes prévues aux lots suivants :
+`firestore.indexes.json` est versionné et déployé avec `firebase deploy --only firestore:indexes`. Il couvre les requêtes que le code émet :
 
 | Collection | Champs | Sert à |
 |---|---|---|
@@ -529,7 +565,7 @@ quelques fois par mois, quelques corrections par semaine — c'est invisible.
 **Au stockage.** Une entrée d'index pèse la taille des valeurs indexées plus
 celle du chemin du document. Pour 300 questions × 22 index, avec des valeurs
 courtes (`statut`, `type`, un identifiant Airtable, une date) et un énoncé
-borné à 180 caractères par les règles, l'ordre de grandeur est de quelques
+borné à 500 caractères par les règles, l'ordre de grandeur est de quelques
 mégaoctets — à comparer au gigaoctet du quota gratuit. Là encore, invisible.
 
 **Quand le réévaluer.** Deux signaux : une banque qui dépasse quelques
@@ -549,9 +585,8 @@ libre, puisqu'elle ne contraint pas le résultat.
 
 **Le fichier décrit exactement ce que le code émet, dans les deux sens.** Un
 index déclaré que personne n'interroge se paie à chaque écriture sans jamais
-servir une lecture ; une requête non déclarée tombe en production. Les index
-prévus pour les lots à venir n'y figurent donc pas : ils s'ajouteront avec la
-requête qui les justifie.
+servir une lecture ; une requête non déclarée tombe en production. Un index
+n'y entre qu'avec la requête qui le justifie.
 
 Les dérogations (`fieldOverrides`) désactivent l'indexation automatique de `options`, `ordreOptions`, `bonnesReponses`, `optionsChoisies`, `explication` et `contexte`. **`enonce` n'en fait plus partie** : la banque le trie côté serveur, l'index à champ unique est donc nécessaire. Les règles bornent sa longueur, l'entrée d'index reste courte. Aucune requête ne les filtre — la recherche sur l'énoncé se fait dans le navigateur, sur une banque de quelques centaines de questions. Pour `options`, la raison est plus forte : chaque clé de map crée sinon son propre chemin indexé, et une banque de questions aux identifiants d'options variés ferait enfler l'index sans qu'aucune lecture n'en profite.
 
@@ -568,35 +603,34 @@ par page, sous un plafond de mille questions — au-delà, l'écran le dit et
 invite à resserrer un filtre. Une vraie recherche exigerait un service
 d'indexation externe, décision à prendre pour elle-même.
 
-**Le tirage des séries.** La pondération du README attribue un poids à
-*chaque* question publiée avant d'en tirer dix sans remise. Il faut donc la
-liste complète des questions publiées : aucun filtre serveur ne la réduit sans
-changer l'algorithme.
+**Le tirage des séries lit toutes les questions servies.** La pondération
+attribue un poids à *chaque* question publiée ou à relire avant d'en tirer dix
+sans remise : il faut la liste entière, et aucun filtre ne la réduit sans
+changer l'algorithme. Depuis le 9 septembre 2026, cette liste est lue **par le
+serveur**, avec le SDK Admin, pendant le rendu de la page
+(`src/lib/serveur/referentiel.ts`) : `select()` y borne les champs
+transportés, pas le nombre de documents facturés. Le tirage lui-même se fait
+dans le navigateur, sur ce que la page a reçu.
 
-**Le tirage des séries lit toutes les questions publiées.** La pondération
-attribue un poids à *chaque* question publiée avant d'en tirer dix sans
-remise : il faut la liste entière. Le SDK navigateur ne sait pas projeter sur
-les seuls identifiants — `select()` n'existe que côté Admin — si bien que lire
-trois cents identifiants coûte trois cents documents. Aucun filtre serveur ne
-réduit cela sans changer l'algorithme.
-
-L'ordre de grandeur, à maturité : 300 questions par lancement de série. Dix
-commerciaux, trois séries par jour, vingt jours par mois font 600 séries, donc
-180 000 lectures par mois — environ 12 % du quota gratuit (50 000 lectures par
-jour). Un cache mémoire de cinq minutes évite la double lecture entre l'accueil
-et l'écran de série, ce qui ramène le compte à une lecture de banque par série.
-Le seuil à surveiller est la taille de la banque : à mille questions, la même
-arithmétique donne 40 % du quota, et il faudra alors trancher entre
-dénormaliser la liste des identifiants publiés et revoir le tirage.
+**Il n'y a plus de cache de cinq minutes.** `chargerQuestionsPubliees`
+(`src/lib/serie/depot.ts`), qui le portait, n'a plus d'appelant. Chaque rendu
+des écrans du parcours — accueil, série, « À revoir », récompenses — et des
+écrans de séance du back-office relit la banque servie entière ; seul le cache
+du routeur (`staleTimes`, trente secondes) évite un nouveau rendu sur un retour
+rapide. **Le coût en lectures n'a pas été remesuré depuis ce changement** :
+l'ancien calcul — 180 000 lectures par mois à 300 questions, 40 % du quota à
+mille — supposait une lecture de banque par série et ne vaut plus. Le seuil à
+surveiller reste la taille de la banque.
 
 **La détection des doublons à l'import** interroge la banque par lots de
-trente énoncés (`where('enonce', 'in', …)`, la limite de Firestore), au lieu
-de la télécharger en entier. Une réserve : Firestore compare des chaînes
-exactes, alors que la comparaison du navigateur était normalisée. Deux énoncés
-qui ne diffèrent que par la casse ou les accents ne sont donc plus signalés
-comme doublons de la banque. Le rétablir demanderait un champ
-`enonceNormalise` sur chaque question et son index. La détection à l'intérieur
-du tableau collé, elle, reste normalisée.
+trente formes normalisées (`where('enonceNormalise', 'in', …)`, la limite de
+Firestore), au lieu de la télécharger en entier. Firestore ne compare que des
+chaînes exactes : chaque question porte donc `enonceNormalise`, sa forme sans
+casse, sans accents ni ponctuation (`normaliserEnonce`, `src/lib/texte.ts`),
+écrite à chaque enregistrement. Deux énoncés qui ne diffèrent que par là sont
+signalés comme doublons de la banque. Les questions antérieures au champ se
+reprennent par `npm run enonces:normaliser`. La détection à l'intérieur du
+tableau collé reste normalisée elle aussi.
 
 **Vérification obligatoire avant tout déploiement.** L'émulateur n'exige aucun index : une requête qui en manque y passe sans broncher, et n'échoue qu'en production, sur un `FAILED_PRECONDITION`, à la première requête d'un commercial. La parade est un test d'intégration contre une vraie base :
 
@@ -608,7 +642,7 @@ Le script déploie les index, exécute chaque requête que l'application émettr
 
 La liste des requêtes vit dans `scripts/verifier-index.ts`. **Elle doit rester le miroir exact de celles du code** : toute requête ajoutée à l'application s'y déclare dans le même geste, sinon le script certifie une couverture qu'il n'a pas vérifiée.
 
-Une réserve sur le calendrier : sur une collection encore vide, rien ne garantit que Firestore aille jusqu'à réclamer l'index plutôt que de renvoyer un résultat vide. La vérification n'a donc de valeur qu'exécutée contre une base qui contient des questions et des réponses — à partir du lot 5, quand les requêtes du tirage et du back-office existeront pour de bon.
+Une réserve : sur une collection encore vide, rien ne garantit que Firestore aille jusqu'à réclamer l'index plutôt que de renvoyer un résultat vide. La vérification n'a donc de valeur qu'exécutée contre une base qui contient des questions et des réponses — ce qui est le cas de la base de production.
 
 ### Sauvegardes et restauration
 
@@ -638,22 +672,22 @@ Deux mécanismes complémentaires, activés en console. Ils ne se remplacent pas
 - `sessions` — lecture par tout utilisateur authentifié ; écriture réservée à l'animateur. Chaque participant n'écrit que sa propre réponse.
 - Restriction de domaine vérifiée côté serveur, pas seulement dans l'interface.
 
-Le custom claim est posé par une fonction d'administration à partir d'une liste d'adresses en variable d'environnement. Rappel du piège : la valeur n'apparaît dans les règles qu'au rafraîchissement du jeton.
+Les trois custom claims — `admin`, `qualite`, `commercial` — sont posés ensemble par la route de connexion (`src/app/api/auth/session/route.ts`), à chaque création de session, à partir de `ADMIN_EMAILS`, de `QUALITE_EMAILS` et du miroir `annuaire/commerciaux`. Rappel du piège : la valeur n'apparaît dans les règles qu'au rafraîchissement du jeton. La route le sait : quand les claims ont changé, elle les pose et demande au navigateur un jeton frais (409, `rafraichirJeton`) avant de sceller le cookie.
 
 ### Contrôle de forme
 
 Les règles ne se contentent pas de dire qui écrit, elles disent quoi. C'est la seule validation qui tienne face à un client modifié ou à un import mal formé : celle du navigateur se contourne, celle du serveur ne couvre que les chemins qui passent par lui.
 
 - **Jeu de champs exact.** Chaque document est comparé à la liste des champs de son modèle : ni champ libre ajouté, ni champ manquant.
-- **Questions.** Explication et énoncé non vides, type parmi `vf`/`qcm`/`scenario`, `formationIds` non vide et sans doublon, difficulté dans 1-3, statut parmi `brouillon`/`publiee`. Le contexte est obligatoire pour une mise en situation et interdit ailleurs. `bonnesReponses` désigne des options existantes, `ordreOptions` décrit exactement les clés de la map. L'auteur ne peut être que celui qui écrit, et `creeePar` comme `creeeLe` ne sont plus modifiables ensuite. `sourceFiche` et `sourceVersion` sont facultatifs : absents ou vides, ils passent ; renseignés, ils doivent être des chaînes bornées.
-- **Réponses, individuelles et en session.** Le verdict n'est pas déclaratif : les règles relisent la question par `get()` et recalculent `correcte` en comparant les ensembles. Une réponse partielle à un QCM multiple est fausse, et une réponse exacte déclarée fausse est refusée aussi — elle fausserait `questionStats` autant que l'inverse. La question doit exister et être publiée, et aucune option choisie ne peut sortir de la map des options.
-- **Progression.** `etoiles` ne peut que monter, de 0 à 3 par écriture ; `seriesTerminees` de 0 à 1. Le client ne touche à rien d'autre sur son document.
-- **États par question.** `majLe` est la date de dernière vue — écrite à chaque réponse, bornée au passé, et c'est elle que « À revoir » affiche. Aucune collection par jour n'existe : la date vit sur le document de la question, qui existe déjà.
+- **Questions.** Explication et énoncé non vides, type parmi `vf`/`qcm`/`scenario`, `formationIds` non vide et sans doublon, difficulté dans 1-3, statut parmi `brouillon`/`aRelire`/`publiee`. Le contexte est obligatoire pour une mise en situation et interdit ailleurs. `bonnesReponses` désigne des options existantes, `ordreOptions` décrit exactement les clés de la map. L'auteur ne peut être que celui qui écrit, et `creeePar` comme `creeeLe` ne sont plus modifiables ensuite. `sourceFiche` et `sourceVersion` sont facultatifs : absents ou vides, ils passent ; renseignés, ils doivent être des chaînes bornées.
+- **Réponses, individuelles et en session.** Le verdict n'est pas déclaratif : les règles relisent la question par `get()` et recalculent `correcte` en comparant les ensembles. Une réponse partielle à un QCM multiple est fausse, et une réponse exacte déclarée fausse est refusée aussi — elle fausserait les taux d'échec autant que l'inverse. La question doit exister et être servie — publiée ou à relire —, et aucune option choisie ne peut sortir de la map des options.
+- **Progression.** `etoiles` ne peut que monter, de 0 à 3 par écriture ; `seriesTerminees` d'exactement 1, et seulement dans le crédit d'une série, qui nomme sa réponse. Ce que le client peut toucher d'autre sur son document est fermé ailleurs : voir le tableau « Ce qu'un client écrit, et ce qui le garantit », section 3.
+- **États par question.** `majLe` est la date de dernière vue — écrite à chaque réponse, égale à l'heure du serveur, et c'est elle que « À revoir » affiche. Aucune collection par jour n'existe : la date vit sur le document de la question, qui existe déjà.
 - **Assiduité.** `record` ne redescend jamais ; `serie` repart à 1 ou avance d'un seul cran, et ne dépasse pas `record` ; `semaine` compte de une à sept entrées. **C'est cette dernière borne qui empêche le champ de grossir** — elle vit dans les règles, pas seulement dans le code qui écrit.
 - **Récompenses.** Rien ne s'y retire, rien ne s'y réécrit : une récompense obtenue est un fait du passé, et c'est la garantie qui justifie de la stocker plutôt que de la dériver. Plafond de 24 entrées. Les identifiants ne sont pas figés dans les règles, pour qu'un palier ajouté ne demande pas un déploiement de règles.
-- **Sessions.** Code, liste de questions sans doublon, index courant compris dans cette liste, statut parmi `attente`/`encours`/`terminee`, et `verrouillee` — la porte de la salle.
-- **La porte de la salle.** `verrouillee` ne s'''interpose qu'''à la **création** d'''un marqueur de présence : verrouiller ferme la porte aux nouveaux venus, et à rien d'''autre. Le vote continue, les présents restent présents, leur nom reste modifiable, une reconnexion passe — un onglet rechargé n'''est pas une arrivée. C'''est aussi pour cela que `rejoindre` ne réécrit jamais `rejointLe` sur un marqueur existant : les règles le refusent, et un refus ici ressemblerait à une panne.
-- **Horodatages.** Aucun document ne peut être daté dans le futur.
+- **Sessions.** Code, liste de questions sans doublon, index courant compris dans cette liste, statut parmi `attente`/`encours`/`pause`/`terminee`/`abandonnee`, et `verrouillee` — la porte de la salle.
+- **La porte de la salle.** `verrouillee` ne s'interpose qu'à la **création** d'un marqueur de présence : verrouiller ferme la porte aux nouveaux venus, et à rien d'autre. Le vote continue, les présents restent présents, leur nom reste modifiable, une reconnexion passe — un onglet rechargé n'est pas une arrivée. C'est aussi pour cela que `rejoindre` ne réécrit jamais `rejointLe` sur un marqueur existant : les règles le refusent, et un refus ici ressemblerait à une panne.
+- **Horodatages.** Ce que le commercial écrit — `repondueLe`, `majLe`, `vuLe`, `creditLe`, `rejointLe`, `demandeLe` — doit valoir l'heure du serveur (`request.time`). Le reste ne peut pas être daté dans le futur, à une exception : `presentations.presenteeLe`, qui tolère un jour d'avance.
 - **Formations.** Mêmes contrôles, mais ils ne couvrent que l'écriture manuelle : la synchronisation Airtable passe par le SDK Admin, hors règles, et doit donc les rejouer dans son propre code (voir section 6).
 
 **Un champ ajouté à `hasAll` fige en silence tout ce qui ne le porte pas — sa migration passe donc AVANT le déploiement des règles, jamais après.**
@@ -669,7 +703,7 @@ mettre en pause, ni arrêter. L'audit a montré que ce n'était pas le premier
 champ dans ce cas : douze de ces séances manquaient déjà de champs rendus
 obligatoires au lot 11, et étaient figées depuis, sans que personne l'ait vu.
 
-**L'ordre à tenir, à partir de la mise en service :**
+**L'ordre à tenir :**
 
 1. écrire le script de migration et le faire tourner à blanc ;
 2. l'exécuter sur la base, *avant* toute publication de règles ;
@@ -682,10 +716,6 @@ qu'au premier utilisateur qui touche un vieux document, et le message ne dit
 pas ce qui manque. `scripts/completer-sessions.ts` est le modèle — essai à
 blanc par défaut, une seule valeur écrite, et **il nomme ce qu'il ne sait pas
 réparer**, ce qui est précisément ce qui a révélé les douze autres.
-
-Avant la mise en service, cette discipline ne s'applique pas : la base ne
-contient que de la recette, `npm run recette:nettoyer` est écrit pour elle, et
-aucune décision de modèle ne doit être prise pour la préserver.
 
 **Ce que les règles ne savent pas vérifier.** Elles ne parcourent ni les valeurs d'une map, ni les éléments d'une liste. Conséquence directe : **rien ne garantit côté règles que chaque libellé d'option est une chaîne non vide et de longueur raisonnable.** Une question dont une option porte un libellé vide, un nombre, ou un texte de dix mille caractères passera les règles. Ce contrôle appartient à la validation serveur de l'import (lot 4) et à l'éditeur (lot 3), qui doivent refuser la ligne et la signaler. La même limite vaut pour la longueur individuelle des identifiants à l'intérieur des listes : les règles n'en bornent que le cumul.
 
@@ -722,7 +752,7 @@ Sans plafond, une seule écriture peut approcher le document maximal d'un mégao
 
 Les plafonds « cumul » portent sur la concaténation de la liste, faute de pouvoir mesurer chaque élément. C'est le volume total qui pèse sur le document et sur les index, donc c'est lui qu'on borne.
 
-Le document `users/{uid}` n'a aucun plafond : les seuls champs que le client peut y modifier sont deux entiers et un horodatage. Ses chaînes sont écrites par le serveur, hors règles.
+Le document `users/{uid}` n'a pas de plafond global : ce que le client peut y écrire est borné champ par champ — `nomSession` à 32 caractères sans caractère de contrôle, `avatar` et `presence` dans des listes fermées, `serieCloseSur` à 160 caractères, `recompenses` à 24 entrées, `assiduite.semaine` à sept. Ses autres chaînes — `email`, `nom`, `photoURL`, `role` — sont écrites par le serveur, hors règles.
 
 ### App Check
 
@@ -730,7 +760,7 @@ App Check atteste que la requête vient de notre application, et non d'un script
 
 L'intégration côté client est en place (`src/lib/firebase/app-check.ts`, démarrée avec l'application Firebase). La clé de site est une variable exigée au démarrage : **il n'existe pas de mode dégradé** où l'application tournerait sans attestation.
 
-L'application stricte, elle, est un réglage de console, et elle n'est pas encore activée : les jetons sont émis et comptés, rien n'est refusé. C'est l'ordre à respecter, sous peine de couper l'accès à tout le monde d'un coup.
+L'application stricte, elle, est un réglage de console. **Elle a été constatée active le 21 septembre 2026** : sans attestation, Firestore répond `permission-denied` (section 8, « Décision du 21 septembre 2026 »). L'ordre ci-dessous reste celui à respecter sur un projet neuf, sous peine de couper l'accès à tout le monde d'un coup.
 
 Mise en service, dans cet ordre :
 
@@ -797,13 +827,16 @@ l'écriture.
 sinon la frontière du jour bouge d'un commercial à l'autre et « hier » cesse
 d'être la même chose pour tout le monde.
 
-**Limite assumée : c'est l'horloge du navigateur qui décide du jour.** Un
-commercial peut donc se fabriquer une série en avançant sa montre. L'enjeu est
-une pastille d'assiduité, et l'alternative — horodatage serveur plus un
-déclencheur Cloud — coûterait une fonction pour une décoration. Les règles
-tiennent quand même les deux garanties qui comptent : le record ne redescend
-jamais, et la série ne saute pas de palier — elle repart à un ou avance d'un
-seul cran.
+**C'est l'horloge du serveur qui décide du jour**, depuis le 1er octobre 2026.
+Les règles exigent que `dernierJour` soit la date de Paris à l'heure du
+serveur — elles acceptent UTC+1 et UTC+2, faute de connaître les fuseaux :
+avancer sa montre ne fabrique plus de série. L'assiduité fait le podium de
+régularité, lisible par tout le domaine : c'est ce qui a justifié de la
+fermer. Les règles tiennent aussi la forme : le record ne redescend jamais,
+la série ne bouge pas deux fois le même jour, et un jour nouveau la fait
+repartir à un ou avancer d'un seul cran — seulement si moins de quatre jours
+séparent les deux dates. Limite assumée : elles ne parcourent pas un
+calendrier, et un lundi puis un jeudi passe pour une série continue.
 
 ### Les trois statuts d'une question
 
@@ -880,9 +913,9 @@ Pour les QCM à réponses multiples, l'ensemble sélectionné doit correspondre 
 
 ## 6. Intégration Airtable
 
-**Périmètre : le référentiel des formations, rien d'autre. Lecture seule.**
+**Périmètre : le référentiel des formations et des sujets, et l'annuaire des commerciaux actifs. Lecture seule.**
 
-Le jeton doit être créé avec les seuls scopes `data.records:read` et `schema.bases:read`, restreint à la base formations. Ainsi configuré, il n'a pas la capacité d'écrire — la protection est structurelle, pas comportementale.
+Le jeton doit être créé avec les seuls scopes `data.records:read` et `schema.bases:read`, restreint à la seule base Médéré (`app3GnMOzJn7VHMji`), qui porte les tables Formations, Sujets et Commerciaux. Ainsi configuré, il n'a pas la capacité d'écrire — la protection est structurelle, pas comportementale.
 
 Deux points à connaître : les jetons Airtable n'expirent pas, et le nom du jeton apparaît dans l'historique de révision des enregistrements. Le nommer explicitement, par exemple « quiz-commerciaux — lecture seule ».
 
@@ -937,24 +970,28 @@ Certaines questions ne relèvent d'aucune formation du catalogue — l'obligatio
 
 | Appelant | Méthode | Authentification |
 |---|---|---|
-| Tâche planifiée Vercel, une fois par jour à 4 h UTC | `GET /api/airtable/sync` | `Authorization: Bearer <CRON_SECRET>` |
+| Tâche planifiée Vercel, une fois par jour à 8 h UTC | `GET /api/airtable/sync` | `Authorization: Bearer <CRON_SECRET>` |
 | Bouton du back-office, à la demande | `POST /api/airtable/sync` | session administrateur, custom claim vérifié côté serveur |
 
 La planification est déclarée dans `vercel.json`. Vercel pose lui-même l'en-tête d'autorisation dès que `CRON_SECRET` existe côté projet ; sans en-tête valide, la route répond 401. Cette route écrit dans Firestore : elle n'est jamais accessible anonymement.
 
+**Ce que fait la tâche de 8 h.** Depuis le 26 novembre 2026, le `GET` enchaîne, dans cet ordre : la synchronisation des formations, celle de l'annuaire des commerciaux, la planification des rappels de questionnaires dus (`planifierRappels`), celle des rapports d'état à la qualité (`planifierRapports`, qui ne fait rien hors du lundi de Paris), puis la reprise de la file des mails (`reprendreEnvois`), de sorte qu'un rappel ou un rapport planifié part dans la même exécution. C'est **toujours un seul cron**. La réponse porte `rappels`, `rapports` et `envois`, chacun avec son rapport ou son `erreur` : une panne de l'un n'arrête pas les autres (`src/app/api/airtable/sync/route.ts`). Le `POST` du bouton du back-office ne fait que les deux synchronisations : il ne planifie rien, et sa réponse ne porte ni `rappels`, ni `rapports`, ni `envois`.
+
 **Pourquoi une seule fois par jour.** Le plan Vercel de l'équipe est Hobby, qui limite les tâches planifiées à une exécution quotidienne : une expression plus fréquente est refusée au déploiement, pas à l'exécution. Le `0 */6 * * *` d'origine faisait donc échouer le déploiement entier.
 
-**Pourquoi 4 h UTC.** Hobby n'assure pas l'heure exacte : la précision est horaire, une tâche déclarée à 4 h part quelque part entre 4 h 00 et 4 h 59. Paris étant à UTC+1 l'hiver et UTC+2 l'été, le pire cas est l'été : le départ se situe entre 6 h et 7 h heure de Paris, et la synchronisation est passée bien avant l'arrivée de l'équipe. L'hiver, elle tombe entre 5 h et 6 h. Reculer à 6 h UTC ferait démarrer certaines exécutions à 8 h 59 heure de Paris l'été, soit pendant que Noémie ouvre le back-office — c'est la marge que ce choix protège.
+**Pourquoi 8 h UTC.** Le cron est passé de `0 4 * * *` à `0 8 * * *` le 26 novembre 2026 (conception, §13.7). Trois raisons. Un rappel à 4 h arrivait sous la pile de la nuit. La synchronisation n'a besoin que d'un passage par jour : l'heure ne la contraint plus. Et il n'y a toujours qu'un cron : les rappels, les rapports d'état et la reprise de la file des mails montent sur le même. Hobby n'assure pas l'heure exacte : la précision est horaire, une tâche déclarée à 8 h part quelque part entre 8 h 00 et 8 h 59 UTC. Paris étant à UTC+1 l'hiver et UTC+2 l'été, cela donne **9 h à 10 h l'hiver et 10 h à 11 h l'été**. Ce que le choix coûte : l'argument de 4 h, une synchronisation passée avant l'arrivée de l'équipe, ne tient plus. Elle part maintenant en pleine matinée, pendant que Noémie peut avoir le back-office ouvert ; le bouton manuel, lui, passait déjà en journée.
+
+**`vercel.json` ne peut pas dire pourquoi il porte cet horaire.** JSON n'a pas de commentaire, et Vercel refuse au déploiement toute clé qu'il ne connaît pas : ni `"//"`, ni champ de note. Le fichier ne porte donc que `crons`, et chaque cron que `path` et `schedule`. L'explication vit ailleurs : dans le commentaire de la route (`src/app/api/airtable/sync/route.ts`), et dans `tests/configuration/vercel.test.ts`, qui exige trois choses : un seul cron, `{ path: '/api/airtable/sync', schedule: '0 8 * * *' }` ; aucune clé de premier niveau autre que `crons` ; aucune clé de cron autre que `path` et `schedule`. Ses messages d'échec disent l'heure de Paris et le refus de Vercel : changer l'horaire, c'est d'abord changer ce test, et lire ce paragraphe.
 
 **Ce qu'un passage en Pro rendrait possible.** Le plan Pro autorise une exécution par minute et une précision à la minute. Revenir à `0 */6 * * *` y serait immédiat, et n'aurait de sens que si le référentiel se mettait à bouger plusieurs fois par jour — ce qui n'est pas le cas aujourd'hui. La décision se prendra sur ce constat, pas par principe.
 
 **Le déclenchement manuel n'est pas concerné.** Le bouton de l'écran Formations appelle la route en `POST` avec la session administrateur : il ne passe pas par la planification, et reste disponible autant de fois qu'il le faut. C'est le recours quand une formation vient d'être corrigée dans Airtable et qu'on ne veut pas attendre le lendemain.
 
-Le déclenchement manuel est refusé si une synchronisation a eu lieu il y a moins de cinq minutes, sauf demande explicite. Le référentiel ne change pas si vite, et un bouton se martèle. Aucune page n'appelle l'API Airtable : les écrans lisent `formations` dans Firestore, la synchronisation est le seul chemin vers Airtable.
+Le déclenchement manuel est refusé si une synchronisation a eu lieu il y a moins de cinq minutes, sauf demande explicite. Le référentiel ne change pas si vite, et un bouton se martèle. Aucune page n'appelle l'API Airtable : les écrans lisent `formations` et `sujets` dans Firestore, la connexion lit `annuaire/commerciaux`, et la synchronisation est le seul chemin vers Airtable.
 
 ### Compte rendu
 
-Chaque exécution écrit `synchronisations/formations` : date, durée, nombre lu, créées, mises à jour, désactivées, rejetées avec leurs raisons, statuts inconnus rencontrés et identifiants des formations sans statut. Le document est lisible par l'administrateur, écrit par personne d'autre que le serveur. C'est ce que le back-office affichera comme « dernière synchronisation », et c'est là qu'on regarde quand une formation manque au catalogue.
+Chaque exécution écrit `synchronisations/formations` : date, durée, nombre lu, créées, mises à jour, désactivées, rejetées avec leurs raisons, statuts inconnus rencontrés et identifiants des formations sans statut. Le document est lisible par l'administrateur, écrit par personne d'autre que le serveur. L'écran Formations le relit à chaque ouverture et en affiche les formations écartées, tant qu'elles ne sont pas corrigées dans Airtable ; la date de la dernière synchronisation, elle, n'est pas affichée. C'est là qu'on regarde quand une formation manque au catalogue.
 
 ---
 
@@ -990,6 +1027,21 @@ Ce sont les mêmes deux polices, Aileron et DM Serif Text, avec les mêmes grais
 
 Les primitives sont dans `src/composants/ds/` : bouton, carte, champ, zone de texte, sélecteur, onglets, étiquettes, jeu d'icônes, états vides / chargement / erreur. Rembourrages, rayons et états sont ceux du bundle du système, pas des approximations. Les sept formes de la marque sont dans `public/formes/`, déjà teintées : le repère d'une formation est sa forme, jamais une puce colorée.
 
+### Le registre des questionnaires
+
+Les questionnaires (maquettes 9 et 10) ont un registre à eux : **aucune gamification, la justesse en teal, jamais de vert de victoire ni de rouge d'échec** — le rouge reste aux pannes techniques. Ce registre ne touche pas le quiz commercial : `OptionReponse`, `EtiquetteStatut`, `Onglets` et `Coquille` ne changent pas de rendu.
+
+**Primitives partagées par le salarié et l'espace qualité** (tâche 2) :
+
+- dans `src/composants/questionnaires/` : `EtiquetteQuestionnaire` (des tons, jamais des états), `OptionQuestionnaire` (passation et correction), `TuilesVraiFaux` (les libellés de la question, quels qu'ils soient), `BarreSeuil`, `RenduPlan` ;
+- dans `src/composants/ds/`, parce qu'elles ne sont pas propres aux questionnaires : `Dialogue` (le premier dialogue générique du dépôt), `ChoixSegmente` (un groupe de boutons radio, à ne pas confondre avec `Onglets`), `CaseACocher`, `Avis` (trois tons : erreur, neutre, info), `EtatEnregistrement`.
+
+**La correspondance d'un état à son ton vit dans chaque espace**, jamais dans l'étiquette : « Réussi » est teal côté salarié et discret côté qualité, « Rattrapage attendu » sable côté salarié et neutre côté qualité (décision du 30 novembre 2026).
+
+**Les deux couleurs des questionnaires attendent une décision.** Les maquettes emploient deux valeurs que le système ne publie pas : `#005A75`, le texte posé sur le teal pâle, et `#D6A41E` à 50 %, la bordure d'une question sans réponse au récapitulatif. Elles vivent **dans `src/composants/questionnaires/jetons.ts` et nulle part ailleurs**, en jetons nommés, jamais en valeur brute dans un composant. La question est posée à Claude Design avec la partie qualité : entrer au système, ou être remplacées. Le jour de la réponse, un seul fichier change.
+
+**Hors périmètre, noté pour plus tard : les raccourcis clavier.** La maquette 9 posait « V » et « F » sous les tuiles d'un vrai ou faux. Ils sont retirés, comportement compris : un salarié passe ce questionnaire une fois par an, il n'apprendra pas un raccourci, et une touche affichée qui ne fait rien est pire qu'aucune. Si des raccourcis ont une valeur quelque part, c'est dans le quiz commercial, qui se joue chaque semaine.
+
 ### Les deux polices : d'où elles viennent, comment on les prépare
 
 Aileron et DM Serif Text sont fournies par le système de design **en `.ttf`**, qui est un format d'installation système, pas un format de livraison web. Le dépôt garde les deux états, et ils ne se confondent pas :
@@ -1016,9 +1068,11 @@ Trois étapes, pas une : déposer le `.ttf` dans `polices-source/`, l'ajouter à
 
 `/` accueil — maîtrise globale, étoiles, avancement par formation, deux actions. Une ligne d'avancement rattachée à un sujet mène à la page de ce sujet.
 `/sujet/[id]` — la page d'un sujet (maquette 8) : maîtrise sur les questions de ses fiches, série restreinte au sujet (`/serie?sujet=`), présentation d'équipe, fiches du catalogue. Voir « La page d'un sujet » ci-dessous.
-`/entrainement` — série en cours, une question à la fois, correction.
-`/revoir` — questions à retravailler.
-`/session/[code]` — vue participant de la session du jeudi.
+`/serie` — série en cours, une question à la fois, correction ; `?mode=rattrapage` pour les ratées, `?sujet=` pour la série d'un sujet, `?question=` pour retravailler une question.
+`/a-revoir` — questions à retravailler.
+`/recompenses` — récompenses et podium de régularité (écran 04b).
+`/session` — vue participant de la séance du jeudi (écran 10a).
+`/rejoindre` — l'adresse dictée à la salle, qui renvoie sur `/session`.
 
 ### La page d'un sujet
 
@@ -1032,7 +1086,7 @@ Un sujet regroupe les fiches d'un même thème — formats, modalités et public
 - **Les lignes de l'accueil sont des liens sans préchargement à l'affichage.** Une vingtaine de lignes dans le champ feraient une vingtaine de requêtes à chaque ouverture de l'écran le plus visité ; on précharge au premier signe d'intention (`useIntentionDeNavigation`).
 - **La saisie du lien, au back-office, n'est pas dans la maquette 11.** Elle est construite avec les primitives du système — champ, bouton, méta —, au pied de la carte de chaque fiche, et dit que le lien vaut pour toutes les fiches du sujet. L'auteur n'est pas saisi : c'est le nom du jeton, et les règles le vérifient.
 
-**Mesuré le 5 octobre 2026**, sur le build de production local (`next start`), session de l'équipe pédagogique, avec douze questions de recette créées puis supprimées. Le serveur local lit Firestore à distance : les valeurs absolues ne se comparent pas à la production, les écarts entre écrans si.
+**Mesuré le 5 octobre 2026**, sur le build de production local (`next start`), session administrateur, avec douze questions de recette créées puis supprimées. Le serveur local lit Firestore à distance : les valeurs absolues ne se comparent pas à la production, les écarts entre écrans si.
 
 | Écran | Poids local au premier chargement, document compris | Requêtes locales |
 |---|---:|---:|
@@ -1062,15 +1116,21 @@ Relevée le 5 octobre 2026 pendant la recette de la page d'un sujet, **non corri
 
 Elle était invisible tant que la base ne servait aucune question : les deux rendus affichaient le même état vide. Elle reviendra dès la première question publiée. Piste, à éprouver : semer la graine côté serveur et la passer au composant, ou ne tirer qu'après le montage.
 
-### Côté Noémie
+### Le back-office (`ADMIN_EMAILS`)
 
+`/admin` — renvoie sur la banque.
 `/admin/questions` — banque filtrable par formation, type et statut, avec recherche sur l'énoncé.
 `/admin/questions/[id]` — éditeur adapté aux trois types. Le champ contexte n'apparaît que pour les mises en situation. L'explication est obligatoire : la validation refuse un enregistrement sans elle.
 `/admin/import` — **la fonction la plus importante du back-office.** Les questions sont produites en lot avec une IA, elles ne seront jamais saisies une par une. Collage de tableur ou CSV, prévisualisation ligne par ligne avec erreurs localisées, correction dans la prévisualisation, import. Tout arrive en brouillon. Un import partiellement invalide importe les lignes correctes et détaille les autres, il n'échoue pas en bloc.
-`/admin/statistiques` — questions classées par taux d'échec, calculé sur les états des commerciaux et rendu en totaux sans nom. Le bloc « Maîtrise par commercial », seul nominatif, est réservé à l'équipe pédagogique (décision du 30 septembre 2026).
-`/admin/session` — vue animateur.
+`/admin/formations` — le catalogue synchronisé, la maîtrise d'équipe par formation, le bouton « Synchroniser » et l'annuaire des commerciaux.
+`/admin/statistiques` — questions classées par taux d'échec, calculé sur les états des commerciaux suivis et rendu en totaux sans nom, et le bloc « Maîtrise par commercial ».
+`/admin/statistiques/commerciaux/[uid]` — le suivi d'un commercial, formation par formation et question par question.
+`/admin/statistiques/[questionId]` — une question et ses résultats : répartition anonyme des réponses, liste « Par commercial ».
+Ces trois derniers écrans sont les seuls nominatifs, réservés à `ADMIN_EMAILS` (décision du 30 septembre 2026).
+`/admin/session` — séances prêtes et passées ; `/admin/session/composer` — composer une séance ; `/admin/session/[id]` — le détail d'une séance passée.
+`/animer` — l'écran projeté de l'animatrice, hors de la coquille du back-office.
 
-Les routes `/admin` sont protégées côté serveur par le custom claim, pas par une redirection côté client.
+Les routes `/admin` et `/animer` sont protégées côté serveur par le custom claim `admin`, pas par une redirection côté client.
 
 ### Session du jeudi
 
@@ -1088,7 +1148,7 @@ Les routes `/admin` sont protégées côté serveur par le custom claim, pas par
 | L'animatrice ferme son onglet | Rien. Tout l'état vit dans Firestore ; elle retrouve sa séance en rouvrant, à la question près. C'est ce qui interdit de garder le compteur de réponses dans son navigateur. |
 | Un participant perd la connexion | `onSnapshot` reconnecte seul. `fromCache` sert à l'annoncer plutôt qu'à afficher une question périmée en silence. Une réponse partie hors ligne est rejouée — et refusée si la révélation a eu lieu entretemps, ce que l'écran dit. |
 
-**Deux séances vivantes en même temps sont possibles, et rien ne l'empêche.** Une séance reste `encours` ou `pause` tant que personne ne la termine : une séance oubliée en pause la semaine d'avant est toujours vivante le jeudi suivant. Il n'existe ni expiration, ni limite à une séance ouverte par animatrice, ni ménage automatique.
+**Deux séances vivantes en même temps restent possibles : les règles ne l'empêchent pas, seul le lancement les refuse** (voir plus bas). Une séance reste `encours` ou `pause` tant que personne ne la termine : une séance oubliée en pause la semaine d'avant est toujours vivante le jeudi suivant. Il n'existe ni expiration, ni limite à une séance ouverte par animatrice, ni ménage automatique.
 
 Trois lectures en dépendaient et prenaient **la première trouvée** — c'est-à-dire, chez Firestore, la première par identifiant de document, ce qui n'a aucun rapport avec ce que Noémie veut animer :
 
@@ -1106,7 +1166,7 @@ Toutes trois passent désormais par `laPlusRecemmentLancee`, qui trie sur `ouver
 
 **Et l'on clôt une séance depuis la liste.** Arrêter obligeait à ouvrir l'écran d'animation, c'est-à-dire à projeter la séance qu'on voulait fermer. Chaque séance vivante porte maintenant son panneau `ArreterSeance` — le même composant, avec ses deux issues et leurs conséquences écrites — dans la liste des séances collectives. C'est là que Noémie constate le problème, c'est là qu'elle le règle.
 
-**Le compteur de réponses est tenu par une Cloud Function.** Un participant ne peut pas compter lui-même — il ne lit pas les réponses des autres, et c'est voulu. Le faire écrire par l'animatrice l'aurait lié à son onglet. Le déclencheur `compterReponseSession` incrémente `repondants` sur la séance, et **n'agrège rien** : agréger là compterait chaque réponse deux fois, puisque le participant écrit aussi sous `users/{uid}/reponses`.
+**Le compteur de réponses est tenu par une Cloud Function.** Un participant ne peut pas compter lui-même — il ne lit pas les réponses des autres, et c'est voulu. Le faire écrire par l'animatrice l'aurait lié à son onglet. Le déclencheur `compterReponseSession` incrémente `repondants` sur la séance, et rien d'autre. La réponse entre dans la progression et dans les taux d'échec par son double sous `users/{uid}/reponses` et l'état qui l'accompagne, pas par ici.
 
 ### Classement de séance et prix
 
@@ -1127,17 +1187,48 @@ Toutes trois passent désormais par `laPlusRecemmentLancee`, qui trie sur `ouver
 
 Un lot, une branche, une PR, une validation. On ne passe pas au suivant sans que le précédent tourne.
 
-1. **Fondations** — projet, authentification Google avec restriction de domaine, règles de sécurité testées à l'émulateur, structure des collections.
-2. **Airtable** — synchronisation vers `formations`, en lecture seule.
-3. **Back-office : banque et éditeur.** Vient avant le parcours commercial, sinon rien ne peut être saisi et tout se teste sur des données en dur.
-4. **Import en masse.**
-5. **Parcours commercial** — accueil, série, correction, fin de série, questions à revoir.
-6. **Cloud Function d'agrégation et statistiques.**
-7. **Session collective temps réel.**
-8. **Finition** — états vides, erreurs, chargements, navigation clavier, mobile.
-9. **Accès à la séance** — les quatre écrans 10a, 10b, 06 et 06b, qui remplacent le formulaire de jonction : ce que la séance annonce d'elle-même, et qui est déjà dans la salle.
-10. **Salle d'attente de la séance** — l'écran projeté entre l'ouverture de la salle et la première question : le code à dicter, les présents qui arrivent, la pause et l'arrêt.
-11. **Préparer une séance** — la reprise complète de `/admin/session` : composition en trois étapes, séances prêtes, historique et détail d'une séance passée.
+### Ce qui est en production, livraison par livraison
+
+Vercel déploie `main` en production (`docs/mise-en-service.md`, prérequis).
+Cette liste est l'historique de `main`, relevé le 25 novembre 2026 par
+`git log --first-parent main` : une ligne par fusion, ou par commit posé
+directement sur `main`, avec ce que git en dit. La mise en service auprès des
+commerciaux date du 5 octobre 2026.
+
+| Date | Livraison | Ce qu'elle a mis dans `main` |
+|---|---|---|
+| 2026-09-01 | commits directs `1935a43`, `294246f` | Documentation du projet et règles Claude Code ; `.gitignore`, `.env.example`, `.gitattributes` |
+| 2026-09-02 | PR #1 · `lot-1-fondations` | Fondations : authentification et règles de sécurité, App Check, index, sauvegardes |
+| 2026-09-02 | PR #2 · `lot-2-airtable` | Synchronisation Airtable en lecture seule ; champs source facultatifs, principe d'indépendance aux fiches |
+| 2026-09-03 | PR #3 · `lot-2-airtable` | Statut des formations en liste blanche : seule « Active » rend une formation active |
+| 2026-09-03 | fusion sans PR de `lot-2-airtable` (`153d86b`) | Table des matières des imports de design, tri par lot |
+| 2026-09-07 | PR #4 · `lot-3-back-office` | Modèle et validation des questions ; système de design, banque de questions, éditeur, formations ; messages de connexion et de lecture, vérification des règles publiées, détail des écarts de synchronisation |
+| 2026-09-08 | PR #5 · `lot-4-import` | Import en masse, prévisualisation et correction sur place, import xlsx, pagination et tri ; coquille repliable, affichage à 375 px, avertissements de doublons et de difficulté |
+| 2026-09-08 | PR #6 · `lot-5-parcours` | Parcours commercial : série, correction, questions à revoir |
+| 2026-09-09 | PR #7 · `lot-6-statistiques` | Agrégation anonyme et écran des statistiques ; filtres et pagination côté serveur, 22 index ; référentiel rendu au serveur ; synchronisation quotidienne à 4 h UTC (8 h UTC depuis le 26 novembre 2026, section 6) ; `functions/` exclu du build Next, typecheck séparé |
+| 2026-09-09 | commits directs `968b62e`, `c7c345f`, `bd348fc`, `610fa89` | Node 22 et `engine-strict`, sondes au démarrage, `firebase-admin` 13 : la correction du 500 de production |
+| 2026-09-09 | PR #8 · `performance-chargement` | Polices woff2, Firestore différé, préconnexion, navigation préchargée |
+| 2026-09-10 | commit direct `8ce98a7` | Acquis de performance, règle de méthode |
+| 2026-09-10 | PR #9 · `bascule-de-contexte` | Bascule entre parcours et back-office, administrateurs exclus de l'agrégat, entrées inertes retirées |
+| 2026-09-10 | PR #10 · `fonction-jose-cjs` | `functions/` aligné sur `firebase-admin` 13.10.0 |
+| 2026-09-10 | commit direct `ce2950d` | Séquence de mise en service de l'agrégation |
+| 2026-09-15 | PR #11 · `lot-7-session` | Séance collective, classement et prix ; écran projeté, arrêt de séance, composition, avatars, historique, bilan anonyme ; chronomètre verrouillé par les règles ; script de déploiement des fonctions |
+| 2026-09-16 | PR #12 · `lot-8-finition` | Intégration continue, tests des fonctions, script de nettoyage, écrans d'erreur ; étiquette du nombre de réponses, titres en `h2` |
+| 2026-09-22 | PR #13 · `lots-9-13-seances-et-performance` | Lots 9 à 13 : séances collectives, accueil enrichi, performance ; périmètre `--orphelins` du nettoyage, contrôle de cohérence des prix |
+| 2026-09-22 au 25 | commits directs `031d328` à `a6e2de8` (sept) | Tiroir de navigation corrigé, marque « Quiz Médéré » ; textes reformulés, suppression de question ; question indisponible en séance ; bandeau hors ligne, périmètre `--references` ; appel à la porte, verrou pendant la séance ; refus d'une seconde séance, clôture depuis la liste ; écran des récompenses, podium de régularité |
+| 2026-10-01 | PR #14 · `lot-suivi-individuel` | Suivi individuel par commercial, écran d'une question ; formation transverse ; modèle d'import téléchargeable, colonnes Angle et argumentaire ; refus des valeurs à deux lectures à l'import |
+| 2026-10-01 | PR #15 · `lot-taux-depuis-etats` | Taux d'échec calculés sur les états, failles d'écriture fermées, séquence de mise en service |
+| 2026-10-01 | PR #16 · `lot-textes-base-vide` | Textes des états vides et du premier jour |
+| 2026-10-05 | PR #17 · `doc-sujets-airtable` | Documentation Airtable des sujets, identifiants, options de bloc ; test de la forme « Bloc 1 » |
+| 2026-10-05 | PR #18 · `test-horodatage-emulateur` | Attente avant la seconde réponse, piège de l'émulateur documenté ; journal des pannes : crédit refusé distingué, fenêtre glissante par origine |
+| 2026-10-05 | PR #19 · `page-sujet` | Page d'un sujet, synchronisation des sujets, lien de présentation |
+| 2026-10-05 | PR #20 · `page-sujet-mobile` | Page d'un sujet conforme à la maquette aux trois largeurs |
+| 2026-10-05 | PR #21 · `table-rase-sujets` | La table rase garde la collection `sujets` |
+| 2026-10-05 | PR #22 · `table-rase-presentations` | README : ce que la table rase emporte des présentations |
+
+Rien n'est entré dans `main` entre le 5 octobre et le 25 novembre 2026. La
+phase 1 du lot questionnaires — trois claims, annuaire des commerciaux (voir
+« Décision du 25 novembre 2026 ») — n'y est pas encore.
 
 ### La vérification en intégration continue
 
@@ -1181,14 +1272,16 @@ un déploiement oublié, et une modification faite à la main dans la console.
 
 ### Les tests de bout en bout des Cloud Functions
 
-`tests/fonctions/declencheurs.test.ts` — douze tests, les trois déclencheurs
-exercés comme en production : on écrit dans Firestore et on attend ce qui doit
-en sortir. Les émulateurs Firestore, Auth et Functions tournent ensemble, le
+`tests/fonctions/declencheurs.test.ts` — neuf tests, deux des trois
+déclencheurs exercés comme en production (`classerSessionTerminee`,
+`compterReponseSession`) : on écrit dans Firestore et on attend ce qui doit en
+sortir. Le troisième, `publierPodiumRegularite`, n'y est pas : son calcul est
+testé à part (`tests/session/podium.test.ts`), son déclenchement non. Les émulateurs Firestore, Auth et Functions tournent ensemble, le
 module compilé de `functions/` est chargé, les vrais déclencheurs sont
 enregistrés.
 
 Ce qui manquait n'était pas le calcul — `classer`, `bilanDesReponses`,
-`doitCompter`, `agreger` avaient leurs tests — mais **le déclenchement** et
+`doitCompter` avaient leurs tests — mais **le déclenchement** et
 **l'écriture**. Le bilan, en particulier, n'avait jamais tourné une seule fois,
 ni en local ni en production.
 
@@ -1198,7 +1291,7 @@ D'où trois commandes :
 
 ```bash
 npm test             # règles et dépôts, émulateur Firestore seul — 45 s
-npm run test:fonctions   # les trois déclencheurs, trois émulateurs — 2 min
+npm run test:fonctions   # deux déclencheurs sur trois, trois émulateurs — 2 min
 npm run test:tout        # les deux, ce que fait l'intégration continue
 ```
 
@@ -1217,55 +1310,57 @@ Deux pièges rencontrés en les écrivant, tous deux consignés dans le code :
 
 ### Le nettoyage des données de recette
 
-`npm run recette:nettoyer` — **le script est écrit, il n'a pas été exécuté.**
+`npm run recette:nettoyer` (`scripts/nettoyer-recette.ts`) a servi une fois
+pour de bon : **la table rase du 5 octobre 2026**, la dernière avant la mise en
+service. Elle a vidé toutes les collections sauf les miroirs d'Airtable et
+gardé les seuls comptes administrateur. **Le mode `--table-rase` a été retiré
+le 25 novembre 2026** : la base porte depuis le 5 octobre les données réelles
+des commerciaux, et un mode qui efface tout n'a plus sa place.
 
 Essai à blanc par défaut : il liste ce qui partirait, groupé et reconnaissable
 — adresses, codes de séance avec leur statut, énoncés —, et ne touche à rien.
-Deux barrières pour exécuter : `--confirmer=EFFACER`, puis la saisie du nom du
-projet à la main, après avoir lu la liste. Firestore n'a pas de corbeille.
+Deux barrières pour exécuter un périmètre qui s'exécute encore :
+`--confirmer=EFFACER`, puis la saisie du nom du projet à la main, après avoir lu
+la liste. Firestore n'a pas de corbeille.
 
-Périmètres séparés : `--progression`, `--seances`, `--statistiques`,
-`--synchros`, et `--questions=toutes` ou `--questions=<id>,<id>`. **Aucune
-question n'est supprimée sans être nommée** : la banque contient déjà du travail
-de Noémie, et rien dans un document ne distingue un essai d'une vraie question.
+Périmètres séparés : `--progression`, `--seances`, `--synchros`,
+`--orphelins`, `--references`, et `--questions=toutes` ou
+`--questions=<id>,<id>`. **Seuls les périmètres nommés sont actifs.** Il n'y a
+plus de « tous par défaut » : sans aucun périmètre nommé, ou avec un argument
+inconnu, le script refuse, affiche la liste des périmètres et n'ouvre pas la
+base. `--questions=…` est un périmètre à part entière : seul, il n'active que
+les questions, et `--confirmer=EFFACER` n'en choisit aucun. Il n'y a plus de
+périmètre `--statistiques` : les taux se calculent sur les états.
 
-Ne sont pas touchés : `formations`, qui se reconstruit par synchronisation, et
-les comptes Firebase Authentication avec leurs custom claims — les supprimer
-ferait perdre le rôle administrateur, qui ne se réattribue pas tout seul.
+**Trois périmètres sont en lecture seule depuis le 26 novembre 2026 :
+`--progression`, `--seances` et `--questions=…`.** Ils ne font plus que l'essai à
+blanc : on voit ce qu'ils effaceraient, et le code qui l'effaçait est retiré.
+Joindre `--confirmer=EFFACER` à l'un d'eux **refuse toute la commande**, avant
+d'ouvrir la base : rien n'est lu, rien n'est touché, code de sortie 1, et
+aucun autre périmètre de la même commande ne s'exécute. **`--orphelins`,
+`--references` et `--synchros` gardent leur mode d'exécution.** Le script ne
+supprime donc plus aucune question, ne remet plus aucun compte à zéro et
+n'efface plus aucune séance.
 
-**`--progression` emporte aussi l'assiduité, les récompenses et le podium**
-(`classements/`). Ils étaient oubliés : un commercial serait arrivé avec la
-série de jours, les badges et le podium de la recette. La Cloud Function
-republie un podium vide dès la remise à zéro des comptes.
+Ceux qui s'exécutent encore effacent ou modifient des données réelles : aucun ne
+se lance en production sans décision de Déthié.
 
-**`--table-rase` : on repart d'une base vide, avec les comptes administrateur
-et rien d'autre.** Toutes les collections racine sont parcourues et vidées,
-sauf les deux miroirs d'Airtable, qui se reconstruiraient à l'identique :
-`formations`, sans lequel l'import refuserait chaque formation citée, et
-`sujets`, sans lequel chaque formation pointerait vers un sujet inexistant et
-chaque page de sujet répondrait « introuvable ». L'essai à blanc les marque
-GARDÉE, avec la raison. **La liste est explicite** (`COLLECTIONS_GARDEES`) :
-la table rase parcourt les collections sans les nommer, si bien qu'un miroir
-ajouté sans y être inscrit partirait sans bruit — c'est ce qui était arrivé à
-`sujets`. Les comptes
-Authentication hors `ADMIN_EMAILS` sont supprimés ; les documents `users/` des
-administrateurs sont recréés neufs, leurs données effacées. Mot de confirmation
-distinct, `--confirmer=TABLE-RASE`, et refus de tourner si aucun administrateur
-n'a de compte.
+Ne sont pas touchés : `formations`, `sujets` et `annuaire`, les miroirs
+d'Airtable, qui se reconstruisent par synchronisation — sauf la formation
+transverse, qui se recrée par `npm run formations:transverse` —, et les comptes
+Firebase Authentication avec leurs custom claims : les supprimer ferait perdre
+le rôle administrateur, qui ne se réattribue pas tout seul.
 
-**Ce qu'une table rase emporte et qu'on ne retrouve pas : les présentations.**
-`presentations` est une saisie de l'équipe pédagogique — le lien Drive et la
-date de chaque sujet —, pas un miroir : aucune synchronisation ne la
-reconstruit. La table rase l'efface comme `questions`, et c'est voulu. Celle
-du 5 octobre 2026 était la dernière avant la mise en service. **Si une table
-rase devait se reproduire après que Noémie a saisi des présentations, elles
-partiraient.** Ce n'est pas un défaut, c'est le prix d'une table rase — mais
-il faut le savoir avant de la lancer. L'essai à blanc en donne le nombre, à la
-ligne `presentations` ; relever les liens avant de confirmer, ou les ressaisir
-ensuite.
+**L'essai à blanc de `--progression` compte aussi l'assiduité, les récompenses et
+le podium** (`classements/`). Ils étaient oubliés à l'origine : un commercial
+serait arrivé avec la série de jours, les badges et le podium de la recette. Le
+script ne les remet plus à zéro, depuis que ce périmètre est en lecture seule.
 
-La séance `CPY68N` restée `encours` apparaît dans l'essai à blanc, signalée
-« jamais close ».
+**`--orphelins`** efface les documents `users/` dont le compte Authentication
+a disparu. **`--references` ne supprime aucune séance, il la recoud** : il
+retire d'une séance les identifiants de questions effacées et recale
+`indexCourant`. Il nomme, sans y toucher, les séances déjà jouées et celles
+qui se retrouveraient sans question.
 
 ### Le préchargement après une déconnexion : le diagnostic était faux
 
@@ -1382,8 +1477,7 @@ caractères, six lignes de pile, le chemin de l'écran **sans sa chaîne de
 requête**, et le digest. Aucune valeur de formulaire, aucun contenu de
 document, aucun corps de requête, aucune capture.
 
-**Aucun identifiant d'utilisateur n'est journalisé** : le rôle suffit. C'est la
-même décision que dans `agregerReponseEntrainement`, prise pour la même raison.
+**Aucun identifiant d'utilisateur n'est journalisé** : le rôle suffit.
 
 Vérifié de bout en bout dans un vrai navigateur : une promesse rejetée portant
 `users/uid-jordan-4f7b2c/reponses/q-vf_1789 pour jordan@medere.fr` part en
@@ -1545,11 +1639,182 @@ La voie retenue, au lot 10, tient en trois pièces :
    Authentication — c'est délibéré, y toucher ferait perdre le rôle
    administrateur —, donc ce ménage-là se fait à la main, et se vérifie.
 
+**Le harnais a disparu, puis a été remonté le 4 décembre 2026, versionné dans
+`scripts/recette/`.** Constaté le 1er décembre 2026 : ni `mesure-cdp.mjs` ni le
+script du compte jetable n'étaient dans le dépôt — ils vivaient dans un dossier
+temporaire de session, effacé depuis. Les tâches 3 et 4 des questionnaires ont
+été recettées sans lui. Le harnais remonté n'est pas l'ancien : il tourne sur
+les émulateurs, pas sur la production, et ses chiffres ouvrent une série neuve
+(« Le harnais de recette », juste après).
+
 Un détail qui coûte dix minutes si on ne le sait pas : la clé publique du
 navigateur est **restreinte par référent**, ce qui est la bonne configuration.
 L'appel serveur à Identity Toolkit doit donc porter un `Referer` de
 l'application, comme le navigateur le ferait. Ce n'est pas un contournement :
 cette clé est déjà publique dans le HTML de chaque page.
+
+### Le harnais de recette — `scripts/recette/`
+
+Remonté le 4 décembre 2026, à la tâche 16 des questionnaires. Les commandes,
+dans cet ordre :
+
+```
+npm run recette:emulateurs      # Firestore et Auth, sous l'identifiant de .env.local
+npm run build
+npm run recette:serveur         # next start sur 3100, branché sur les émulateurs, sans SMTP
+npm run recette:parcours        # les deux parcours du lot, de bout en bout
+npm run recette:mesures         # chaque écran du lot, aux trois largeurs
+npm run recette:poids           # le JS et le CSS de chaque route, lus dans son manifeste
+npm run recette:fenetre         # une fenêtre pour naviguer soi-même (ci-dessous)
+npm run recette:parcours -- --ranger
+```
+
+**`recette:fenetre`** ouvre une fenêtre Chromium **avec interface**, profil
+jetable, déjà connectée au serveur de recette : la qualité par défaut, un
+salarié avec `--salarie`, une page précise avec `--chemin=/…`. Le cookie du
+compte de l'émulateur y est posé par le protocole DevTools ; il n'est ni affiché
+ni valable en production, et il vaut une heure — au-delà, relancer la commande.
+**On ne se connecte pas par Google dans cette fenêtre, ni dans son propre
+Chrome** : ce bouton passe par le vrai projet Firebase, que l'émulateur ignore.
+Le profil reste dans `%TEMP%` (`medere-recette-fenetre-*`), à effacer après
+fermeture. C'est par elle que Déthié a parcouru les textes de Justine le
+4 décembre 2026 (`docs/mise-en-service.md`, section 12, qui décrit aussi
+`scripts/remplir-questionnaires.mjs`).
+
+**Ce qu'il garantit, par construction et pas par discipline :**
+
+- **Il ne parle qu'aux émulateurs.** `commun.mjs` pose lui-même
+  `FIRESTORE_EMULATOR_HOST` et `FIREBASE_AUTH_EMULATOR_HOST`, en écrasant toute
+  autre valeur : le SDK Admin du harnais ne peut pas atteindre la vraie base.
+  Le serveur de recette pose les mêmes adresses.
+- **Il n'envoie aucun mail.** Le serveur tourne avec `RECETTE_SANS_SMTP=1` : chaque
+  mail est composé par Nodemailer, puis jeté, sans connexion
+  (`src/lib/env/recette.ts`, `src/lib/mail/smtp.ts`). La variable posée **sans**
+  émulateur fait refuser le démarrage : elle ne peut pas couper le mail d'un
+  serveur branché sur la vraie base. Vercel ne doit jamais la porter.
+- **Aucun secret ne sort.** Les comptes sont jetables, créés dans l'émulateur
+  Auth avec les claims voulus, sans mot de passe. Le cookie de session est écrit
+  dans `%TEMP%\medere-recette`, en 0600, et rien ne l'imprime. Un cookie de
+  l'émulateur n'est de toute façon pas signé : il n'ouvre rien en production.
+- **Il ne pilote aucun onglet de Déthié.** Le navigateur est le Chromium sans
+  interface de Playwright, avec un profil jetable effacé à la fermeture — un passage interrompu le
+  laisse dans `%TEMP%` (`medere-recette-profil-*`), à effacer à la main.
+- **`--ranger`** efface les questionnaires créés par le compte de recette, leurs
+  éditions, envois et entrées de journal, les comptes jetables et les cookies.
+
+**Le parcours** joue, au clic dans le navigateur pour le salarié et par les
+routes pour la qualité : création, contenu, ouverture ; le lien partagé,
+« Commencer », cinq réponses fausses, « Terminer », le plan de consolidation ;
+le mail de fin composé ; l'échange avec Vanessa coché **à l'écran** de B6 ;
+« Refaire le quiz », une réussite ; la clôture et son rapport ; puis B6 →
+l'attestation, en vérifiant qu'**une seule** entrée « export attestation »
+s'inscrit au journal. Chaque étape vérifie ce qu'elle doit produire, et
+s'arrête à la première qui manque.
+
+**`--envoi-reel=<adresse>`** joue un passage court où le mail de fin part pour
+de bon : le serveur doit avoir été lancé par `recette:serveur -- --envoi-reel`.
+Rien n'est clos — aucun rapport d'état ne part —, et les destinataires du
+rapport sont ramenés à cette seule adresse. Fait une fois, le 4 décembre 2026,
+vers dethie@medere.fr, à sa demande.
+
+**Un clic scripté attend React.** Un clic posé avant l'hydratation tombe sur du
+HTML inerte : la case de l'échange se cochait à l'œil, et rien ne partait
+(constaté le 4 décembre 2026). `cliquer` et `cliquerSur` attendent que React ait
+branché ses gestionnaires sur l'élément avant de cliquer — c'est le piège du
+lot 10, qui avait déjà faussé une mesure de clic.
+
+**Les détecteurs ont été vus tomber.** Sur B6 à 375 px, un frère remonté de
+moitié sur le précédent donne `div.qualite-q-entete × div.resultats-taux` ; un
+bloc de 900 px donne un débordement de 545 px. Leurs zéros veulent donc dire
+quelque chose.
+
+**Ce qu'il ne mesure pas, et ce qui rend ses chiffres incomparables à ceux des
+lots 8 à 18.** L'ancien harnais mesurait la production, réseau bridé (Pixel 7,
+9 Mbps, 85 ms), App Check compris. Celui-ci mesure `localhost`, sans bridage, sur
+les émulateurs, où App Check et reCAPTCHA ne chargent rien : **1 ko de tiers
+contre 390,9 ko en production**. Ses poids et ses délais ouvrent une série
+neuve ; ils comparent des écrans entre eux et des lots entre eux à partir de
+celui-ci, pas avec la série passée. La seconde visite n'est toujours pas
+mesurée.
+
+### Tâche 16 des questionnaires — ce que mesurent les écrans du lot
+
+Le 4 décembre 2026, build de production, émulateurs, comptes jetables, données
+jouées par `recette:parcours` puis complétées par `recette:mesures` (un
+brouillon, une édition ouverte, une tentative en cours). Cache désactivé,
+document, CSS, polices et JS comptés au réseau.
+
+| Écran | Prêt (360 · 375 · 1280) | Transféré |
+|---|---|---|
+| B1, liste des questionnaires | 352 · 232 · 363 ms | 351 ko |
+| B2, un questionnaire | 475 · 293 · 208 ms | 360 à 397 ko |
+| B3, l'éditeur d'un brouillon | 253 · 334 · 665 ms | 398 à 401 ko |
+| B6, une édition close | 254 · 195 · 273 ms | 397 à 400 ko |
+| B6, une édition ouverte | 289 · 412 · 279 ms | 398 à 402 ko |
+| B7, l'attestation | 169 · 251 · 232 ms | 348 à 355 ko |
+| Accueil des questionnaires | 410 · 149 · 200 ms | 348 à 358 ko |
+| Introduction, avant de commencer | 211 · 427 · 215 ms | 354 à 358 ko |
+| Une édition réussie | 442 · 364 · 432 ms | 361 à 366 ko |
+| Le résultat | 413 · 323 · 461 ms | 360 à 365 ko |
+| Une passation en cours | 497 · 476 · 363 ms | 355 ko |
+| Le récapitulatif | 443 · 281 · 278 ms | 355 à 360 ko |
+
+**Aux trois largeurs, sur les douze écrans : aucun débordement horizontal, aucun
+chevauchement de frères, aucun élément hors de la fenêtre**, et la feuille de
+l'attestation remplie par chacun de ses blocs.
+
+Le clic, du geste au premier affichage de l'écran suivant, puis à son contenu
+(trois tours, 1280 px) :
+
+| Clic | Premier affichage | Contenu |
+|---|---|---|
+| B1 → B2 | 26 à 49 ms | 87 à 376 ms |
+| B6 → B7, sans préchargement | 21 à 33 ms | 338 à 348 ms |
+| Accueil → une édition | 13 à 34 ms | 29 à 334 ms |
+
+**Une régression, voulue et chiffrée.** Le lien de B6 vers l'attestation ne se
+précharge plus : un préchargement rendait la page entière, et l'attestation
+**s'inscrivait au journal d'audit à chaque ouverture de B6**, sans que personne
+l'ait demandée (trouvé le 4 décembre 2026 parce que le journal comptait six
+entrées de trop ; noté dès la phase 2 dans le suivi du lot, et manqué à la
+tâche 15). Le prix : le premier affichage passe de 13–21 ms à 27–36 ms, le
+contenu de 329–337 ms à 344–359 ms. Son `loading.tsx` répond toujours au clic.
+
+**Par route**, `npm run recette:poids` (brotli, lu dans le manifeste) : le CSS
+vaut 15,5 ko partout ; le JS, 59,6 ko pour l'attestation, 61,5 à 68 ko pour les
+écrans du salarié, 63,3 à 69,2 ko pour B1 et B2, 100,3 ko pour la page d'une
+édition (B3 à B6, qui porte l'éditeur), et 215,1 ko pour l'accueil commercial,
+que ce lot ne touche pas.
+
+### Après la tâche 16 — trace des échecs et archivage, mesurés le 4 décembre 2026
+
+Même harnais. Trois écrans de plus : la section des archivés dépliée (B1), un
+questionnaire archivé (B2), et B6 avec un mail en échec, ligne dépliée — l'échec
+posé sur l'émulateur par `recette:mesures`, le serveur de recette ne faisant
+échouer aucun envoi.
+
+**Aux trois largeurs, sur les quinze écrans : aucun débordement, aucun
+chevauchement, rien hors de la fenêtre.**
+
+| Écran | Prêt (360 · 375 · 1280) | Transféré |
+|---|---|---|
+| B1, section des archivés dépliée | 242 · 310 · 284 ms | 352 ko |
+| B2, un questionnaire archivé | 343 · 195 · 210 ms | 367 à 368 ko |
+| B6, un mail en échec, ligne dépliée | 514 · 365 · 473 ms | 396 à 404 ko |
+
+Les douze écrans de la tâche 16 restent dans leurs fourchettes, de même que
+les clics : B1 → B2, 38 à 61 ms puis 355 à 394 ms ; B6 → B7, 27 à 51 ms puis
+331 à 364 ms. Un second passage, sur une machine à 1,2 Go de mémoire libre, a
+doublé tous les délais, écrans non touchés compris : il ne mesure que la
+machine, et n'est pas retenu.
+
+**Par route, deux hausses, chiffrées** : B2 passe de 69,2 à **70,0 ko** de JS
+(le bouton, le dialogue et le bandeau d'archivage), B3 à B6 de 100,3 à
+**101,8 ko** (le motif d'un échec dit en clair). Une troisième a été attrapée
+avant livraison : le composant d'archivage importait `refusVers` depuis
+`lib/qualite/questionnaire.ts`, qui tire le rendu des mails et des dates — B2
+montait à **77,0 ko**. `refusVers` vit désormais dans `lib/qualite/liste.ts`,
+déjà chargé par B2.
 
 ### Lot 10 — ce que pèsent les écrans authentifiés
 
@@ -1624,8 +1889,8 @@ faite dans le navigateur authentifié de Déthié.
 les 390,9 ko de reCAPTCHA Enterprise, imposés par App Check et non négociables
 sans revenir sur cette décision ; et les 118,3 ko de polices, six faces
 préchargées. Tous deux sont `immutable` ou mis en cache par le tiers : ils se
-paient à la première visite, pas le jeudi suivant. **Candidat pour le lot 9 :
-mesurer la seconde visite, qui est le vrai régime d'usage.**
+paient à la première visite, pas le jeudi suivant. **Toujours à faire au
+25 novembre 2026 : mesurer la seconde visite, qui est le vrai régime d'usage.**
 
 ### Fin du tour de maquette — ce que pèsent les écrans, et ce qu'ils coûtent au clic
 
@@ -1694,10 +1959,10 @@ première image aussi. Mais **aucun lot n'a mesuré le clic-jusqu'au-contenu sur
 ces écrans**, ni celui-ci. Le dire plutôt que de laisser croire que « 68 ms »
 désigne l'écran rempli.
 
-Ce qu'il faudrait pour l'obtenir : injecter l'état d'authentification du SDK
-dans l'IndexedDB du profil de mesure, avant le premier script de la page. C'est
-faisable et ce n'est pas anodin — cela revient à fabriquer une session
-navigateur complète. À trancher si le chiffre est voulu.
+Ce qu'il fallait pour l'obtenir : injecter l'état d'authentification du SDK
+dans l'IndexedDB du profil de mesure, avant le premier script de la page —
+fabriquer une session navigateur complète. **C'est fait** : voir la section
+suivante, « Le délai entre le clic et la donnée ».
 
 ### Le délai entre le clic et la donnée — la mesure qui manquait
 
@@ -1793,10 +2058,13 @@ plus.
 
 La cause est dans le lot 17 : l'écran des formations lance **une agrégation par
 formation visible**, soixante sur la première page, par vagues de vingt-quatre.
-**Quitter l'écran n'annule rien** — les requêtes déjà émises continuent, et
-l'écran suivant attend derrière elles. L'effet garde bien un drapeau `vivant`
-pour ne pas écrire dans un composant démonté, mais un drapeau n'annule pas une
-requête HTTP.
+**Quitter l'écran n'annulait rien** — les requêtes déjà émises continuaient, et
+l'écran suivant attendait derrière elles. L'effet gardait bien un drapeau
+`vivant` pour ne pas écrire dans un composant démonté, mais un drapeau n'annule
+pas une requête HTTP. **Corrigé** : la boucle prend un `AbortSignal`, que
+l'effet abandonne dans son ménage (`AbortController`,
+`src/app/admin/formations/EcranFormations.tsx`), et une seule vague est en vol
+à la fois.
 
 C'est exactement le genre de défaut que cette mesure devait trouver : invisible
 à la lecture, invisible aux tests, et vécu comme un écran gelé.
@@ -1880,19 +2148,21 @@ provenance.
 |---|---|---|
 | accueil, clic → donnée, médiane | 6 610 ms | **4 658 ms** |
 
-Deux secondes gagnées, et le reste tient à la garde. La suite est donc une
+Deux secondes gagnées, et le reste tient à la garde. La suite était donc une
 décision de produit : **la coquille peut-elle rendre ses enfants sur la foi du
-cookie déjà vérifié**, et ne corriger que si le SDK répond « personne » ? Le
+cookie déjà vérifié**, et ne corriger que si le SDK répond « personne » ?
+**Prise depuis** : `GardeNavigateur` reçoit `surLaFoiDuCookie` sur le parcours
+et la série. Le
 serveur sait qui est là ; le SDK n'est nécessaire qu'aux écritures, qui
 viennent plus tard. L'écran « Votre session a expiré dans ce navigateur » reste
 nécessaire — il deviendrait une correction, au lieu d'être une attente.
 
 Cela ne se fait pas en marge d'une optimisation : les écrans non semés — « À
 revoir », la série — lisent encore `currentUser` et retomberaient sur leur état
-« anonyme » si on les rendait trop tôt. Il faut donc semer ces écrans aussi,
-puis lever la garde, et mesurer.
+« anonyme » si on les rendait trop tôt. Ces écrans ont été semés à leur tour,
+puis la garde levée.
 
-### Décision du 30 septembre 2026 — le suivi individuel pour l'équipe pédagogique
+### Décision du 30 septembre 2026 — le suivi individuel, ouvert à `ADMIN_EMAILS`
 
 **C'est la décision managériale explicite que ce README réservait depuis le
 lot 3.** Noémie et Harry demandent à suivre chaque commercial pour
@@ -1903,8 +2173,9 @@ La demande prime sur l'argument de l'outil d'évaluation (section 10), qui reste
 
 #### Ce qui s'ouvre, et à qui
 
-**L'équipe pédagogique, ce sont les administrateurs** : la liste tenue par
-`ADMIN_EMAILS`, et aucun autre mécanisme. Tout administrateur voit tout. Le
+**Le suivi individuel s'ouvre à `ADMIN_EMAILS`** (claim `admin`), et à aucun
+autre mécanisme : tout administrateur voit tout. Au 25 novembre 2026 :
+Noémie, Harry, Déthié. `QUALITE_EMAILS` n'y donne aucun accès. Le
 bloc « Maîtrise par commercial » de l'écran 09, l'écran 06b et le chiffre
 « maîtrise équipe » des cartes de formation (écran 11), écartés au lot 3, sont
 réactivés.
@@ -1926,9 +2197,11 @@ Ce que le fichier garantit, vérifié à chaque exécution par
 2. **Chaque fonction exportée commence par `await exigerAdmin()`.** Sans le
    rôle, elle lève et rien n'est lu — vérifié dans le texte, et sur
    l'émulateur, où l'on compte les accès à la base : zéro.
-3. **Aucune lecture de `reponses`.** Les états par question suffisent — la même
-   donnée que lit le parcours du commercial. L'option cochée et l'heure de
-   chaque réponse ne sortent pas.
+3. **`reponses` n'est lu que pour être compté.** La maîtrise vient des états par
+   question — la même donnée que lit le parcours du commercial. Seule la
+   répartition des réponses d'une question (écran 12) lit les options cochées,
+   et n'en rend qu'un total par proposition : aucune réponse ne sort avec le
+   nom de son auteur, ni son heure.
 4. **Seules les routes `src/app/admin/` l'importent.**
 
 **La même maîtrise que celle du commercial** : mêmes fonctions de calcul, mêmes
@@ -1945,8 +2218,9 @@ individuelles, **commerciaux qui n'ont pas encore joué comptés à zéro** — 
   continue de dire ce qui fait trébucher l'équipe sans nom. Depuis le
   1er octobre 2026, ils se calculent sur les états plutôt que dans
   `questionStats` — voir « Une source pour les taux », section 3.
-- **Le podium de régularité reste ce qu'il est** : trois noms, la régularité et
-  non la maîtrise, le rang de chacun réservé à lui seul.
+- **Le podium de régularité reste ce qu'il est** : les trois meilleures séries
+  — six noms au plus, aucun tant que moins de trois séries sont vivantes —, la
+  régularité et non la maîtrise, le rang de chacun réservé à lui seul.
 
 #### Un défaut trouvé en préparant la table rase
 
@@ -1965,8 +2239,9 @@ fixture `utilisateur()` posait les deux champs que la connexion oubliait — un
 faux qui répondait ce qui rendait le code juste.
 
 Le document d'un compte neuf est désormais construit par
-`src/lib/auth/document-utilisateur.ts`, qu'emploient la connexion, la table rase
-et le test de régression. La connexion pose aussi les deux champs sur un compte
+`src/lib/auth/document-utilisateur.ts`, qu'emploient la connexion et le test de
+régression — la table rase l'employait aussi, jusqu'à son retrait le
+25 novembre 2026. La connexion pose aussi les deux champs sur un compte
 existant qui ne les a pas, sans toucher à ceux déjà choisis.
 
 #### Les délais, et ce qui reste non tranché
@@ -1992,6 +2267,604 @@ la plus probable — la connexion du SDK Admin et ses caches qui chauffent d'un
 tour à l'autre — n'a pas été démontrée. Ce n'est pas bloquant tant que l'écran
 s'affiche tout de suite ; à reprendre si les délais grandissent avec dix
 commerciaux et une banque complète.
+
+### Décision du 25 novembre 2026 — trois périmètres et la population des commerciaux
+
+**Les statistiques d'équipe ne portent plus sur « tout compte connecté qui n'est
+pas administrateur ».** Elles portent sur les comptes dont l'adresse figure dans
+l'annuaire Airtable des commerciaux actifs. La liste de Noémie ne dépend plus de
+qui s'est connecté un jour, ni de qui a été oublié dans `ADMIN_EMAILS`.
+
+#### Les trois périmètres, nommés par ce qu'ils ouvrent
+
+| Ce qu'il ouvre | D'où il vient | Qui, au 25 novembre 2026 |
+|---|---|---|
+| Le back-office, la banque, les séances, le suivi individuel des commerciaux | `ADMIN_EMAILS`, claim `admin` | Noémie, Harry, Déthié |
+| Les questionnaires et leurs résultats | `QUALITE_EMAILS`, claim `qualite` | Justine, Harry, Déthié |
+| Le parcours d'entraînement, et la population suivie | annuaire Airtable `annuaire/commerciaux`, claim `commercial` | les commerciaux actifs de la table Commerciaux, dix ce jour-là |
+
+Au 4 décembre 2026, la porte de la qualité est entière : l'espace `/qualite`
+(B1 à B7) existe, et `accesQualite()` ouvre chacune de ses pages et chaque
+`generateMetadata`. Celle des commerciaux reste posée à moitié : le claim
+`commercial` décide de l'atterrissage depuis `/` (`atterrissage`,
+`src/lib/navigation/espaces.ts`), mais le parcours ne le vérifie pas — un
+compte du domaine hors annuaire y entre toujours. La population des
+statistiques, elle, suit l'annuaire.
+
+Les trois claims sont posés ensemble par la route de connexion, à partir des
+deux listes d'environnement et du miroir `annuaire/commerciaux`. Un cookie
+antérieur au déploiement n'a pas le claim `commercial` : il est refait à la
+connexion suivante, sans perdre le parcours.
+
+#### Pourquoi par le serveur
+
+L'annuaire est lu dans son miroir Firestore, par le SDK Admin
+(`src/lib/serveur/annuaire.ts`), jamais dans Airtable au moment de la requête :
+une panne d'Airtable ne doit empêcher personne de se connecter, et le jeton
+Airtable ne sort pas du serveur. Pour la même raison que le 30 septembre, aucune
+règle Firestore n'a bougé : `users/{uid}` reste fermé à tout client autre que son
+propriétaire, et la population est décidée par `lesCommerciaux()`
+(`src/lib/serveur/maitrise-equipe.ts`), derrière `exigerAdmin`.
+
+Deux états de l'annuaire ne se confondent pas avec « personne » :
+
+- **Jamais synchronisé** : `ErreurAnnuaireAbsent`. Son message (« Lancez la
+  synchronisation depuis l'écran Formations ») ne sort que dans le journal
+  serveur : les erreurs des Server Components sont masquées en production, et
+  aucun écran ne lit `message`. Les écrans affichent leur échec générique :
+  « Maîtrise indisponible » et « Statistiques indisponibles » sur
+  `/admin/statistiques`, « Maîtrise d'équipe indisponible » sur
+  `/admin/formations`, et la page d'erreur de l'administration (« La panne vient
+  du serveur ») sur le suivi d'un commercial et sur l'écran d'une question.
+  **La composition de séance est indisponible** : ses taux sont chargés dans le
+  même `Promise.all` que la banque, qui tombe tout entière (« Banque
+  indisponible ») jusqu'au clic sur « Synchroniser ». D'où le « aussitôt » de la
+  bascule, et le conseil de ne pas déployer juste avant une séance du jeudi. Un
+  message d'erreur explicite reste à prévoir avec les maquettes. Une équipe vide
+  ferait passer l'absence de données pour un chiffre. À la connexion, l'annuaire
+  absent ne pose simplement pas le claim `commercial`.
+- **Présent mais illisible** (`membres` absent ou qui n'est pas un tableau, un
+  membre sans adresse) : `ErreurAnnuaireIllisible`. La connexion répond 503 et
+  journalise, plutôt que de retirer le claim `commercial` à tout le monde. La
+  synchronisation, elle, refuse d'écrire zéro membre : un Airtable muet laisse le
+  miroir intact.
+
+#### Ce qui change dans les chiffres de Noémie
+
+Sortent les comptes connectés absents de l'annuaire : salariés non commerciaux,
+commerciaux passés inactifs, comptes de test, et un commercial dont l'adresse
+Airtable est fausse. Un administrateur présent dans l'annuaire, lui, **est
+suivi** : la définition ne regarde plus `ADMIN_EMAILS`. Un sortant qui n'avait
+jamais joué comptait à zéro dans la maîtrise d'équipe ; sa sortie fait monter la
+moyenne. Les taux d'échec par question, l'écran d'une question et la composition
+d'une séance suivent, puisque tout part de la même liste.
+
+#### Ce qui ne change pas
+
+- Les règles Firestore, et l'isolation entre commerciaux.
+- Le parcours des commerciaux, et le podium (voir la limite plus bas).
+- `scripts/bascule-commerciaux.ts` et `src/lib/statistiques/bascule.ts`
+  décrivent toujours **l'ancienne** population : ils servent à fabriquer la
+  colonne « avant » de la comparaison.
+
+#### La bascule, dans l'ordre
+
+1. Lancer `npm run commerciaux:bascule`, en lecture seule, sur la machine de
+   Déthié avec son `.env.local`.
+2. Si le script répond « BLOQUÉE » (un compte qui a déjà joué n'est pas dans
+   l'annuaire : il perdrait son parcours), corriger Airtable, puis relancer.
+3. Prévenir Noémie, à partir des sections 1, 4 et 5 du rapport : qui sort, la
+   maîtrise d'équipe avant et après, les dix taux qui bougent le plus.
+4. Déployer — après avoir vérifié que `QUALITE_EMAILS` existe sur Vercel (et
+   dans `.env.local` pour `npm run build` et `npm run dev` en local) : sans elle, le build et toutes les pages
+   échouent (voir `docs/mise-en-service.md`). **Vérifier aussi que le projet Vercel
+   expose les variables système** (réglage par défaut), sinon chaque rapport
+   d'état échoue : son lien vient de `VERCEL_PROJECT_PRODUCTION_URL`. Éviter la veille ou le jour d'une
+   séance du jeudi.
+5. Cliquer « Synchroniser » au back-office **aussitôt**. Jusque-là, les
+   statistiques et la composition de séance sont en échec (annuaire absent) et
+   les cookies restent sans claim `commercial`.
+6. Vérifier le compte rendu de la synchronisation.
+
+#### Les questionnaires : ce que la phase 2 a posé
+
+Relevé le 26 novembre 2026, chaque point lu dans le code.
+
+- **Le mail est le même pour tous.** Les plans d'action n'y figurent pas : ils
+  se remettent à l'écran, à la fin de la passation (§13.11). Le mécanisme de
+  variables reste (`{prenom}`, `{nom}`, `{questionnaire}`, `{score}`, `{seuil}`,
+  `{date}`).
+- **Les accolades se contrôlent à l'ouverture de l'édition.** Une variable
+  inconnue est refusée, et une accolade isolée aussi (`Bonjour {prenom,`,
+  `{{prenom}}`) : sans cela elle partirait telle quelle au salarié. Le rendu
+  lève s'il en trouve une (`accoladeIsolee`, `src/lib/questionnaires/modele.ts`).
+- **L'export CSV a une colonne « Horodatage Firestore »**, après « Mail » :
+  l'heure de dernière écriture posée par Firestore, témoin indépendant de
+  « Terminé le », que prend l'horloge du serveur applicatif. Depuis le 26
+  novembre, d'autres colonnes la suivent (voir plus bas).
+- **L'export a une empreinte.** La route de l'export CSV rend un en-tête
+  `X-Empreinte-Fichier`, le SHA-256 du fichier rendu, et le journal d'audit
+  inscrit la même valeur dans `details.empreinteFichier`. Un fichier rouvert puis
+  réenregistré par un tableur n'a plus la même : le journal dit lequel est sorti
+  d'ici.
+- **Le courrier part par le SMTP de Gmail**, depuis le 30 novembre 2026
+  (`src/lib/mail/smtp.ts`, Nodemailer) : `smtp.gmail.com`, port 587, STARTTLS
+  exigé, authentifié par `MAIL_EXPEDITEUR` et le mot de passe d'application de
+  cette boîte, `MAIL_MOT_DE_PASSE_APPLICATION` (seize lettres minuscules, sans
+  espaces, validées au démarrage sans jamais citer la valeur). Il remplace l'API
+  Gmail et son compte de service, dont la délégation au domaine exigeait un
+  super-administrateur Workspace. Seul le transport a changé : file, bail, trois
+  tentatives, « Relancer », modèles et destinataires sont les mêmes. Une erreur
+  SMTP devient une `ErreurEnvoi` qui porte le code et la réponse du serveur
+  (`codeSmtp`), le mot de passe et l'adresse expéditrice retirés ; une erreur
+  que le module ne sait pas nommer remonte en panne, masquée de même. Le
+  champ `idMessage` d'un envoi reçoit le `Message-ID` (il s'appelait `idGmail`
+  avant le 30 novembre 2026, sans aucun document en base). Le serveur juge
+  chaque destinataire à part : un rapport d'état dont une adresse est refusée
+  (`550 5.1.1`, boîte supprimée) part aux autres et reste `envoye` — le refaire
+  renverrait le mail aux acceptés —, mais le refus se voit : `destinatairesServis`
+  ne porte que les acceptées, `destinatairesRefuses` les refusées avec leur code
+  SMTP (jamais le texte du serveur), et les résultats de l'édition les montrent
+  (`RapportEdition.destinatairesRefuses`). Tous refusés : un échec compté.
+  Procédure : `docs/mise-en-service.md`.
+- **Deux compteurs d'envois, pas un.** `envoisEnEchec` ne compte que les échecs
+  définitifs (trois tentatives, `TENTATIVES_AUTOMATIQUES`) : ce sont ceux qui
+  appellent « Relancer ». `envoisEnAttenteDeReprise` compte les échecs que la
+  tâche planifiée reprendra d'elle-même.
+- **Chaque « Relancer » accepté s'inscrit dans `journalAudit`** (depuis le
+  4 décembre 2026) : `{ action: 'relance', envoiId, par, le }`, qui, quand, quel
+  envoi, rien de plus, dans la transaction qui réserve l'envoi. Une relance
+  refusée — mail déjà parti, bail tenu ailleurs, rappel sans objet — n'a rien
+  fait partir et ne s'inscrit pas. C'était la seule action de l'espace qualité
+  sans trace.
+- **Les statuts d'un envoi vivent à un seul endroit**,
+  `src/lib/questionnaires/envoi.ts` : la liste des statuts (dont `caduc`, pour un
+  rappel qui n'est plus dû), les types d'envoi (`fin`, `rappel`, `rapport`), le nombre de
+  tentatives automatiques et `echecDefinitif`. La passation, la file, l'éditeur
+  et l'export CSV lisent le même module.
+- **Trois exemptions d'index** dans `firestore.indexes.json` :
+  `passations.reponses`, `passations.correction` et `envois.corps`, de la forme
+  `{ collectionGroup, fieldPath, indexes: [] }`. Un test les garde
+  (`tests/configuration/exemptions-index.test.ts`).
+
+#### Les questionnaires : tentatives, rattrapage, échange avec Vanessa, rappel
+
+Décidé le 26 novembre 2026 (conception, §13) à partir du contenu de Justine :
+« 13 ou moins : refaites le quiz dans les 15 jours et échangez avec Vanessa. »
+Construit côté serveur, chaque point relu dans le code ; **aucun écran n'existe
+encore** (phase 3, après les maquettes). Le rappel (§13.5), proposé par Claude, a
+été **validé par Déthié** au second retour du même jour (§13.7), avec le cron
+unique, l'état `rattrapageClos` et l'absence de journal pour un geste sans effet
+sur la case de Vanessa.
+
+- **Tentatives.** Une passation est une tentative numérotée,
+  `editions/{editionId}/passations/{uid}_{numero}`. Une nouvelle ne se crée
+  qu'après un échec, sur une édition ouverte ; une réussite clôt le parcours du
+  salarié (`commencer` répond alors 409). Chaque tentative a son mail de fin,
+  `envois/{editionId}_{uid}_{numero}`. Après un échec, l'écran reçoit le score,
+  l'énoncé des questions ratées et le plan de consolidation, **jamais** la
+  correction ; après une réussite, la correction complète et le plan de réussite
+  (`resultatAffiche`, `src/lib/serveur/passations.ts`).
+- **Deux plans d'action** (§13.11), `plansAction.reussite` et
+  `plansAction.consolidation`, exigés à l'ouverture et figés dans l'empreinte.
+  Texte brut structuré : `# ` intertitre, `- ` élément de liste, toute autre
+  ligne un paragraphe, une ligne vide sépare. Le serveur le découpe en blocs
+  (`blocsDuPlan`, `src/lib/questionnaires/plan.ts`) ; aucun HTML n'est
+  interprété. L'ouverture refuse un plan vide, une accolade, un élément ou un
+  intertitre vide, un intertitre sans contenu sous lui, plus de 6 000
+  caractères. La tentative enregistre `planRemis: 'reussite' | 'consolidation'`,
+  colonne « Plan remis » de l'export.
+- **Le seuil se compare exactement** : `reussi` vaut
+  `bonnes × 100 ≥ seuil × total` (`corriger`, `modele.ts`). Le pourcentage
+  stocké et affiché est **tronqué**, `floor(bonnes × 100 / total)` : avec un
+  seuil entier, il ne contredit jamais la réussite (26 sur 29 : 89 %, échec ;
+  l'arrondi affichait 90 % et réussissait). Les taux et le pourcentage de
+  terminés du rapport d'état restent arrondis : ce sont des proportions de
+  salariés, qui ne décident de rien.
+- **Rattrapage.** L'échéance est la fin du dernier échec plus le délai de
+  l'édition, `delaiRattrapageJours`, **en jours du calendrier de Paris, à la même
+  heure** (`src/lib/questionnaires/rattrapage.ts`) : un changement d'heure ne la
+  déplace pas. Le délai et le rappel (`rappelAvantEcheanceJours`, en jours avant
+  l'échéance) sont **deux réglages du contenu** : proposés à 15 et 5 au brouillon
+  neuf, validés à l'ouverture (un délai entier d'au moins 1, un rappel entier
+  d'au moins 1, strictement inférieur au délai, sans ajustement), puis figés
+  avec le contenu, dans l'empreinte. Une édition ouverte sans eux est une panne
+  nommée (`ErreurReglagesRattrapage`, `reglagesDe`), jamais un retour à 15 et 5. Sept états : `aFaire`, `enCours`,
+  `reussi`, `rattrapageAttendu`, `delaiDepasse`, `rattrapageClos` (un échec sur
+  une édition close, ou une tentative interrompue par la clôture après un échec :
+  plus d'échéance, plus de tentative possible) et `interrompu` (une tentative
+  interrompue par la clôture, sans échec avant elle). L'échéance
+  n'est pas imposée : on peut refaire le quiz après, tant que l'édition est
+  ouverte. Les résultats d'une édition portent **deux taux** (réussite au premier
+  passage, réussite finale, sur les salariés qui ont terminé au moins une
+  tentative), des compteurs qui distinguent salariés et tentatives, et
+  `cloture`, l'avertissement avant de clore (voir plus bas, « clôture »).
+  `passationsTerminees` est devenu `salariesAyantTermine` dans la liste des
+  questionnaires.
+- **Échange avec Vanessa.** Une case par salarié et par édition, cochée par
+  l'équipe qualité sur l'information de Vanessa, qui n'a pas accès à l'espace
+  qualité :
+  `editions/{editionId}/suivis/{uid}`, `{ echangeFaitLe, echangePar }`
+  (`marquerEchange`, `POST /api/qualite/editions/{editionId}/suivis/{uid}/echange`,
+  200 avec l'état en place). Cocher et décocher s'inscrivent dans `journalAudit`
+  (action `echange`) ; un geste sans effet n'écrit ni ne journalise. La case
+  n'est offerte qu'à un salarié qui a au moins une tentative échouée.
+- **Rappel.** Un second texte de l'édition, `mailRappel`, exigé à l'ouverture et
+  compris dans l'empreinte ; il accepte les variables du mail de fin plus
+  `{echeance}`, que le mail de fin refuse. Il est dû `rappelAvantEcheanceJours`
+  jours avant l'échéance, en jours du calendrier de Paris (avec 15 et 5, le matin
+  de J+10 ; avec 30 et 5, de J+25 ; jamais le jour même), à un salarié encore en
+  `rattrapageAttendu` — jamais après l'échéance. Il passe par la file des mails :
+  `envois/{editionId}_{uid}_{numero}_rappel`, `type: 'rappel'`, trois tentatives
+  automatiques puis « Relancer ». **Il se revérifie au moment de partir** : un
+  rappel qui n'est plus dû (le salarié a réussi ou recommencé, l'édition est
+  close, l'échéance est passée) passe à l'état terminal `caduc`, avec
+  `motifCaduc` et `caducLe`, sans mail ; « Relancer » le refuse (409) et le CSV
+  l'écrit « Sans objet, plus dû ».
+- **La tâche planifiée de 8 h UTC** fait maintenant quatre choses, dans cet
+  ordre : les synchronisations (formations, annuaire), la planification des
+  rappels dus (`planifierRappels`), celle des rapports d'état à la qualité
+  (`planifierRapports`, chaque lundi ; voir plus bas), puis la reprise de la file
+  des mails (`reprendreEnvois`) : un rappel ou un rapport planifié part dans la
+  même exécution. **Toujours un seul cron** (`vercel.json`), à 9 h à Paris l'hiver
+  et 10 h l'été (section 6).
+- **L'export CSV compte une ligne par tentative** et vingt colonnes. Après
+  « Horodatage Firestore » viennent l'état du salarié, ses trois comptes en clair
+  (« Échecs », « Réussites », « Tentatives non terminées »), l'échéance, « Échange
+  fait le », « Échange par » — répétés sur chacune des lignes du salarié —, puis
+  « Rappel », celui de la tentative de la ligne, et, en dernière colonne,
+  « Interrompue le », qui n'est remplie que sur une tentative interrompue par la
+  clôture.
+- **Les comptes de tentatives se disent en clair** (décidé le 28 novembre 2026,
+  conception §13.8). Le résumé par salarié (`ResumeSalarie`) porte `echecs`,
+  `reussites` et `nonTerminees` (en cours, ou interrompue par la clôture), et
+  son total `tentatives` est retiré : aucun écran n'existe, et un total ne dit
+  pas ce que disent les trois comptes. L'export en fait trois colonnes, des
+  nombres nus répétés sur chaque ligne du salarié, sans « (s) ».
+  `decrireTentatives` (`src/lib/questionnaires/comptes.ts`, pur) les met en
+  une phrase : « 1 échec, 1 tentative non terminée », « 2 échecs », « 1 réussite
+  après 1 échec », « aucune tentative » ; un compte nul est omis. **La raison** :
+  un compte global se lit « il a raté deux fois », alors que le salarié a raté
+  une fois et abandonné une fois, et ces deux situations n'appellent pas la même
+  action. Trois textes du serveur écrits au hasard sont corrigés au passage :
+  la synchronisation de l'annuaire (`src/lib/airtable/annuaire.ts`), celle des
+  sujets (`src/lib/airtable/synchronisation.ts`, « 1 est enregistré », « n sont
+  enregistrés ») et la validation de l'environnement
+  (`src/lib/env/validation.ts`, « Renseignez-la » ou « Renseignez-les »).
+
+#### Les questionnaires : clôture, rapport d'état à la qualité
+
+Décidé le 26 novembre 2026, au second retour (conception, §13.7), pour la
+clôture ; le rapport d'état est décidé le 28 novembre (§13.8). Construit côté
+serveur ; chaque point est relu dans le code. L'effectif modifiable et le
+rapport final récupérable sont décidés le 30 novembre (§13.9) et construits de
+même. **Aucun écran n'existe encore.**
+
+- **La clôture ferme chaque tentative en cours**, dans la même transaction que
+  le changement de statut de l'édition (`cloreEdition`,
+  `src/lib/serveur/questionnaires.ts`). Chacune passe à `statut: 'interrompue'`,
+  avec `motifInterruption: 'cloture'` et `interrompueLe` ; ni score, ni
+  correction, ni mail, et les réponses déjà données restent telles quelles. Dans
+  six mois, un abandon se distingue ainsi d'une main coupée par la clôture.
+  L'entrée du journal d'audit compte les tentatives fermées
+  (`details.tentativesInterrompues`). **La clôture n'est jamais bloquée** : un
+  salarié qui laisse une tentative ouverte bloquerait l'audit pour toujours.
+- **Une tentative interrompue est terminale**, comme une tentative terminée.
+  `repondre` et `terminer` la refusent (`ErreurEtat`, « Votre tentative a été
+  interrompue par la clôture du questionnaire… »), `commencer` répond « clos », et
+  `lirePassation` la rend avec `interrompueLeMs` et **sans ses réponses**, qui
+  restent en base et ne sortent dans aucun export. Un `terminer` concurrent de la
+  clôture se rejoue après elle, ou elle après lui : une tentative n'est jamais à
+  la fois terminée et interrompue. Aucun rappel n'est dû après une interruption,
+  et un rappel déjà planifié passe en `caduc` (« L'édition est close. »).
+- **Un septième état, `interrompu`.** Sur l'édition close, un salarié dont la
+  tentative la plus récente a été interrompue est `rattrapageClos` s'il avait
+  échoué avant, `interrompu` sinon. Libellé du CSV : « Interrompu par la
+  clôture ».
+- **Aucune limite de 500 écritures à contourner.** Firestore ne borne plus le
+  nombre d'écritures d'une transaction : la limite est la taille de la requête,
+  10 Mio (quotas relus le 26 novembre 2026, commentaire de `cloreEdition`). Une
+  clôture écrit n + 2 documents, n étant au plus le nombre de salariés ; une
+  centaine de comptes en reste très loin. Aucun découpage n'est construit.
+- **L'avertissement de clôture** (`ResultatsEdition.cloture`) a la forme
+  `{ rattrapageAttendu, dontEnCours, enCoursSansEchec, derniereEcheance }` :
+  « 3 salariés en rattrapage attendu, dont 1 en cours de passation », et, à
+  part, le nombre de tentatives en cours sans échec antérieur, que la clôture
+  fermera aussi.
+  - `rattrapageAttendu` compte les salariés qui ont un échec, aucune réussite, et
+    soit une échéance pas encore passée, soit une tentative en cours depuis
+    l'échec **quelle que soit alors l'échéance** : l'échéance n'est pas imposée.
+    En `parEtat`, ces derniers restent `enCours` ; seul l'avertissement les
+    compte dans le rattrapage.
+  - `dontEnCours` compte ceux d'entre eux dont la tentative la plus récente est en
+    cours ; `enCoursSansEchec` compte les tentatives en cours sans échec avant
+    elles.
+  - **Invariant, sur une édition ouverte** : `dontEnCours + enCoursSansEchec`
+    vaut `compteurs.tentativesEnCours`. Chaque tentative que la clôture fermera
+    est annoncée une fois et une seule.
+  - `derniereEcheance`, **en millisecondes et sans suffixe `Ms`** (le nom suit la
+    lettre du brief), est la plus tardive des échéances **à venir** ; `null`
+    s'il n'y en a aucune. Sur une édition close, tout vaut 0 et `null`.
+  - Au passage, `compteurs.tentativesEnCours` compte les lignes `enCours`, et
+    `compteurs.tentativesInterrompues` est nouveau. `rattrapagesAttendus` et
+    `derniereEcheanceMs` n'existent plus : aucun écran ne les lisait.
+- **L'export et l'attestation** donnent une ligne à la tentative interrompue : le
+  statut « Interrompue par la clôture », aucun score, résultat, plan, mail ni
+  rappel, et l'état du salarié répété comme sur ses autres lignes. La colonne
+  « Interrompue le », la dernière, donne l'instant de la clôture (heure de Paris).
+  L'« Horodatage Firestore » est celui de la dernière réponse : la clôture ne
+  touche pas à `majLe` (commentaire de `LignePassation.majLeMs`,
+  `src/lib/questionnaires/csv.ts`). La note jointe à l'export dit qu'une
+  tentative interrompue n'a ni score ni mail, et que ses réponses restent en
+  base. Une tentative interrompue sans `motifInterruption: 'cloture'` ou sans
+  `interrompueLe` est une panne, pas une ligne.
+- **Le récapitulatif nominatif décidé le 26 novembre est supprimé** (28
+  novembre 2026, §13.8). Le mail faisait circuler une information RH sensible :
+  il nommait les salariés en échec à un questionnaire sur les violences sexistes
+  et le handicap, dans des boîtes où elle s'archive et se transfère. L'auditeur
+  demande la couverture et le traitement, pas la liste ; les noms restent dans
+  l'espace qualité. Avec lui disparaissent `mailRecapitulatif`, `{liste}` et
+  `{nombre}`, `planifierRecapitulatifs`, les marqueurs `signalements`, le type
+  d'envoi `recapitulatif` et `recapitulatifs` (compte rendu du cron et résultats).
+- **Le rapport d'état le remplace, et ne nomme personne.** Un mail par édition
+  ouverte, **chaque lundi** (date de Paris) au passage du cron de 8 h UTC, puis
+  un dernier **à la clôture**, adressé aux destinataires que porte le
+  questionnaire (`destinatairesRapport`, réglés dans l'espace qualité). Il donne le titre, la
+  date d'ouverture, la clôture prévue, le nombre de salariés concernés, ceux qui
+  ont terminé et leur pourcentage, ceux qui étaient au-dessus du seuil au premier
+  passage, ceux en rattrapage et, parmi eux, ceux dont le délai est dépassé
+  (rattrapage abandonné compris), ceux qui n'ont pas commencé, et un lien vers
+  l'écran qualité de l'édition. Un test cherche, dans l'objet et le corps entiers
+  du rapport du lundi comme de celui de la clôture, chaque nom, adresse et uid
+  d'un jeu de cinq salariés, et dans la liste `rapports` des résultats : il ne
+  trouve rien, et le détecteur a son propre test positif.
+- **Le modèle, `mailRapport`**, est le troisième texte de l'édition, exigé à
+  l'ouverture. Il accepte onze variables, toutes des chiffres, des dates ou un
+  lien : `{questionnaire}`, `{ouverteLe}`, `{cloturePrevue}`, `{concernes}`,
+  `{termines}`, `{pourcentageTermines}`, `{reussisPremierPassage}`,
+  `{enRattrapage}`, `{delaiDepasse}`, `{pasCommence}` et `{lien}`. `{prenom}`,
+  `{nom}`, `{score}`, `{seuil}` et `{echeance}` sont refusées à l'ouverture, avec
+  un message qui dit pourquoi, et de nouveau au rendu. Les chiffres sont des
+  nombres nus ; `{pourcentageTermines}` s'écrit comme `{score}` (« 33 % »).
+- **Le modèle par défaut**, `MODELE_RAPPORT_PAR_DEFAUT`, est un texte d'exemple
+  posé dans un brouillon neuf : des lignes « libellé : n », dont « Salariés
+  concernés (effectif déclaré par la qualité) : {concernes} », et en dernière
+  ligne « Ce mail ne nomme aucun salarié ». Il passe la validation ; le brouillon
+  neuf ne s'ouvre pourtant pas sans effectif. **Le texte est à valider par
+  Déthié.**
+- **L'effectif concerné et la clôture prévue** sont deux champs de l'édition.
+  `effectifConcerne`, un entier d'au moins 1, est **exigé à l'ouverture** :
+  l'outil n'a aucune liste du personnel, donc c'est la qualité qui déclare
+  combien de salariés sont concernés, et le rapport dit que l'effectif est
+  déclaré. Il n'est **pas dans l'empreinte** et reste modifiable tant que
+  l'édition est ouverte (voir « L'effectif se modifie, et se journalise »).
+  `cloturePrevueLe`, une date `AAAA-MM-JJ`, est dans l'empreinte comme le
+  modèle ; elle est facultative ; mal formée, elle donne un 400 à
+  l'enregistrement ; absente, le rapport écrit « non fixée ».
+- **Les chiffres** (`src/lib/questionnaires/rapport.ts`, pur) réemploient les
+  fonctions des résultats : les taux viennent de `tauxDesSalaries`, les états
+  d'`etatSalarie` et d'`echeanceRattrapage`. `pasCommence` vaut `max(0, effectif −
+  salariés ayant au moins une tentative)`. **`pourcentageTermines` n'est pas
+  borné** : un « 120 % » est le seul signe d'un effectif déclaré trop bas, alors
+  que `pasCommence` est borné. Ce chiffre se corrige en modifiant l'effectif,
+  sans rouvrir l'édition.
+- **Le rapport du lundi.** `planifierRapports` ne fait rien hors du lundi de
+  Paris. Il lit les tentatives par projection, sans nom ni adresse, puis une
+  transaction relit **le seul document de l'édition** : close, rien ; envoi du
+  jour déjà là, `dejaLa` ; sinon `create()` de
+  `envois/{editionId}_rapport_{AAAA-MM-JJ}`. `cloreEdition` écrit ce document :
+  les deux se sérialisent. Compte rendu : `{ planifies, dejaLa, erreurs }`. Une
+  édition illisible est journalisée et comptée en erreur, les autres passent.
+- **Le rapport de clôture.** `cloreEdition` lit désormais **toutes** les
+  tentatives dans sa transaction, avant toute écriture, calcule le rapport à
+  `Date.now()`, pris une fois, sur ces lectures et `create()` l'envoi
+  `envois/{editionId}_rapport_cloture` dans la même transaction que les
+  interruptions, l'édition et le journal. La route `clore` le confie à `after()` ;
+  la reprise le prend après le bail de cinq minutes. **S'il ne peut pas être
+  établi** (`RapportIllisible`), la clôture se fait quand même et l'édition
+  porte `rapportClotureEnEchec: { motif, le }`, écrit dans la même transaction :
+  une phrase fixe, sans donnée nominative, qui dit ce qui manque et quoi faire.
+  Les résultats l'exposent en `rapportClotureEnEchec: { motif, leMs } | null`.
+  Ce rapport peut ensuite être produit après coup (« Le rapport final se
+  récupère »).
+- **`closeLe` vient de l'horloge du serveur applicatif.** `cloreEdition` prend
+  `clotureMs = Date.now()` une fois par passage de la transaction, et
+  `Timestamp.fromMillis(clotureMs)` en fait l'instant que portent le calcul du
+  rapport, `closeLe`, `interrompueLe`, le `le` du marqueur et le `le` du journal
+  `cloture` ; `FieldValue.serverTimestamp()` n'y figure plus. C'est le principe de
+  `termineLe`, pris à `Timestamp.now()` par `terminer`. C'est ce qui garantit
+  qu'un rapport final refait donne les chiffres de la clôture : avec l'horodatage
+  du commit, une échéance tombée entre le calcul et le commit les aurait changés.
+- **L'effectif se modifie, et se journalise** (30 novembre, §13.9). Un
+  recrutement en cours de campagne change l'effectif : il n'est plus figé à
+  l'ouverture. Un seul champ, `effectifConcerne`, sur le document de l'édition ;
+  `empreinteDe` le met de côté avant de sérialiser, `ouvrirEdition` le recopie à
+  côté du statut, et seul `modifierEffectif(editionId, effectif)` le change
+  ensuite. Il exige le rôle qualité, une édition **ouverte** (409 sur un
+  brouillon, ou sur une édition close dont l'effectif est figé) et un entier d'au
+  moins 1 (422 ; 400 si ce n'est pas un nombre). Une valeur égale à celle en
+  place n'écrit rien. Sinon l'édition et une entrée de `journalAudit` s'écrivent
+  dans la même transaction : `action: 'effectif'`, `par`, `le`, `empreinte` et
+  `details: { ancien, nouveau }`. La route est `POST
+  /api/qualite/editions/{editionId}/effectif`, corps `{ effectif }`, 200 avec
+  `{ effectifConcerne }` ; le 403 passe avant le 400. Le rapport du lundi se
+  calcule dans sa transaction, sur l'édition relue : il porte l'effectif de
+  l'instant. La valeur figée du test d'empreinte est recalculée.
+- **Le changement d'effectif se dit dans le rapport** (§13.9). Après le corps du
+  modèle, sans variable à placer, une ligne par changement depuis le rapport
+  précédent de l'édition : « Effectif porté de 24 à 26 le 8 décembre. » Date de
+  Paris sans l'année, « 1er » compris, ordre chronologique, aucun nom (`par`
+  n'en sort pas). Fenêtre : après le dernier rapport de l'édition (exclu), ou
+  depuis l'ouverture, sans borne haute — tout ce que la transaction a lu, même
+  un changement validé pendant le passage du cron. Chaque envoi de rapport porte
+  `instantMs`, départ de la fenêtre suivante : `max(instant des chiffres,
+  dernier le lu)`, `closeLe` pour la clôture et le rapport final refait, qui
+  donnent donc la même ligne. Le journal et les rapports se lisent dans la
+  transaction qui lit l'effectif.
+- **L'effectif d'ouverture et de clôture vit dans le journal.** L'empreinte ne
+  l'atteste plus : l'entrée `ouverture` porte `details: { numero,
+  effectifConcerne }` et l'entrée `cloture` `{ numero, tentativesInterrompues,
+  effectifConcerne }`. `ResultatsEdition.effectif` vaut `{ courant, ouverture,
+  historique, incoherent }` : `historique` se lit dans le journal (deux égalités,
+  `editionId` et `action`, sans index composite), trié par date ; `ouverture`, dans
+  l'entrée d'ouverture, ou `null`. `incoherent` vaut `true` quand la chaîne ne se
+  tient pas — pas d'ouverture lisible, un `ancien` qui n'est pas la valeur
+  précédente, ou une valeur courante qui n'est pas la dernière : l'effectif a
+  été écrit hors de l'outil. C'est un signal, symétrique d'`empreinteVerifiee`,
+  jamais une panne.
+- **Le rapport final se récupère** (30 novembre, §13.9). Une édition close dont
+  l'envoi `envois/{editionId}_rapport_cloture` manque se répare par
+  `produireRapportFinal(editionId)`, derrière `exigerQualite`, route `POST
+  /api/qualite/editions/{editionId}/rapport-final` (204, l'envoi part par
+  `after()`). Une transaction lit l'édition, ses tentatives et l'envoi avant toute
+  écriture, puis calcule par `envoiDuRapportDeCloture` — la fonction que partagent
+  la clôture et le rapport final — à l'instant `closeLe`, avec l'effectif figé et
+  les tentatives interrompues relues comme en cours. Elle `create()` l'envoi,
+  supprime `rapportClotureEnEchec` et journalise `action: 'rapportFinal'`
+  (`details: { envoiId }`). Elle refuse en 409 une édition non close et un
+  rapport déjà présent ; si les données sont toujours illisibles, rien n'est
+  écrit, le marqueur reste, la cause va à `console.error` et le refus dit « Le
+  rapport final ne peut toujours pas être établi », avec le motif fixe. `closeLe`
+  absent est une panne, pas un refus. Les résultats portent `rapportFinal : {
+  envoiId, existe, statut, envoyeLeMs, definitif, aProduire }`, où `aProduire`
+  vaut `statut === 'close' && !existe`. Quatre causes donnent un 409 : après
+  tout 409, l'écran relit les résultats au lieu de lire le message.
+- **Les envois** du rapport, `type: 'rapport'`, portent `moment`
+  (`hebdomadaire` ou `cloture`), `jour`, `chiffres` (sept nombres, figés), `objet`
+  et `corps`, puis les champs de la file. Ni nom, ni adresse, ni uid, et pas de
+  champ `destinataire`.
+- **Les destinataires se relisent à chaque départ.** La liste du questionnaire de
+  l'édition (`destinatairesRapport`) est lue au moment de la réservation —
+  premier envoi, reprise, « Relancer » —, dans la transaction qui réserve, et non
+  figée dans le document : une adresse retirée de la liste ne reçoit plus rien,
+  parce que les destinataires se jugent à l'instant de l'envoi. Un envoi parti
+  écrit `destinatairesServis`, les adresses que le serveur a acceptées, et
+  `destinatairesRefuses`, celles qu'il a refusées avec leur code. Une liste
+  relue vide, ou qui porte une adresse mal formée ou hors du domaine, donne un
+  `echec` compté, sans connexion SMTP, et rien ne part, pas même aux autres
+  adresses : « Le questionnaire n'a aucun destinataire pour son rapport d'état.
+  Corrigez la liste dans l'espace qualité, puis relancez-le. », ou « La liste des
+  destinataires du rapport d'état contient une adresse mal formée ou hors du
+  domaine : il n'est pas parti. Corrigez la liste dans l'espace qualité, puis
+  relancez-le. » C'est une défense en profondeur : l'enregistrement les refuse
+  déjà. Le bail, les trois tentatives
+  automatiques et « Relancer » sont ceux des autres envois, et le rapport ne se
+  revérifie pas au départ. Un envoi accepte une liste : `MessageAEnvoyer.a` est une
+  adresse ou une liste, rendue dans un seul en-tête `To: a, b, c` ; chaque adresse
+  passe `estAdresseSimple`, qui refuse la virgule, l'espace et la fin de ligne
+  (`src/lib/mail/smtp.ts`).
+- **Les destinataires sont un réglage du questionnaire** (§13.9), pas une
+  variable d'environnement : une décision métier se règle dans l'interface ; un
+  contrôle d'accès ou un secret reste une variable ; un attribut qui suit une
+  personne est un champ de sa ligne Airtable. `creerQuestionnaire` initialise
+  `destinatairesRapport` avec `QUALITE_EMAILS`, normalisée et validée comme une
+  modification : une adresse refusée fait échouer la création (409, « Corrigez
+  QUALITE_EMAILS… »). Un questionnaire sans le champ se lit comme
+  `QUALITE_EMAILS` ; un champ illisible se lit `null` : la liste le signale sans
+  tomber, l'envoi échoue (compté, sans Google, « La liste des destinataires du
+  rapport d'état est illisible… »), et une modification le répare. La qualité la change par
+  `POST /api/qualite/questionnaires/{questionnaireId}/destinataires`, corps
+  `{ adresses }`, derrière `exigerQualite()` (403 avant tout 400). **Fail-closed** :
+  une seule adresse vide, mal formée ou hors du domaine, ou une liste vide, et
+  rien n'est écrit (422, l'adresse nommée : « seules les adresses du domaine
+  medere.fr sont acceptées »). Une adresse à caractère de contrôle ou invisible
+  (`harry\u200b@medere.fr`) est refusée, à l'enregistrement comme à l'envoi.
+  Normalisée (espaces, casse, doublons), la même liste — comparée comme un
+  ensemble, dans les deux sens — n'écrit rien ; sinon une écriture et une entrée `journalAudit`
+  `destinatairesRapport` (qui, quand, `ancien`, `nouveau`). `listerQuestionnaires`
+  expose la liste et son historique, lu par une seule requête sur l'action.
+- **Les destinataires ne sont pas l'accès.** Le claim `qualite` ne lit que
+  `QUALITE_EMAILS` (`calculerClaims`, à la connexion), jamais
+  `destinatairesRapport`. Retirer quelqu'un des destinataires ne lui retire pas
+  l'accès ; l'y ajouter ne le lui donne pas.
+- **Le lien et `VERCEL_PROJECT_PRODUCTION_URL`.** Le lien vaut
+  `{adresse}/qualite/editions/{editionId}` (`src/lib/serveur/rapports.ts`).
+  La documentation Vercel (« System environment variables », relue le 28
+  novembre 2026) dit de cette variable qu'elle est disponible à la construction
+  **et à l'exécution**, qu'elle donne le plus court des domaines personnalisés de
+  production, sinon le `vercel.app`, qu'elle est posée même sur une
+  prévisualisation, et qu'elle ne porte pas le protocole : le code ajoute
+  `https://`. **Elle est obligatoire en production** (`NODE_ENV ===
+  'production'`) : sans elle, le rapport échoue (`RapportIllisible`), et il
+  n'y a **jamais** de lien local dans un mail. Le garde porte sur `NODE_ENV` et
+  non sur `VERCEL`, qui est elle aussi une variable système et disparaît avec le
+  même réglage. Hors production, le repli est `http://localhost:3000`. Aucune
+  variable `URL_APPLICATION` n'est ajoutée.
+- **Le cron enchaîne** formations, annuaire, `planifierRappels`,
+  `planifierRapports`, puis la reprise. Une panne des rapports est journalisée
+  (« Planification des rapports d'état interrompue ») et dite sans détail dans la
+  réponse ; la reprise passe quand même.
+- **Ce que la qualité voit.** `resultatsEdition`, donc l'attestation, porte
+  `rapports` : une entrée par rapport, les hebdomadaires par jour puis celui de
+  la clôture, toujours le dernier, `{ envoiId, moment, jour, statut, envoyeLeMs,
+  definitif }`, sans aucune donnée nominative ; `rapportClotureEnEchec` ; `effectif`
+  et `rapportFinal`. Rien
+  n'en figure dans le CSV, ni côté salarié.
+
+#### Limites connues
+
+- **Le podium ignore le claim `commercial`.** Il lit tout `users/`, et les règles
+  Firestore ne connaissent pas ce claim. Un non-commercial qui écrirait à la main
+  dans son propre `users/{uid}` pourrait se donner une régularité et entrer au
+  podium. C'est de la triche sur ses propres données : notée, non traitée,
+  décision de Déthié du 25 novembre 2026. Tant que le parcours ne lit pas le
+  claim `commercial`, un non-commercial joue par l'interface comme tout le
+  monde, et peut donc entrer au podium par une régularité réelle.
+- **Un doublon de mail reste possible dans le pire cas.** `/api/airtable/sync`
+  porte `maxDuration = 60`. Dans le pire cas — deux synchronisations, la planification des
+  rappels et des rapports d'état, 30 s de reprise, puis une vague de 40 s partie juste avant la borne —,
+  Vercel coupe la fonction : les envois en vol restent `enCours`, le bail de cinq minutes
+  expire, et la reprise du lendemain les renvoie, en comptant une tentative.
+  Déthié l'accepte : c'est noté, pas corrigé.
+- **Une variable système absente en production fait échouer chaque rapport.**
+  C'est voulu : aucun mail ne part avec un lien local. À la clôture, l'échec se
+  voit dans les résultats (`rapportClotureEnEchec`). Pour le rapport du lundi, il
+  n'apparaît que dans le compte rendu du cron et dans les journaux. Une validation
+  au démarrage, dans `src/lib/env/serveur.ts`, le dirait plus tôt ; elle n'est
+  pas ajoutée.
+- **Le marqueur `rapportClotureEnEchec` se lève par `produireRapportFinal`,
+  pas tout seul.** Rien ne recrée le rapport de clôture sans ce geste, et il
+  n'y a pas de « Relancer » tant qu'aucun envoi n'existe. Tant que la cause (une
+  tentative illisible, la variable système absente) n'est pas réparée, l'action
+  échoue en 409 et le marqueur reste.
+- **Une tentative illisible rend tout le rapport illisible**, plutôt qu'un
+  rapport faux. À la clôture, la clôture passe alors sans rapport, et le marqueur
+  le dit ; le rapport du lundi, lui, compte l'édition en erreur.
+- **Le rapport de clôture se calcule à `Date.now()`, dans la transaction.** Si
+  elle se rejoue, les chiffres se recalculent sur la nouvelle lecture, ce qui est
+  voulu : chaque passage prend son propre instant, et celui qui est validé écrit
+  le sien dans `closeLe`. Dans la course entre la clôture et « Terminer », le rapport voit
+  `termines` à 1 ou à 0 selon l'ordre de passage.
+- **La transaction de clôture lit toutes les tentatives de l'édition.** Le SDK
+  Admin verrouille ce qu'une transaction lit : un `terminer` qui tombe pendant la
+  clôture attend sa fin, quelques dizaines de millisecondes.
+- **Aucune exemption d'index** n'est ajoutée pour `envois.chiffres`, une map de
+  sept nombres.
+- **Le test « même transaction » injecte une panne**
+  (`vi.spyOn(Transaction.prototype, 'create')`, dans
+  `tests/serveur/questionnaires.test.ts`). Le faux ne décide que de l'échec d'un
+  appel : ce qui est vérifié, c'est que la vraie transaction de l'émulateur ne
+  commet rien. Aucun moyen de faire échouer une écriture entre deux autres sans
+  injection n'a été trouvé.
+
+### Décision du 4 décembre 2026 — les mails restent en texte brut
+
+**Les trois mails des questionnaires — fin, rappel, rapport d'état — partent en
+`text/plain`, et y restent.** Ce n'est pas un report : la question est tranchée,
+et ne se rouvre pas sans un fait nouveau.
+
+Elle s'est posée sur le mail de fin de Justine, dont les listes avaient perdu
+leurs puces au collage et qu'elle avait peut-être souligné. Le texte brut ne
+connaît ni soulignement ni gras ; les listes, elles, s'y écrivent avec des
+numéros et des tirets, et c'est ainsi que le mail est saisi.
+
+Passer en HTML, avec sa version texte, coûtait un lot d'une journée et demie à
+deux : un format d'écriture à étendre (gras, listes numérotées) avec son
+analyseur et ses refus, un rendu double où chaque variable s'échappe côté HTML,
+un gabarit que les maquettes ne dessinent pas et qu'Outlook déforme, un aperçu
+fidèle dans l'éditeur, des tests et un vrai envoi vers deux messageries. **Le
+gain se limitait au rendu de quelques listes**, que les puces en texte brut
+couvrent déjà. Décidé par Déthié, sur cette analyse.
 
 ### Lot 18 — l'écran des récompenses, et l'accueil corrigé
 
@@ -2058,8 +2931,8 @@ plus qu'il ne rapporte ; il est noté pour ne pas être redécouvert.
 
 ### Les premiers tests d'écran
 
-`tests/ecrans/session-participant.test.tsx` — dix-neuf tests sur
-`SessionParticipant`, l'écran des dix téléphones. Vitest, déjà là,
+`tests/ecrans/session-participant.test.tsx` — dix-neuf tests à leur écriture,
+le 16 septembre 2026, sur `SessionParticipant`, l'écran des dix téléphones. Vitest, déjà là,
 `@testing-library/react` et `happy-dom` en plus ; pas d'émulateur, quelques
 secondes d'exécution.
 
@@ -2121,11 +2994,13 @@ sans aucun changement d'affichage — vérifié à la capture.
 
 ### Les tests d'écran, suite
 
-| Fichier | Écran | Tests |
-| --- | --- | --- |
-| `session-participant.test.tsx` | 10a · séance, côté commercial | 22 |
-| `serie.test.tsx` | 02–04 · la série et la correction | 14 |
-| `scene-projetee.test.tsx` | 10b · l'écran projeté | 5 |
+| Fichier | Écran | Tests au 16 septembre 2026 | au 25 novembre 2026 |
+| --- | --- | --- | --- |
+| `session-participant.test.tsx` | 10a · séance, côté commercial | 22 | 27 |
+| `serie.test.tsx` | 02–04 · la série et la correction | 14 | 23 |
+| `scene-projetee.test.tsx` | 10b · l'écran projeté | 5 | 13 |
+
+Le dossier `tests/ecrans/` compte vingt fichiers au 25 novembre 2026.
 
 La série et la correction couvrent ce qui se paie en points : l'ensemble
 sélectionné part entier, une réponse partielle est comptée fausse **et montre
@@ -2150,7 +3025,7 @@ La révélation du classement dure plusieurs secondes — l'exception assumée �
 `prefers-reduced-motion`. Le test **attend la mise en scène** au lieu de la
 désarmer : désarmer reviendrait à vérifier un écran que personne ne verra.
 
-### Candidats pour le lot 9
+### Candidats relevés le 16 septembre 2026
 
 **Mesurer la seconde visite.** Toutes les mesures de ce projet portent sur une
 première visite, cache vide. Ce n'est pas le régime d'usage : un commercial
@@ -2180,11 +3055,268 @@ sans qu'on regarde pourquoi.
 
 ---
 
+### Ce qui part au lot suivant — la liste entière, au 4 décembre 2026
+
+Relevée dans ce README, dans `CLAUDE.md`, dans la conception, dans le suivi du
+lot (`.superpowers/sdd/2026-11-25-questionnaires/`) et dans le code, chaque point
+vérifié dans le code le jour même. Le code ne porte aucun marqueur « à faire » :
+tout ce qui est reporté est écrit ici ou dans les sections citées. Rangée de la
+plus urgente à la moins urgente.
+
+**Urgent, ou qui le deviendra à la mise en service**
+
+1. **Un échec d'envoi ne laisse aucune trace hors de la base — fermé le
+   5 décembre 2026.** Chaque échec écrit une ligne au journal du serveur
+   (`journaliserEchec`, `src/lib/serveur/envois.ts`), motif technique entier :
+   `console.warn` tant qu'une reprise viendra, `console.error` au troisième.
+   Et l'échec est rangé dans une nature (`envois/{id}.natureErreur`,
+   `NATURES_ECHEC`) que B6 dit en clair : ce qui ne va pas, et qui prévenir
+   (`phraseEchec`, `src/lib/questionnaires/envoi.ts`). Un échec antérieur au
+   champ dit que son motif n'a pas été enregistré.
+2. **Les motifs SMTP en langage de machine.** Ils ne s'affichent plus — B6
+   montre la nature, le texte reste au journal —, mais restent écrits pour
+   une machine dans `derniereErreur`, que seule la console Firebase lit. Noté seulement dans
+   `.superpowers/sdd/2026-11-25-questionnaires/tentatives-M-report.md`
+   (« Inventaire des textes qui remontent à l'écran qualité »), jusqu'à cette
+   liste. Six textes de `src/lib/mail/smtp.ts` (l. 162 à 210) portent un code
+   SMTP, une réponse brute du serveur, un identifiant Nodemailer, un nom de
+   variable ou une adresse nominative. Restent ouverts trois points de ce
+   rapport : la formulation de « Aucun destinataire » (un texte de `smtp.ts`,
+   avec les autres), et la consigne du motif d'adresse absente, juste pour la
+   clôture mais fausse pour un rapport hebdomadaire — sans effet visible : un
+   rapport hebdomadaire non établi ne s'affiche nulle part, il se journalise.
+   Le préfixe redondant du refus de `produireRapportFinal` est fermé le
+   5 décembre 2026 (`MESSAGE_SANS_ADRESSE_RAPPORT_FINAL`). *Coût* : réécrire ces textes avec deux registres — une phrase
+   pour Justine, le détail pour le journal —, aligner les tests. *Urgence* : liée
+   au point 1 ; aucune tant que les motifs ne s'affichent pas.
+3. **La composition de séance n'a pas de message d'erreur à elle** quand
+   l'annuaire manque : elle tombe avec la banque (« Banque indisponible »).
+   Noté dans « La bascule, dans l'ordre », plus haut (« Un message d'erreur
+   explicite reste à prévoir avec les maquettes »). *Coût* : un écran d'erreur,
+   à dessiner. *Urgence* : seulement entre le déploiement et le clic sur
+   « Synchroniser » samedi — la séquence les enchaîne. Plus aucune ensuite.
+
+**À faire, sans échéance**
+
+4. **La relance Slack du mardi.** « Lot suivant — la relance hebdomadaire de
+   l'entraînement », ci-dessous ; conception §13.6 à §13.9. Rien n'est construit :
+   `CHAMPS_COMMERCIAL` (`src/lib/airtable/commerciaux.ts`) ne lit que l'adresse,
+   le nom et le statut ; `SLACK_BOT_TOKEN` n'existe nulle part. *Coût* : un lot
+   entier — application Slack, jeton de bot, deux champs de plus dans le miroir,
+   la règle des trois conditions, l'écran de ceux qui ne sont pas joignables, le
+   test du mardi dans le cron. *Prérequis côté Déthié* : créer la case
+   d'exclusion dans Airtable et en donner l'identifiant, vérifier l'accès du
+   jeton Airtable de Vercel aux deux champs. Éric n'a pas d'identifiant Slack.
+   *Urgence* : aucune technique.
+5. **Le document de réglages qualité : le jour du rapport, le nom de Vanessa,
+   le seuil et le modèle du rapport.** « Lot suivant — le document de réglages
+   qualité », ci-dessous, et `audit-constantes.md`. Vérifié : `estLundiAParis`
+   (`src/lib/serveur/rapports.ts:380`), `SEUIL_PAR_DEFAUT = 90` et
+   `MODELE_RAPPORT_PAR_DEFAUT` (`src/lib/questionnaires/modele.ts`). **Le nom
+   de Vanessa est écrit en plus d'endroits que la section ne le dit** : pas
+   seulement un message du serveur, mais l'en-tête de colonne, la case et son
+   détail dans B6 (`TableauSalaries.tsx`), l'en-tête de l'export CSV
+   (`csv.ts`), cinq messages de `questionnaires.ts`, la route de l'échange et
+   `salaries.ts`. *Coût* : un document Firestore, un écran de l'espace qualité,
+   et ces lectures ; aucune migration. *Urgence* : le jour où l'interlocutrice
+   change — et ce jour-là, un CSV exporté porte un en-tête qui ne se corrige
+   plus.
+6. **L'erreur d'hydratation de la série (React #418).** « Candidat : l'erreur
+   d'hydratation de la série », plus haut. Toujours là :
+   `useState(graineNeuve)` (`src/composants/parcours/Serie.tsx:138`) tire au
+   hasard une fois au serveur, une fois au navigateur. *Coût* : petit, semer la
+   graine au serveur ou tirer après le montage. *Urgence* : moyenne — elle est
+   en production depuis la première question publiée, et remplit le journal des
+   pannes du navigateur à chaque série, sans rien montrer à l'écran.
+7. **Les adresses `https://` cliquables dans un plan d'action.** « Lot suivant
+   — les liens d'un plan d'action », ci-dessous. `RenduPlan.tsx` ne produit
+   aucun `href`. *Coût* : petit, mais trois choix de mise en page vont d'abord
+   à Claude Design. *Urgence* : aucune ; une adresse s'affiche aujourd'hui en
+   texte.
+8. **Les deux couleurs hors jetons.** « Les deux couleurs des questionnaires
+   attendent une décision », section 7. `#005A75` et `#D6A41E` à 50 %, dans
+   `src/composants/questionnaires/jetons.ts` seulement. *Coût* : un fichier, le
+   jour où Claude Design répond. *Urgence* : aucune.
+9. **Les raccourcis clavier du quiz commercial.** « Hors périmètre, noté pour
+   plus tard », section 7 : retirés des questionnaires, à envisager dans le
+   quiz, qui se joue chaque semaine. *Coût* : des maquettes d'abord, puis la
+   gestion des touches et leur annonce. *Urgence* : aucune.
+10. **Le parcours ne vérifie pas le claim `commercial`.** `CLAUDE.md`,
+    « Règles absolues », et « Décision du 25 novembre 2026 — trois périmètres et
+    la population des commerciaux », plus haut : le claim décide de
+    l'atterrissage, mais un compte du domaine hors annuaire entre dans
+    l'entraînement. *Coût* : une garde dans la mise en page du parcours, et une
+    décision de produit sur l'écran de refus. *Urgence* : aucune, le domaine
+    reste restreint.
+
+**À mesurer, ou à trancher par d'autres**
+
+11. **La seconde visite n'a jamais été mesurée**, et le harnais remonté ne
+    mesure ni App Check ni reCAPTCHA (« Candidats relevés le 16 septembre
+    2026 » ; « Le harnais de recette »). *Coût* : un passage du harnais sur le
+    domaine réel, ce qui demande une voie sans secret qui n'existe pas encore
+    pour la production.
+12. **Le parcours de séance et l'éditeur d'une question ne sont pas mesurés**
+    (« Ce qui n'est pas mesuré, et pourquoi » : « Dû »). *Coût* : deux
+    navigateurs synchronisés pour la séance.
+13. **Les délais de l'administration ne sont pas expliqués** (« Les délais, et
+    ce qui reste non tranché »). À reprendre s'ils grandissent.
+14. **Un test de minutage instable sous charge**,
+    `tests/questions/comptages.test.ts`, « arrête d'émettre dès que l'écran est
+    quitté » (« Candidats relevés le 16 septembre 2026 »).
+15. **La forme de la formation transverse est provisoire** (`forme-5-FECA45`,
+    « La formation transverse », section 6) : à trancher par le design.
+16. **La copie du mail de fin à Justine** reste « en attente de sa réponse »
+    (conception, §11). Rien n'est construit ; ce serait un `Cc` fixe.
+
+**Hors dépôt**
+
+17. **La rotation de la clé de service et le déploiement des fonctions du
+    5 octobre restent à confirmer** (« Reste à faire, hors dépôt », ci-dessous).
+    La séquence de samedi vérifie le second (`firebase functions:list`,
+    étape 9) ; le premier se constate dans la console Google Cloud.
+
+**Écarts assumés, notés pour qu'on ne les prenne pas pour des oublis** : la
+couleur des marges de l'attestation est écrite `#302d2d` en dur dans les règles
+`@page` (`src/styles/systeme.css`), la valeur de `--neutral-100`, parce qu'une
+propriété personnalisée n'est pas assurée d'être héritée dans une zone de
+marge ; et la ligne « Effectif porté de A à B le … » du rapport reste dans le
+code (« Lot suivant — le document de réglages qualité »).
+
+**Ajouté et fermé le 5 décembre 2026 : l'archivage d'un questionnaire.**
+`archiverQuestionnaire` et `desarchiverQuestionnaire`
+(`src/lib/serveur/questionnaires.ts`), route
+`/api/qualite/questionnaires/{id}/archive`. Réversible ; refusé tant qu'une
+édition n'est pas close — un brouillon compris —, et le refus mène à elle ;
+journalisé (`archivage`, `desarchivage`) ; un questionnaire archivé ne reçoit
+plus d'édition, n'en ouvre plus, et ne déclenche plus aucun rapport d'état
+(`rapporterEdition` rend `'archive'`). Rien n'est effacé. Dans B1, une section
+repliée en bas ; dans B2, un bandeau et « Désarchiver ». Aucun dessin : bâti
+avec les composants du système, comme « Supprimer le questionnaire ».
+
+**Fermés depuis leur report, vérifiés dans le code** : les quatre mineurs
+reportés à la tâche 11 — `majLeMs` exposé, lecture des résultats en transaction
+`readOnly`, nom de fichier borné, empreinte SHA-256 du CSV au journal — et le
+préchargement de l'attestation, corrigé le 4 décembre 2026.
+
+### Lot suivant — la relance hebdomadaire de l'entraînement
+
+Décidé le 26 novembre 2026, **rien n'en est construit**. Chaque mardi à 9 h, une
+relance part aux commerciaux **qui n'ont pas joué de la semaine**, et à eux
+seuls. Elle concerne le quiz commercial, pas les questionnaires. **La question de
+l'heure est réglée** (second retour du 26 novembre, conception §13.7) : le cron
+unique à 8 h UTC portera la relance du mardi, ce qui donne 9 h à Paris l'hiver et
+10 h l'été, à l'heure près que le plan Hobby garantit (section 6). **Le canal est
+Slack** (décidé le 28 novembre 2026, conception §13.8).
+
+**Pourquoi deux canaux.** Le questionnaire réglementaire reste au mail, pour la
+trace datée qu'un auditeur peut lire ; la relance d'entraînement passe par Slack,
+parce que son seul but est d'être lue.
+
+**Vérifié le 28 novembre 2026**, par une lecture seule de la table Commerciaux
+(`tblaDpXcgiNZfcJiO`) :
+
+- l'identifiant Slack est le champ `fldSXmJ0ZQytalyGt`, un texte sur une ligne ;
+- sur les 10 commerciaux actifs, 9 ont un identifiant au format `U…`. Éric
+  Attlane (`eric@medere.fr`) n'en a pas.
+
+**Pas encore fait, contrairement à ce qu'on pourrait croire.** Le miroir
+`annuaire/commerciaux` **ne synchronise pas** ce champ : `CHAMPS_COMMERCIAL`
+(`src/lib/airtable/commerciaux.ts`) ne lit que l'adresse, le nom et le statut. Le
+lot devra synchroniser **deux champs nouveaux** dans le miroir, en lecture seule,
+comme le statut :
+
+- l'identifiant Slack (`fldSXmJ0ZQytalyGt`) ;
+- la case d'exclusion de la relance. Déthié crée ce champ dans Airtable et en
+  donne l'identifiant `fld…` avant le lot.
+
+**Le jeton Airtable de Vercel doit avoir accès à ces deux champs.** C'est à
+vérifier au démarrage du lot, pas avant.
+
+**La règle (décidée le 30 novembre 2026, conception §13.9).** Un commercial est
+relancé seulement s'il réunit les trois conditions : statut actif, **et**
+identifiant Slack présent, **et** champ d'exclusion non coché. Une seule qui
+manque, et il ne l'est pas.
+
+- **L'exclusion est un champ de la ligne du commercial dans la table
+  Commerciaux d'Airtable**, lu par le miroir comme le statut. Ce n'est ni une
+  variable d'environnement ni une constante dans le code : c'est un attribut qui
+  suit la personne (règle du 30 novembre 2026, `CLAUDE.md`, « Conventions »).
+  Vanessa aura cette case cochée. La sortir, ou en sortir quelqu'un d'autre,
+  se fait dans Airtable, sans déploiement.
+- **Cette règle rend la relance juste sans toucher à Airtable.** `eric@medere.fr`
+  est exclu faute d'identifiant. Les lignes de `justine.m@`, `olivier@` et
+  `dethie@` le sont parce qu'elles sont « Plus actif », vérifié le 30 novembre
+  2026, en lecture seule, parmi dix lignes inactives.
+- **Fail-closed sur l'absence d'identifiant** : on ne devine pas, on journalise,
+  et l'écran admin montre qui n'est pas joignable.
+
+**Côté technique, à construire** : une application Slack de l'espace Médéré, un
+jeton de bot dans `SLACK_BOT_TOKEN` (la variable n'existe pas encore), les
+portées `chat:write` et `im:write`, et `chat.postMessage` sur l'identifiant du
+commercial. **Portées et méthode à revérifier dans la documentation Slack au
+démarrage du lot.**
+
+**Le moment.** Dans le cron de 8 h UTC, le mardi, seulement à ceux qui n'ont pas
+joué de la semaine.
+
+**Vanessa** (`vanessa@medere.fr`) est une commerciale active : elle a accès au
+parcours d'entraînement et compte dans les statistiques de Noémie, comme les
+autres, et rien de cela ne change. Elle n'a pas accès à l'espace qualité : la
+case de l'échange est cochée par Justine. Elle ne reçoit pas la relance Slack,
+par la case d'exclusion cochée sur sa ligne Airtable.
+
+### Lot suivant — le document de réglages qualité
+
+Décidé le 30 novembre 2026, **rien n'en est construit**. C'est l'application de
+la règle des trois places (`CLAUDE.md`, « Conventions ») aux dernières décisions
+métier restées dans le code du lot des questionnaires. L'audit est dans
+`.superpowers/sdd/2026-11-25-questionnaires/audit-constantes.md`.
+
+Un seul document de réglages, propre à la qualité et modifiable dans son espace,
+portera d'abord :
+
+- **A — le jour du rapport d'état hebdomadaire**, aujourd'hui le lundi
+  (`estLundiAParis`, `src/lib/serveur/rapports.ts`). Le cron reste quotidien, à
+  8 h UTC : seul le test du jour lit le réglage. Aucune donnée ne dépend du
+  jour, puisque les identifiants d'envoi portent la date.
+- **B — l'interlocutrice de l'échange après un échec**, aujourd'hui « Vanessa »,
+  écrit en dur dans un message de l'espace qualité
+  (`src/lib/serveur/questionnaires.ts`). Le nom n'est stocké nulle part : la
+  base ne garde que qui a coché et quand.
+
+Pourront les y rejoindre, comme valeurs proposées aux éditions neuves :
+
+- **D — le seuil proposé**, `SEUIL_PAR_DEFAUT` = 90
+  (`src/lib/questionnaires/modele.ts`), déjà réglable édition par édition ;
+- **E — le texte d'exemple du rapport d'état**, `MODELE_RAPPORT_PAR_DEFAUT`
+  (`src/lib/questionnaires/modele.ts`), copié dans chaque édition puis édité.
+
+**Aucune migration** : aucune donnée en base ne dépend de ces valeurs. Personne
+n'a demandé à les changer, c'est pourquoi elles ne sont pas déplacées dans ce
+lot.
+
+**Ce qui reste dans le code, volontairement** : la ligne « Effectif porté de A à
+B le … » ajoutée au rapport (`src/lib/questionnaires/rapport.ts`). La rendre
+réglable demanderait un bloc répétable dans le modèle de mail, pour un gain
+minime.
+
+### Lot suivant — les liens d'un plan d'action
+
+Décidé le 30 novembre 2026, **rien n'en est construit**. Les adresses
+`https://` tapées dans un plan d'action deviennent cliquables. Schéma `https`
+seulement, jamais d'interprétation de HTML, liens ouverts avec
+`rel="noopener noreferrer"`. Aucune migration en jeu.
+
+Les trois choix de mise en page relevés par le brief des maquettes
+(`docs/maquettes-questionnaires.md`) vont à Claude Design.
+
 ### Reste à faire, hors dépôt
 
-Les trois gestes de mise en service — déploiement des fonctions (qui supprime
-l'ancienne agrégation), nettoyage des données de recette, rotation de la clé de
-service — sont prêts et documentés ; ils se font le jour de l'ouverture. La
+Des trois gestes de mise en service, le nettoyage des données de recette a été
+fait le 5 octobre 2026. Le déploiement des fonctions (qui supprime l'ancienne
+agrégation) et la rotation de la clé de service restent à confirmer (voir plus
+haut). La
 stratégie TTL sur les marqueurs d'agrégation n'a plus lieu d'être : il n'y a
 plus de marqueurs.
 
@@ -2192,7 +3324,7 @@ plus de marqueurs.
 `npm run formations:transverse -- --faire`.** Le document
 `formations/transverse-dpc` a été créé le 29 septembre 2026 dans la base
 partagée, avant que le code qui l'exempte soit en production. La tâche
-planifiée de 4 h UTC, qui tourne encore avec l'ancien code, le désactive à
+planifiée quotidienne (8 h UTC depuis le 26 novembre 2026), qui tourne encore avec l'ancien code, le désactive à
 chaque passage. Le script le remet à `actif: true` ; une fois le nouveau code
 déployé, plus rien ne le désactive.
 
@@ -2200,9 +3332,9 @@ déployé, plus rien ne le désactive.
 
 ## 9. Qualité attendue
 
-Navigation au clavier complète sur le parcours d'entraînement, avec focus visible : un commercial pressé doit pouvoir répondre sans souris. `prefers-reduced-motion` respecté. Lisible jusqu'à 375 pixels de large. Contraste suffisant y compris sur les textes secondaires.
+Navigation au clavier complète sur le parcours d'entraînement, avec focus visible : un commercial pressé doit pouvoir répondre sans souris. `prefers-reduced-motion` respecté partout, sauf la révélation du classement d'une séance (`RevelationClassement.tsx`) : exception délibérée, voir `CLAUDE.md`, « Interface ». Lisible jusqu'à 375 pixels de large. Contraste suffisant y compris sur les textes secondaires.
 
-Règles de sécurité testées à l'émulateur avant chaque déploiement. `npm run build` vert avant tout commit.
+Règles de sécurité testées à l'émulateur avant chaque déploiement. `npm run build && npm run typecheck && npm run lint && npm test` verts avant tout commit.
 
 ---
 
@@ -2214,7 +3346,7 @@ Ils ne sont pas techniques.
 
 **L'adoption.** Personne ne s'entraîne spontanément. Il faut un rituel et un sponsor côté commercial — Jordan. Sans lui, l'outil reste optionnel.
 
-**Le classement.** Un score visible par la direction transforme un outil d'apprentissage en outil d'évaluation, et les gens cessent de se tromper, donc d'apprendre. D'où le choix du privé en V1. **Révisé le 30 septembre 2026** : l'équipe pédagogique lit désormais la maîtrise de chacun, jusqu'au détail question par question, pour l'accompagner. Le risque demeure, et c'est la manière de s'en servir qui le tient : aucun classement entre commerciaux n'est publié, et aucun commercial ne voit le score d'un autre.
+**Le classement.** Un score visible par la direction transforme un outil d'apprentissage en outil d'évaluation, et les gens cessent de se tromper, donc d'apprendre. D'où le choix du privé en V1. **Révisé le 30 septembre 2026** : les administrateurs (`ADMIN_EMAILS`) lisent désormais la maîtrise de chacun, jusqu'au détail question par question, pour l'accompagner. Le risque demeure, et c'est la manière de s'en servir qui le tient : aucun classement entre commerciaux n'est publié, et aucun commercial ne voit le score d'un autre.
 
 ---
 

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Icone, type NomIcone } from '@/composants/ds/Icone';
+import { Marque } from '@/composants/ds/Marque';
 import {
   useNombreDeQuestionsServies,
   useNombreDeRatees,
@@ -13,6 +14,7 @@ import {
 import { seDeconnecter } from '@/lib/auth/connexion-client';
 import { Pastille } from '@/composants/session/Pastille';
 import { useMonAvatar } from '@/lib/session/avatar-client';
+import type { Bascule } from '@/lib/navigation/espaces';
 import { usePanneauSuperpose } from '@/lib/navigation/panneau-superpose';
 
 /**
@@ -71,14 +73,8 @@ export type Entree = {
   compteur?: 'questionsServies' | 'ratees';
 };
 
-/**
- * Passage vers l'autre espace. Absent pour un commercial, qui n'a qu'un monde.
- */
-export type Bascule = {
-  route: Route;
-  libelle: string;
-  icone: NomIcone;
-};
+/** Passage vers un autre espace : défini avec les espaces, dans `@/lib/navigation/espaces`. */
+export type { Bascule };
 
 export const NAVIGATION_ADMIN: Entree[] = [
   {
@@ -117,98 +113,8 @@ export const NAVIGATION_ADMIN: Entree[] = [
   },
 ];
 
-/**
- * La marque, et le nom du monde où l'on se trouve.
- *
- * Le libellé était « Entraînement » dans les deux coquilles, y compris dans le
- * back-office. Nommer le contexte est la moitié du travail d'une bascule : on
- * ne sait pas qu'on peut passer ailleurs si l'on ne sait pas où l'on est.
- */
-/**
- * Le signe de la marque : deux barres.
- *
- * **Tracé, et non servi.** Le fichier fourni par le design est un PNG de
- * 328 × 420 — deux barres blanches aux extrémités pleinement arrondies, rien
- * d'autre. Un dessin de cette nature se décrit en deux rectangles, et le
- * décrire vaut mieux que le servir : `public/` retombe sous le
- * `Cache-Control: max-age=0, must-revalidate` de Vercel, soit **un
- * aller-retour par visite sur tous les écrans authentifiés**, pour une marque
- * affichée à trente pixels. C'est exactement le défaut corrigé sur les polices
- * au lot de performance, et il ne se reprend pas ici.
- *
- * **Les proportions viennent du fichier, mesurées au pixel** : barres de 129
- * unités de large sur 405 de haut, séparées de 62, extrémités arrondies au
- * rayon de la demi-largeur. La boîte fait donc 320 × 405, et la maquette la
- * pose à 55 % du côté du pavé.
- */
-function MarqueMedere({ hauteur }: { hauteur: number }) {
-  return (
-    <svg
-      width={Math.round((hauteur * 320) / 405)}
-      height={hauteur}
-      viewBox="0 0 320 405"
-      fill="#fff"
-      aria-hidden="true"
-      style={{ display: 'block' }}
-    >
-      <rect x="0" y="0" width="129" height="405" rx="64.5" />
-      <rect x="191" y="0" width="129" height="405" rx="64.5" />
-    </svg>
-  );
-}
-
-export function Marque({
-  contexte,
-  taille = 30,
-  tailleLibelle = 'var(--body-sm-size)',
-  fond = 'clair',
-}: {
-  contexte: string;
-  /**
-   * Côté du pavé, en pixels. Trente dans une barre latérale ; davantage sur
-   * l'écran projeté de la salle d'attente, qui se lit à plusieurs mètres. Les
-   * barres suivent proportionnellement.
-   */
-  taille?: number;
-  tailleLibelle?: string;
-  /**
-   * Sur fond encre, le pavé plein disparaîtrait : il devient un carré translucide
-   * et le libellé passe en blanc. C'est ce que fait la maquette de connexion.
-   */
-  fond?: 'clair' | 'encre';
-}) {
-  const surEncre = fond === 'encre';
-
-  return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: Math.round(taille / 3) }}>
-      <span
-        style={{
-          width: taille,
-          height: taille,
-          flex: 'none',
-          borderRadius: Math.round(taille * 0.27),
-          background: surEncre ? 'rgba(255, 255, 255, 0.12)' : 'var(--brand-ink)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <MarqueMedere hauteur={Math.round(taille * 0.55)} />
-      </span>
-      <span
-        className="marque-libelle"
-        style={{
-          fontSize: tailleLibelle,
-          fontWeight: 600,
-          letterSpacing: '0.01em',
-          color: surEncre ? 'rgba(255, 255, 255, 0.72)' : 'var(--text-heading)',
-        }}
-      >
-        {contexte}
-      </span>
-    </span>
-  );
-}
+// Réexportée : les écrans qui l'importaient d'ici continuent de le faire.
+export { Marque };
 
 /**
  * Passage d'un monde à l'autre.
@@ -375,7 +281,7 @@ export function Coquille({
   role,
   contexte,
   entrees,
-  bascule,
+  bascules = [],
   barreReduite = 'auto',
   children,
 }: {
@@ -386,8 +292,12 @@ export function Coquille({
   contexte: string;
   /** Sections de l'espace. Chacune mène à un écran qui existe. */
   entrees: Entree[];
-  /** Passage vers l'autre espace. Omis pour qui n'a accès qu'à celui-ci. */
-  bascule?: Bascule;
+  /**
+   * Passages vers les autres espaces, dans l'ordre (`basculesDe`). Vide pour
+   * qui n'a accès qu'à celui-ci. **Une seule bascule se rend exactement comme
+   * l'ancienne prop `bascule`** : aucun conteneur ne l'entoure.
+   */
+  bascules?: readonly Bascule[];
   /** État du repli au premier rendu, lu du témoin par le serveur. */
   barreReduite?: EtatBarre;
   children: ReactNode;
@@ -503,9 +413,13 @@ export function Coquille({
             <Icone nom="close" taille={18} />
           </button>
         </div>
-        {bascule && (
-          <BasculeContexte bascule={bascule} onNavigation={() => setTiroirOuvert(false)} />
-        )}
+        {bascules.map((bascule) => (
+          <BasculeContexte
+            key={bascule.route}
+            bascule={bascule}
+            onNavigation={() => setTiroirOuvert(false)}
+          />
+        ))}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {entrees.map((entree) => {

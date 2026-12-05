@@ -116,3 +116,23 @@ Un collant se vérifie en défilant : mesurer sa position avant et après un
 défilement complet, à chaque largeur de la maquette. « Le nœud est là » et « la
 personne le voit » sont deux énoncés différents ; le second ne se déduit jamais
 du premier.
+
+## L'exception à `prefers-reduced-motion`
+
+Sortie de CLAUDE.md le 4 décembre 2026, mot pour mot.
+
+**Une seule exception à `prefers-reduced-motion`, et elle est délibérée.** La
+révélation du classement d'une séance collective
+(`src/composants/session/RevelationClassement.tsx`) garde sa mise en scène même
+quand le système demande à réduire les animations. Ailleurs — partout ailleurs —
+la préférence est respectée sans discussion.
+
+La raison : sur cet écran, **la mise en scène est la fonctionnalité**. Le rang
+personnel seul, puis le podium qui se remplit par le bas, puis le prix qui
+apparaît comme un objet : c'est ce déroulé qui fait qu'on revient le jeudi
+suivant, pas le tableau qu'il produit. Le désarmer rendrait l'écran correct et
+sans intérêt. La durée totale reste courte et rien n'y clignote.
+
+**Ne « corrigez » pas cette exception.** Elle a été demandée explicitement, après
+qu'une consigne inverse a été jugée mauvaise ici. Si elle doit tomber, c'est une
+décision de produit, pas un alignement de règle.

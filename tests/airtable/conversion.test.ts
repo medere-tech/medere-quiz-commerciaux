@@ -519,7 +519,7 @@ describe('Accord entre la validation serveur et les règles Firestore', () => {
 
 /**
  * La formation transverse n'a jamais été dans Airtable. Sans exemption, la
- * synchronisation la désactiverait à chaque passage — chaque nuit, par la
+ * synchronisation la désactiverait à chaque passage — chaque jour, par la
  * tâche planifiée — et le garde-fou la compterait comme un catalogue peuplé.
  */
 describe('Formation transverse : la synchronisation ne la touche pas', () => {

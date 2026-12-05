@@ -27,6 +27,9 @@ export default defineConfig({
     },
   },
   test: {
+    // Une seule suite de ce projet à la fois : deux suites sur un même émulateur
+    // s'effacent leurs documents (tests/aide/verrou-suite.ts, CLAUDE.md).
+    globalSetup: ['./tests/aide/verrou-suite.ts'],
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     /*
      * Les tests de bout en bout des Cloud Functions vivent à part : ils

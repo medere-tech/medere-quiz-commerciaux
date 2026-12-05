@@ -1,4 +1,5 @@
 import { lireSession } from '@/lib/auth/session-serveur';
+import { lireAnnuaire } from '@/lib/serveur/annuaire';
 import { chargerMaitriseEquipe } from '@/lib/serveur/maitrise-equipe';
 
 import { EcranFormations } from './EcranFormations';
@@ -32,5 +33,9 @@ export default async function PageFormations() {
     return parId;
   });
 
-  return <EcranFormations maitriseEquipe={maitriseEquipe} />;
+  // Comme la maîtrise d'équipe : en promesse, lue sous `Suspense` par l'écran.
+  // Le miroir de l'annuaire n'est pas une raison de retarder le référentiel.
+  const annuaire = lireAnnuaire();
+
+  return <EcranFormations maitriseEquipe={maitriseEquipe} annuaire={annuaire} />;
 }

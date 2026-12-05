@@ -36,8 +36,30 @@ export type IdentiteConnexion = {
   email: string;
   nom: string;
   photoURL: string;
+  /** Le claim `admin` attendu. */
   admin: boolean;
+  /**
+   * Le claim `commercial` attendu. **Absent tant que l'annuaire n'a jamais été
+   * synchronisé**, comme le claim lui-même : ce n'est pas un « non ».
+   */
+  commercial?: boolean;
 };
+
+/**
+ * Le rôle affiché. **Affichage seulement** : aucune règle ni aucun code n'en
+ * lit la valeur pour décider quoi que ce soit — l'autorisation passe
+ * exclusivement par les claims. Les règles le nomment parmi les champs qu'un
+ * client ne peut pas modifier, sans en valider le contenu.
+ *
+ * Annuaire jamais synchronisé : un non-administrateur reste « commercial »,
+ * comme avant les trois claims.
+ */
+export type RoleAffiche = 'admin' | 'commercial' | 'salarie';
+
+export function roleAffiche(identite: Pick<IdentiteConnexion, 'admin' | 'commercial'>): RoleAffiche {
+  if (identite.admin) return 'admin';
+  return identite.commercial === false ? 'salarie' : 'commercial';
+}
 
 /** Ce que la connexion réécrit à chaque passage : l'identité, qui peut changer côté Google. */
 export function champsDIdentite<H>(identite: IdentiteConnexion, maintenant: H) {
@@ -45,8 +67,7 @@ export function champsDIdentite<H>(identite: IdentiteConnexion, maintenant: H) {
     email: identite.email,
     nom: identite.nom,
     photoURL: identite.photoURL,
-    // Affichage seulement. L'autorisation passe exclusivement par le claim.
-    role: identite.admin ? 'admin' : 'commercial',
+    role: roleAffiche(identite),
     vuLe: maintenant,
   };
 }

@@ -1,0 +1,53 @@
+---
+paths:
+  - "firestore.rules"
+  - "firestore.indexes.json"
+  - "functions/**"
+  - "tests/**"
+  - "scripts/**"
+  - "src/instrumentation.ts"
+  - "src/lib/auth/**"
+  - "src/lib/serveur/**"
+  - "package.json"
+  - ".npmrc"
+---
+
+# Pièges connus
+
+Sorti de CLAUDE.md le 4 décembre 2026, mot pour mot. Le résumé y reste.
+
+**Custom claims non rafraîchis.** Après attribution d'un rôle, la valeur n'apparaît dans les règles qu'au rafraîchissement du jeton, jusqu'à une heure plus tard. Prévoir `getIdToken(true)` ou une reconnexion.
+
+**Quota Firestore partagé au niveau du projet.** Le quota gratuit ne couvre qu'une base par projet. Ne pas mutualiser avec un autre projet Médéré.
+
+**Blaze n'a pas de plafond de dépense.** L'alerte budgétaire est un prérequis, pas une option.
+
+**Session hybride.** Certains participants sont en visioconférence et voient l'écran partagé avec du retard. La question doit être poussée sur l'appareil de chaque participant via un écouteur temps réel, jamais dépendre de la projection.
+
+**QCM à réponses multiples.** Une réponse n'est juste que si l'ensemble sélectionné correspond exactement à l'ensemble attendu. Une réponse partielle est fausse, et l'interface doit montrer ce qui manquait.
+
+**Changer la source d'un chiffre change ce que ses écrivains peuvent fausser.** Le 1er octobre 2026, les taux d'équipe sont passés de `questionStats` (tiré des réponses) aux états par question, que le client écrit. Un état mensonger, qui ne faussait que l'affichage de son auteur, faussait dès lors ce que lit Noémie — et les règles ne liaient pas l'état à sa réponse. La relecture qui a suivi a trouvé le même défaut ailleurs : votes de séance sur n'importe quelle question, crédits de série sans jouer, assiduité sans borne, horodatages au choix (README, « Ce qu'un client écrit, et ce qui le garantit »). Règle : **un document qu'un client écrit avec un autre se vérifie avec lui** (`getAfter`/`existsAfter` sur le compagnon du lot), et **toute valeur client que lit quelqu'un d'autre que son auteur** — administrateurs, podium, classement — se lie, dans les règles, à ce dont elle découle. Avant de changer la source d'un chiffre, se demander qui écrit la nouvelle, et ce que les règles en garantissent.
+
+**Un `catch` qui rend une valeur normale efface la panne.** `lireSession` attrapait toute erreur de vérification du cookie et rendait `null` — « personne n'est connecté ». Un module introuvable prenait donc l'apparence exacte d'une session expirée : écran de connexion, aucun journal, deux déploiements perdus à chercher ailleurs. Même défaut au lot 6 sur la banque, où une liste périmée restait affichée sous un filtre en échec. Règle : un `catch` ne doit absorber que les causes qu'il sait nommer. Tout le reste remonte.
+
+**L'émulateur Firestore horodate parfois une écriture à la valeur de la validation précédente.** Mesuré le 5 octobre 2026, sur `compte-neuf.test.ts`, qui tombait au hasard une suite complète sur deux : une réponse envoyée **après** la confirmation d'un crédit recevait l'horodatage exact de ce crédit, antérieur de 4 à 9 ms à son propre envoi. La règle du crédit exige `repondueLe > creditLe`, au sens strict, et refusait. Rare en fichier isolé (1 à 2 tours sur 300), fréquent dans la suite complète (9 à 18 sur 150). **Ce n'est pas de la concurrence** : `fileParallelism: false`, les fichiers s'exécutent l'un après l'autre, et la boucle de reproduction tournait seule, simplement après les autres — c'est l'émulateur qui se dégrade au fil de la suite, pas une charge simultanée. Une première version de ce paragraphe disait « la suite tournant à côté » : c'était faux, et la configuration Vitest le disait. L'émulateur n'horodate d'ailleurs qu'à la milliseconde, la production à la microseconde. La production, elle, est censée garantir qu'une écriture validée après une autre a un horodatage strictement supérieur (garantie de Spanner, que la documentation Firestore ne formule pas : README, « Ce qui reste, dit franchement »). Règle : **un test qui dépend d'un ordre strict entre deux écritures rapprochées est fragile sur l'émulateur.** Il attend que l'horloge ait avancé, et le commentaire dit pourquoi. On ne relâche jamais la règle pour arranger l'instrument : un `>=` rouvrirait le recrédit d'une réponse déjà créditée. Et c'est le même motif que le harnais de mesure, le faux `useSearchParams` et la fixture `utilisateur()` plus haut : **l'instrument de test ment, et il ment de façon intermittente**, ce qui le rend encore plus facile à croire. Un échec qui disparaît quand on relance un fichier seul n'est pas réglé : c'est une fréquence à mesurer, en boucle et dans la suite complète.
+
+**Jamais deux suites Vitest de ce projet en même temps sur cette machine.** Deux suites sur le même émulateur — même port 8080, même projet `demo-medere-quiz` — s'effacent leurs documents l'une à l'autre : chacune vide les collections entre deux étapes, et l'autre ne retrouve plus ce qu'elle vient d'écrire. Le 1er décembre 2026, une suite complète a rendu 165 échecs dans 19 fichiers sans lien : « Cette édition n'existe pas », `PERMISSION_DENIED`, `NOT_FOUND … no entity to update`. La cause d'abord avancée — une suite de `cotation-mg` tournant à côté — était fausse : ce projet n'utilise pas Firestore, et il tournait le lendemain. **La vraie cause est dans ce projet-ci** : une suite précédente avait perdu son émulateur, mort faute de mémoire à 17 h 52, et **`firebase emulators:exec` n'a pas tué le Vitest qu'il avait lancé**. L'orphelin a continué vingt-deux minutes — son journal s'est écrit jusqu'à 18 h 14 min 54 s — et s'est branché sur l'émulateur que la suite suivante venait de démarrer sur le même port. Reproduit le 2 décembre : la même suite donne 281 sur 281 seule, 52 et 67 échecs quand deux tournent ensemble, avec la même signature. `emulators:exec` refuse bien un second émulateur sur un port pris ; il ne protège pas d'un Vitest déjà lancé qui survit au sien. Et `TaskStop` ou la fermeture d'un shell ne tuent pas non plus la JVM de l'émulateur : constaté le même jour, un émulateur arrêté restait en mémoire.
+
+Règle, tenue par le code et pas seulement par la discipline : **`tests/aide/verrou-suite.ts`**, `globalSetup` des deux configurations Vitest, prend un verrou de fichier au démarrage. Une seconde suite qui le trouve tenu par un processus vivant ne démarre pas, et dit pourquoi ; un verrou laissé par un processus mort est repris. Vérifié en conditions réelles : une seconde suite lancée pendant la suite complète s'arrête avant le premier test. Le verrou échoue du côté sûr — un numéro de processus réutilisé fait refuser à tort, jamais passer à tort. **Ce qu'il ne couvre pas** : un autre projet qui démarrerait son propre émulateur Firestore sur le port 8080 sous le même identifiant de projet. Aucun ne le fait aujourd'hui ; `cotation-mg` n'a pas d'émulateur. Après un plantage de l'émulateur, **chercher l'orphelin avant de relancer** : un `node … vitest` de ce projet et une `java … cloud-firestore-emulator` qui survivent — et n'arrêter que ceux de ce projet, jamais les processus d'un autre. C'est un instrument de plus qui ment, après les cinq ci-dessus, et le pire : **une suite verte lancée pendant qu'une autre tourne ne garde rien**, et une suite rouge accuse du code innocent.
+
+**Ce qui passe en local ne prouve pas ce qui passe au déploiement.** Deux fois déjà, un artefact vérifié d'un côté était utilisé de l'autre, sans que rien ne signale l'écart. Au lot 3, les règles publiées sur le projet Firebase étaient restées celles du mode production alors que le dépôt en portait trois cents lignes validées par l'émulateur : les tests portaient sur le fichier, pas sur le jeu déployé. Au lot 6, `functions/` compilait en local grâce à un `npm install` fait à la main dans ce dossier, et échouait sur Vercel qui n'installe que les dépendances de la racine. Toujours au lot 6, toutes les pages ont répondu 500 en production sur un `require()` de module ES refusé, au fond de la chaîne `firebase-admin` → `jwks-rsa` → `jose`, alors que le build passait et que le serveur local tournait. **Contre-exemple à garder en tête sur ce piège même : la première cause avancée — une version de Node trop ancienne — était fausse, et corriger `engines` n'a rien changé.** Le déploiement suivant a servi à le constater. La vraie cause, mesurée par une sonde dans `instrumentation.ts`, est que l'exécutant Vercel désactive `require(esm)` : `process.features.require_module` y vaut `false` sur Node 22.23. Reproduire vaut mieux que déduire, et un diagnostic qui n'a pas été reproduit reste une hypothèse — la mesure, elle, a tenu en un déploiement. À chaque fois, se demander : **ce que je viens de vérifier est-il bien ce qui sera exécuté ?** En cas de doute, reproduire les conditions du déploiement plutôt que les supposer — retirer les dépendances, relire le jeu de règles publié, mesurer sur le domaine réel, désactiver la fonctionnalité de Node dont on profite sans le savoir (`node --no-experimental-require-module`).
+
+**Un message d'erreur peut être un préfixe fixe.** « User code failed to load.
+Cannot determine backend specification. Timeout after 10000. » a désigné deux
+causes opposées à deux jours d'intervalle : la première fois un vrai échec de
+chargement — `jose` en module ES —, la seconde une simple lenteur, module
+chargé en moins d'une seconde. La CLI écrit la même phrase dans les deux cas ;
+**seule la présence de la sortie d'erreur du runtime les distingue**. Avant de
+chercher dans le code, relancer la découverte seule et lire son journal. Et se
+souvenir que `FUNCTIONS_DISCOVERY_TIMEOUT` existe : `npm run fonctions:deploy`
+le pose déjà.
+
+**Une sonde vaut mieux qu'une théorie, et elle se pose là où le code s'exécute encore.** La première sonde, placée dans un composant, n'a jamais imprimé : l'échec avait lieu au chargement du module. `register` de `instrumentation.ts` s'exécute une fois au démarrage, avant que le serveur accepte la moindre requête — c'est le point d'entrée à viser quand un import casse. Vérifier qu'une sonde est atteinte fait partie de la sonde.
+
+**`engines.node` n'est pas une formalité.** C'est ce champ que Vercel lit pour choisir la version de Node qui exécutera l'application, et il l'emporte sur le réglage du projet. Le déclarer plus bas que ce que les dépendances exigent — `>=20.9.0` quand `firebase-admin` exige `>=22` — revient à annoncer un support qu'on n'a pas. Il vaut `22.x`, et `.npmrc` porte `engine-strict=true` pour que l'écart tombe à l'installation. **Cette correction répare une déclaration fausse, elle n'a pas réparé le 500 :** ne pas la lire comme telle.
