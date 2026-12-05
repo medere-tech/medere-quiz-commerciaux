@@ -162,14 +162,20 @@ describe('comparerPopulations', () => {
   });
 });
 
-describe('le script de bascule', () => {
-  const texte = readFileSync(resolve(__dirname, '../../scripts/bascule-commerciaux.ts'), 'utf8');
+/** Le code d'un script, sans ses commentaires. */
+function codeDe(fichier: string): string {
+  const texte = readFileSync(resolve(__dirname, '../../scripts', fichier), 'utf8');
   // Les commentaires disent pourquoi le script n'écrit pas : ils peuvent citer
   // les mots interdits. Seul le code est vérifié.
-  const code = texte
+  return texte
     .split(/\r?\n/)
     .filter((ligne) => !/^\s*(\/\/|\*|\/\*)/.test(ligne))
     .join('\n');
+}
+
+// La bascule, et la lecture d'Airtable qu'elle partage avec `effacer-entrainement.ts`.
+describe.each(['bascule-commerciaux.ts', 'annuaire-airtable.ts'])('%s, en lecture seule', (fichier) => {
+  const code = codeDe(fichier);
 
   it.each([
     '.set(',
@@ -189,9 +195,13 @@ describe('le script de bascule', () => {
     expect(code).not.toContain(motif);
   });
 
-  it('n émet que des GET et finit par un verdict', () => {
-    expect(code).toContain("method: 'GET'");
-    expect(code).toContain('BASCULE POSSIBLE');
-    expect(code).toContain('BASCULE BLOQUÉE');
+});
+
+describe('le script de bascule', () => {
+  it('lit Airtable par le module partagé, en GET seul, et finit par un verdict', () => {
+    expect(codeDe('annuaire-airtable.ts')).toContain("method: 'GET'");
+    expect(codeDe('bascule-commerciaux.ts')).toContain("from './annuaire-airtable.ts'");
+    expect(codeDe('bascule-commerciaux.ts')).toContain('BASCULE POSSIBLE');
+    expect(codeDe('bascule-commerciaux.ts')).toContain('BASCULE BLOQUÉE');
   });
 });

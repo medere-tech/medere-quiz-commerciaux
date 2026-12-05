@@ -10,12 +10,9 @@
  * le texte de ce fichier pour s'en assurer.
  *
  * **Airtable, lu directement.** Le miroir `annuaire/commerciaux` n'existe pas
- * avant le premier déploiement, et ce script doit pouvoir le précéder. Il ne
- * peut pas importer `src/lib/airtable/client.ts` (`server-only`, et il lit
- * l'environnement validé de l'application) : il refait les deux lectures dont
- * il a besoin, avec le même contrat — identifiants de champs, liste `fields[]`,
- * GET seul. Le libellé de l'option « Actif » se résout par le schéma de la
- * table, comme le fait l'application.
+ * avant le premier déploiement, et ce script doit pouvoir le précéder. Les
+ * deux lectures, GET seul, vivent dans `annuaire-airtable.ts`, partagé avec
+ * `effacer-entrainement.ts`.
  *
  * **Il tourne sans résolveur d'alias** : tout ce qu'il importe l'est en chemin
  * relatif avec extension.
@@ -30,24 +27,14 @@
 import { cert, initializeApp } from 'firebase-admin/app';
 import { FieldPath, getFirestore, type Firestore } from 'firebase-admin/firestore';
 
-import {
-  CHAMPS_COMMERCIAL,
-  OPTION_ACTIF,
-  TABLE_COMMERCIAUX,
-  convertirCommerciaux,
-  type MotifEcart,
-} from '../src/lib/airtable/commerciaux.ts';
-import type { EnregistrementAirtable } from '../src/lib/airtable/contrat.ts';
+import { OPTION_ACTIF, convertirCommerciaux, type MotifEcart } from '../src/lib/airtable/commerciaux.ts';
 import { enFormation } from '../src/lib/formations/lecture.ts';
 import { CHAMPS_LISTE, enQuestionListee } from '../src/lib/questions/lecture.ts';
 import { STATUTS_SERVIS } from '../src/lib/questions/modele.ts';
 import { enEtatComplet, type EtatComplet } from '../src/lib/serie/etats.ts';
 import { comparerPopulations, type CompteObserve } from '../src/lib/statistiques/bascule.ts';
+import { exiger, lireLibelleActif, lireLignesCommerciaux } from './annuaire-airtable.ts';
 
-const RACINE_AIRTABLE = 'https://api.airtable.com/v0';
-const TAILLE_PAGE = 100;
-const PAGES_MAXIMUM = 50;
-const PAUSE_ENTRE_PAGES_MS = 250;
 const COMPTES_PAR_VAGUE = 10;
 const VALEURS_PAR_REQUETE_IN = 30;
 
@@ -57,14 +44,6 @@ const MOTIFS: Record<MotifEcart, string> = {
   horsDomaine: 'adresse hors du domaine autorisé',
   doublon: 'adresse déjà prise par une ligne précédente',
 };
-
-function exiger(nom: string): string {
-  const valeur = process.env[nom];
-  if (!valeur || valeur.trim() === '') {
-    throw new Error(`La variable ${nom} est absente de l'environnement (.env.local).`);
-  }
-  return valeur.trim();
-}
 
 function base(): Firestore {
   if (process.env.FIRESTORE_EMULATOR_HOST) {
@@ -84,87 +63,6 @@ function base(): Firestore {
       projectId: process.env.FIREBASE_ADMIN_PROJECT_ID,
     }),
   );
-}
-
-function pause(millisecondes: number): Promise<void> {
-  return new Promise((resoudre) => setTimeout(resoudre, millisecondes));
-}
-
-/** Un GET Airtable. La méthode est écrite en dur : ce script ne sait que lire. */
-async function obtenirJson(adresse: URL, libelle: string): Promise<unknown> {
-  const reponse = await fetch(adresse, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${exiger('AIRTABLE_TOKEN')}`, Accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000),
-    cache: 'no-store',
-  });
-
-  if (!reponse.ok) {
-    const detail = (await reponse.text().catch(() => '')).slice(0, 300);
-    throw new Error(`Airtable a répondu ${reponse.status} pour ${libelle}. ${detail}`.trim());
-  }
-  return (await reponse.json()) as unknown;
-}
-
-/** Les lignes de la table Commerciaux, page par page, limitées aux trois champs du contrat. */
-async function lireLignesCommerciaux(): Promise<EnregistrementAirtable[]> {
-  const lignes: EnregistrementAirtable[] = [];
-  let offset: string | undefined;
-
-  for (let pages = 0; ; pages += 1) {
-    if (pages >= PAGES_MAXIMUM) {
-      throw new Error(`Plus de ${PAGES_MAXIMUM} pages lues sans fin de pagination : c'est une boucle.`);
-    }
-
-    const adresse = new URL(`${RACINE_AIRTABLE}/${exiger('AIRTABLE_BASE_ID')}/${TABLE_COMMERCIAUX}`);
-    adresse.searchParams.append('returnFieldsByFieldId', 'true');
-    adresse.searchParams.append('pageSize', String(TAILLE_PAGE));
-    for (const champ of Object.values(CHAMPS_COMMERCIAL)) adresse.searchParams.append('fields[]', champ);
-    if (offset) adresse.searchParams.append('offset', offset);
-
-    const page = (await obtenirJson(adresse, 'la table Commerciaux')) as { records?: unknown; offset?: unknown };
-    if (!Array.isArray(page.records)) {
-      throw new Error('Réponse Airtable inattendue : aucun tableau « records ».');
-    }
-    lignes.push(...(page.records as EnregistrementAirtable[]));
-
-    if (typeof page.offset !== 'string') return lignes;
-    offset = page.offset;
-    await pause(PAUSE_ENTRE_PAGES_MS);
-  }
-}
-
-/** Le libellé actuel de l'option « Actif », retrouvé par son identifiant dans le schéma de la base. */
-async function lireLibelleActif(): Promise<string | undefined> {
-  const adresse = new URL(`${RACINE_AIRTABLE}/meta/bases/${exiger('AIRTABLE_BASE_ID')}/tables`);
-  const schema = (await obtenirJson(adresse, 'le schéma de la base')) as { tables?: unknown };
-  if (!Array.isArray(schema.tables)) {
-    throw new Error('Réponse Airtable inattendue : aucun tableau « tables ». Le jeton porte-t-il schema.bases:read ?');
-  }
-
-  type Choix = { id?: unknown; name?: unknown };
-  type Champ = { id?: unknown; options?: { choices?: unknown } };
-  const table = (schema.tables as { id?: unknown; fields?: unknown }[]).find(
-    (candidate) => candidate.id === TABLE_COMMERCIAUX,
-  );
-  if (!table || !Array.isArray(table.fields)) {
-    throw new Error(
-      `La table Commerciaux (${TABLE_COMMERCIAUX}) est absente du schéma de la base : ` +
-        `elle a été supprimée, ou le jeton n'y a pas accès.`,
-    );
-  }
-
-  const champ = (table.fields as Champ[]).find((candidat) => candidat.id === CHAMPS_COMMERCIAL.statut);
-  if (!champ) {
-    throw new Error(
-      `Le champ Statut (${CHAMPS_COMMERCIAL.statut}) est absent de la table Commerciaux : il a été supprimé.`,
-    );
-  }
-  const choix = champ.options?.choices;
-  if (!Array.isArray(choix)) return undefined;
-
-  const option = (choix as Choix[]).find((candidate) => candidate.id === OPTION_ACTIF);
-  return typeof option?.name === 'string' ? option.name : undefined;
 }
 
 async function lireComptes(firestore: Firestore): Promise<CompteObserve[]> {
