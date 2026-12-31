@@ -211,6 +211,11 @@ describe('exemplesDeQuestions', () => {
 describe('consignes pour une IA', () => {
   const markdown = consignesPourIa(CATALOGUE, new Date('2026-09-29T10:00:00Z'));
 
+  it('prévient qu’une question importée est publiée aussitôt', () => {
+    expect(markdown).toContain('Une question importée est publiée aussitôt');
+    expect(markdown).not.toMatch(/brouillon/i);
+  });
+
   it('donne un en-tête que l’import reconnaît en entier', () => {
     const entetes = blocCsv(markdown, 0)
       .split(',')

@@ -364,6 +364,9 @@ export function consignesPourIa(formations: Formation[], maintenant: Date): stri
       'd’une formation qui vous est fourni à part. Elle vérifie qu’un commercial connaît la ' +
       'formation assez bien pour en parler au téléphone.',
     '',
+    'Une question importée est publiée aussitôt : les commerciaux la voient sans autre ' +
+      'relecture. N’écrivez que ce que l’argumentaire permet de vérifier.',
+    '',
     '## Ce que vous rendez',
     '',
     '- Un tableau au format CSV, et rien d’autre : pas de phrase avant, pas de commentaire après.',

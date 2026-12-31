@@ -24,6 +24,10 @@ function erreurs(remplacements: Partial<BrouillonQuestion> = {}) {
   return resultat.valide ? [] : resultat.erreurs;
 }
 
+it('une question ajoutée à la main est publiée par défaut', () => {
+  expect(brouillonVierge().statut).toBe('publiee');
+});
+
 describe('Validation — un brouillon conforme', () => {
   it('accepte une question vrai/faux complète', () => {
     const resultat = validerQuestion(brouillon());

@@ -74,11 +74,11 @@ describe('analyserLigne — traduction', () => {
     expect(analyse.question?.bonnesReponses).toEqual(['o1', 'o2']);
   });
 
-  it('importe toujours en brouillon, jamais publié', () => {
-    // Le statut n'est pas une colonne : un lot produit en masse se relit.
+  it('importe publié (décision du 31 décembre 2026)', () => {
+    // Le statut n'est pas une colonne : la relecture se fait avant le clic.
     const analyse = analyserLigne(ligneCorrecte(), index);
 
-    expect(analyse.question?.statut).toBe('brouillon');
+    expect(analyse.question?.statut).toBe('publiee');
   });
 
   it('lit les trois formats en français comme en abrégé', () => {

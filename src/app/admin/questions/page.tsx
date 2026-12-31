@@ -16,6 +16,7 @@ import {
   TitrePage,
   Touche,
 } from '@/composants/ds/primitives';
+import { CaseACocher } from '@/composants/ds/CaseACocher';
 import { EtatErreur, EtatVide, Squelettes } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
 import {
@@ -28,22 +29,26 @@ import {
 } from '@/lib/questions/modele';
 import { chargerFormations, type Formation } from '@/lib/formations/depot';
 import {
-  chargerPageQuestions,
+  chargerPageNumerotee,
   chargerToutesLesQuestions,
   compterQuestions,
   compterQuestionsServies,
   dupliquerQuestion,
+  situerQuestion,
   supprimerQuestion,
   PLAFOND_RECHERCHE,
   type FiltresQuestions,
   type Question,
+  type Repere,
   type TriQuestions,
 } from '@/lib/questions/depot';
-import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import type { QuestionChoisie } from '@/lib/questions/actions-groupees';
+import { pageExistante } from '@/lib/pagination';
 import { authentification } from '@/lib/firebase/client';
 import { echecDeLecture, type EchecDeLecture } from '@/lib/firebase/erreurs';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
-import { ChargerPlus } from '@/composants/admin/ChargerPlus';
+import { ActionsGroupees } from '@/composants/admin/ActionsGroupees';
+import { Pagination } from '@/composants/admin/Pagination';
 import { SupprimerQuestion } from '@/composants/admin/SupprimerQuestion';
 import { sansAccentNiCasse } from '@/lib/texte';
 
@@ -71,8 +76,12 @@ const ONGLETS_STATUT = [
  */
 const ROUTE_IMPORT: Route = '/admin/import';
 
-/** Combien de lignes de plus à chaque « voir plus ». */
-const PAR_PAGE = 50;
+const PAR_PAGE = 20;
+
+const SANS_QUESTION: Question[] = [];
+const AUCUNE: ReadonlyMap<string, QuestionChoisie> = new Map();
+
+const enChoisie = ({ id, enonce, statut }: Question): QuestionChoisie => ({ id, enonce, statut });
 
 const TRIS = [
   { valeur: 'recentes', libelle: 'Modifiées en dernier' },
@@ -92,7 +101,7 @@ const DEFAUTS = {
   type: 'tous',
   statut: 'tout',
   tri: 'recentes',
-  vus: String(PAR_PAGE),
+  page: '1',
   /** Question qu'on vient de quitter : on la remet sous les yeux. */
   surligne: '',
 };
@@ -107,10 +116,19 @@ export default function PageBanque() {
   const intention = useIntentionDeNavigation();
   const champRecherche = useRef<HTMLInputElement>(null);
 
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [formations, setFormations] = useState<Formation[]>([]);
-  const [chargement, setChargement] = useState(true);
-  const [chargementSuite, setChargementSuite] = useState(false);
+  /**
+   * Ce qui est chargé, et ce que cela décrit. Une liste dont la clé n'est plus
+   * celle des filtres ne s'affiche pas ; une liste d'une autre page reste à
+   * l'écran le temps que la nouvelle arrive.
+   */
+  const [chargee, setChargee] = useState<{
+    cle: string;
+    /** `null` en recherche : tout l'ensemble filtré est là. */
+    page: number | null;
+    version: number;
+    questions: Question[];
+  }>();
+  const [formations, setFormations] = useState<Formation[]>();
   const [erreur, setErreur] = useState<EchecDeLecture>();
   const [duplicationEnCours, setDuplicationEnCours] = useState<string>();
   /*
@@ -121,11 +139,26 @@ export default function PageBanque() {
    */
   const [suppressionEnCours, setSuppressionEnCours] = useState<string>();
   /** Totaux exacts, obtenus par agrégat sans lire les documents. */
-  const [total, setTotal] = useState(0);
+  const [compte, setCompte] = useState<{ cle: string; total: number }>();
   const [totalBanque, setTotalBanque] = useState(0);
   const [totalServies, setTotalServies] = useState(0);
   const [plafondAtteint, setPlafondAtteint] = useState(false);
-  const curseur = useRef<QueryDocumentSnapshot | null>(null);
+  /** Le total du filtre, partagé entre l'en-tête et la lecture d'une page. */
+  const comptage = useRef<Promise<number | null>>(Promise.resolve(null));
+  /** Des documents dont on connaît le rang : voir `plan-de-page.ts`. */
+  const reperes = useRef<{ cle: string; connus: Repere[] }>({ cle: '', connus: [] });
+  /** La question surlignée déjà retrouvée, puis déjà ramenée sous les yeux. */
+  const situee = useRef('');
+  const montree = useRef('');
+  /** La prochaine page affichée se lit depuis le haut. */
+  const remonter = useRef(false);
+  const liste = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{
+    cle: string;
+    choisies: ReadonlyMap<string, QuestionChoisie>;
+  }>({ cle: '', choisies: AUCUNE });
+  const [actionEnCours, setActionEnCours] = useState(false);
+  const [selectionEnCours, setSelectionEnCours] = useState(false);
   const [rechargements, setRechargements] = useState(0);
 
   const { valeurs, definir, chaine } = useParametresUrl(DEFAUTS);
@@ -134,15 +167,22 @@ export default function PageBanque() {
   const type = valeurs.type;
   const statut = valeurs.statut as FiltreStatut;
   const tri = valeurs.tri as Tri;
-  const vus = entierBorne(valeurs.vus, PAR_PAGE, 1);
+  const pageDemandee = entierBorne(valeurs.page, 1, 1);
 
   /**
-   * Filtrer, chercher ou trier repose la question : on repart du haut de la
-   * liste. Continuer à afficher trois cents lignes d'un filtre qu'on vient de
-   * changer n'aurait aucun sens.
+   * Filtrer, chercher ou trier repose la question : on repart de la première
+   * page. La sélection, elle, ne survit qu'au tri : agir sur des questions
+   * qu'un nouveau filtre ne montre plus serait agir à l'aveugle.
    */
-  const filtrer = (modifications: Partial<typeof DEFAUTS>) =>
-    definir({ ...modifications, vus: String(PAR_PAGE), surligne: '' });
+  const filtrer = (modifications: Partial<typeof DEFAUTS>) => {
+    if (!('tri' in modifications)) setSelection({ cle: '', choisies: AUCUNE });
+    definir({ ...modifications, page: '1', surligne: '' });
+  };
+
+  const allerALaPage = (page: number) => {
+    remonter.current = true;
+    definir({ page: String(page), surligne: '' });
+  };
 
   /**
    * Les filtres partent dans la requête. Ce qui vaut « tous » ne s'y écrit
@@ -160,46 +200,65 @@ export default function PageBanque() {
   /** Une recherche porte sur l'ensemble filtré, pas sur la page affichée. */
   const enRecherche = recherche.trim().length > 0;
 
-  const cle = `${statut}|${type}|${formationId}|${tri}|${enRecherche}|${rechargements}`;
+  /* Un filtre vide n'est pas une banque vide : tous les brouillons publiés,
+     l'onglet « Brouillons » n'invite pas à écrire la première question. */
+  const filtree = Object.keys(filtres).length > 0;
+
+  const cleFiltre = `${statut}|${type}|${formationId}`;
+  const cleListe = `${cleFiltre}|${tri}|${enRecherche}`;
+  const cleSelection = `${cleFiltre}|${recherche.trim()}`;
+
+  /*
+   * Rien n'oblige la liste à attendre les compteurs. Les agrégats partent en
+   * même temps qu'elle et se posent dès qu'ils arrivent. Chaque compteur porte
+   * son propre `catch` : un total manquant n'est pas une raison de vider
+   * l'écran. Déclaré avant l'effet de la liste, qui lit `comptage`.
+   */
+  useEffect(() => {
+    let vivant = true;
+    const poser = <T,>(promesse: Promise<T>, appliquer: (valeur: T) => void) =>
+      promesse.then(
+        (valeur) => {
+          if (vivant) appliquer(valeur);
+          return valeur;
+        },
+        (probleme) => {
+          console.error('Compteur indisponible', probleme);
+          return null;
+        },
+      );
+
+    void poser(chargerFormations(), setFormations);
+    comptage.current = poser(compterQuestions(filtres), (total) =>
+      setCompte({ cle: cleFiltre, total }),
+    );
+    // L'en-tête décrit la banque, pas le filtre en cours ni la page chargée :
+    // compter les lignes à l'écran donnerait un chiffre faux.
+    void poser(compterQuestions({}), setTotalBanque);
+    /* Ce que l'en-tête annonce : ce qui **sort** aux commerciaux, publiées et
+       à relire. Compter les seules publiées donnerait un chiffre exact et une
+       phrase fausse. */
+    void poser(compterQuestionsServies(), setTotalServies);
+
+    return () => {
+      vivant = false;
+    };
+    // `cleFiltre` résume `filtres`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleFiltre, rechargements]);
+
+  // En recherche, changer de page ne relit rien : tout est déjà là.
+  const pageALire = enRecherche ? null : pageDemandee;
 
   useEffect(() => {
     let vivant = true;
 
     async function charger() {
-      setChargement(true);
       setErreur(undefined);
-      curseur.current = null;
-
-      /*
-       * Rien n'oblige la liste à attendre les compteurs. Les agrégats partent
-       * en même temps qu'elle et se posent dès qu'ils arrivent : le pied de
-       * liste et l'en-tête se complètent sous les yeux plutôt que de retarder
-       * les lignes. Chaque compteur porte son propre `catch` — un total
-       * manquant n'est pas une raison de vider l'écran.
-       */
-      const poser = <T,>(promesse: Promise<T>, appliquer: (valeur: T) => void) => {
-        void promesse.then(
-          (valeur) => {
-            if (vivant) appliquer(valeur);
-          },
-          (probleme) => {
-            console.error('Compteur indisponible', probleme);
-          },
-        );
-      };
-
-      poser(chargerFormations(), setFormations);
-      poser(compterQuestions(filtres), setTotal);
-      // L'en-tête décrit la banque, pas le filtre en cours ni la page chargée :
-      // compter les lignes à l'écran donnerait un chiffre faux.
-      poser(compterQuestions({}), setTotalBanque);
-      /* Ce que l'en-tête annonce : ce qui **sort** aux commerciaux, publiées et
-         à relire. Compter les seules publiées donnerait un chiffre exact et une
-         phrase fausse. */
-      poser(compterQuestionsServies(), setTotalServies);
+      if (reperes.current.cle !== cleListe) reperes.current = { cle: cleListe, connus: [] };
 
       try {
-        if (enRecherche) {
+        if (pageALire === null) {
           // Firestore ne cherche pas dans un texte : pour chercher, il faut
           // avoir sous la main l'ensemble que les filtres ont déjà réduit.
           const { questions: toutes, atteintLePlafond } = await chargerToutesLesQuestions(
@@ -207,44 +266,76 @@ export default function PageBanque() {
             tri as TriQuestions,
           );
           if (!vivant) return;
-          setQuestions(toutes);
+          setChargee({ cle: cleListe, page: null, version: rechargements, questions: toutes });
           setPlafondAtteint(atteintLePlafond);
-        } else {
-          /*
-           * Un curseur ne tient pas dans une URL. Pour que le retour depuis
-           * l'éditeur retrouve la ligne qu'on tenait — trois pages plus bas —
-           * on rejoue autant de pages que `vus` en demande. Coût : quelques
-           * requêtes séquentielles au retour, contre la banque entière avant.
-           */
-          const cumul: Question[] = [];
-          let suivant: QueryDocumentSnapshot | null = null;
-          let reste = true;
-
-          while (reste && cumul.length < Math.max(vus, PAR_PAGE)) {
-            const page = await chargerPageQuestions(
-              filtres,
-              tri as TriQuestions,
-              PAR_PAGE,
-              suivant,
-            );
-            if (!vivant) return;
-            cumul.push(...page.questions);
-            suivant = page.curseur;
-            reste = page.encore;
-          }
-
-          setQuestions(cumul);
-          curseur.current = suivant;
-          setPlafondAtteint(false);
+          return;
         }
+
+        /*
+         * Au retour de l'éditeur, on suit la question et non le numéro :
+         * l'enregistrer la fait remonter en tête de « Modifiées en dernier ».
+         * Si elle est sortie du filtre, on reste sur la page quittée.
+         */
+        if (valeurs.surligne && situee.current !== valeurs.surligne) {
+          const repere = await situerQuestion(valeurs.surligne, filtres, tri as TriQuestions).catch(
+            (probleme) => {
+              console.error('Question quittée introuvable dans la liste', probleme);
+              return null;
+            },
+          );
+          if (!vivant) return;
+          situee.current = valeurs.surligne;
+          if (repere) {
+            reperes.current.connus.push(repere);
+            const saPage = Math.floor(repere.rang / PAR_PAGE) + 1;
+            if (saPage !== pageALire) {
+              definir({ page: String(saPage) });
+              return;
+            }
+          }
+        }
+
+        /*
+         * La première page n'attend pas le total. Les autres, si : sans lui,
+         * une adresse qui demande la page 900 lirait toute la banque.
+         */
+        const total = pageALire === 1 ? null : await comptage.current;
+        if (!vivant) return;
+        if (total !== null) {
+          const page = pageExistante(pageALire, total, PAR_PAGE);
+          if (page !== pageALire) {
+            definir({ page: String(page) });
+            return;
+          }
+        }
+
+        const lue = await chargerPageNumerotee(filtres, tri as TriQuestions, {
+          page: pageALire,
+          parPage: PAR_PAGE,
+          total,
+          reperes: reperes.current.connus,
+        });
+        if (!vivant) return;
+
+        if (lue.questions.length === 0 && pageALire > 1) {
+          // La liste a raccourci depuis le comptage : on recompte.
+          const frais = await compterQuestions(filtres);
+          if (!vivant) return;
+          comptage.current = Promise.resolve(frais);
+          setCompte({ cle: cleFiltre, total: frais });
+          definir({ page: String(Math.min(pageALire - 1, pageExistante(pageALire, frais, PAR_PAGE))) });
+          return;
+        }
+
+        reperes.current.connus.push(...lue.reperes);
+        setChargee({ cle: cleListe, page: pageALire, version: rechargements, questions: lue.questions });
+        setPlafondAtteint(false);
       } catch (probleme) {
         if (!vivant) return;
-        // La liste précédente ne décrit plus le filtre demandé : la garder à
+        // La liste précédente ne décrit plus ce qui est demandé : la garder à
         // l'écran ferait passer un filtre en échec pour un filtre appliqué.
-        setQuestions([]);
+        setChargee(undefined);
         setErreur(echecDeLecture(probleme, 'la banque de questions'));
-      } finally {
-        if (vivant) setChargement(false);
       }
     }
 
@@ -252,30 +343,19 @@ export default function PageBanque() {
     return () => {
       vivant = false;
     };
-    // `cle` résume les filtres, le tri et les rechargements demandés.
+    // `cleListe` résume les filtres et le tri ; `surligne` ne se lit qu'à l'arrivée.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle]);
+  }, [cleListe, pageALire, rechargements]);
 
-  async function pageSuivante() {
-    if (chargementSuite || !curseur.current) return;
-    setChargementSuite(true);
-    try {
-      const page = await chargerPageQuestions(
-        filtres,
-        tri as TriQuestions,
-        PAR_PAGE,
-        curseur.current,
-      );
-      setQuestions((precedentes) => [...precedentes, ...page.questions]);
-      curseur.current = page.curseur;
-    } catch (probleme) {
-      setErreur(echecDeLecture(probleme, 'la banque de questions'));
-    } finally {
-      setChargementSuite(false);
-    }
-  }
+  const aJour = chargee?.cle === cleListe ? chargee : undefined;
+  const questions = aJour?.questions ?? SANS_QUESTION;
+  const chargement = !aJour && !erreur;
+  const enTransit =
+    aJour !== undefined && (aJour.version !== rechargements || (!enRecherche && aJour.page !== pageDemandee));
 
+  /** Tout relire. Les rangs connus ne valent plus rien après une écriture. */
   function recharger() {
+    reperes.current = { cle: '', connus: [] };
     setRechargements((precedents) => precedents + 1);
   }
 
@@ -296,7 +376,7 @@ export default function PageBanque() {
   }, []);
 
   const nomsFormations = useMemo(
-    () => new Map(formations.map((formation) => [formation.id, formation.nom])),
+    () => new Map((formations ?? []).map((formation) => [formation.id, formation.nom])),
     [formations],
   );
 
@@ -324,20 +404,89 @@ export default function PageBanque() {
     });
   }, [questions, recherche, nomsFormations]);
 
-  // En recherche, tout ce qui correspond est affiché : la pagination porte sur
-  // la requête serveur, pas sur le filtre du navigateur.
-  const visibles = enRecherche ? filtrees : filtrees.slice(0, vus);
+  const total = enRecherche ? filtrees.length : compte?.cle === cleFiltre ? compte.total : null;
+  const pageAffichee = enRecherche
+    ? pageExistante(pageDemandee, filtrees.length, PAR_PAGE)
+    : (aJour?.page ?? pageDemandee);
+  const visibles = enRecherche
+    ? filtrees.slice((pageAffichee - 1) * PAR_PAGE, pageAffichee * PAR_PAGE)
+    : filtrees;
+
+  /*
+   * En recherche, la page se règle en mémoire : celle de la question qu'on
+   * vient de quitter, puis la dernière si la page demandée n'existe plus. Pas
+   * avant les formations : leur nom compte dans la recherche, et une liste
+   * encore incomplète ferait perdre la bonne page.
+   */
+  useEffect(() => {
+    if (!enRecherche || !aJour || !formations) return;
+    if (valeurs.surligne && situee.current !== valeurs.surligne) {
+      situee.current = valeurs.surligne;
+      const rang = filtrees.findIndex((question) => question.id === valeurs.surligne);
+      const saPage = Math.floor(rang / PAR_PAGE) + 1;
+      if (rang >= 0 && saPage !== pageDemandee) {
+        definir({ page: String(saPage) });
+        return;
+      }
+    }
+    if (pageAffichee !== pageDemandee) definir({ page: String(pageAffichee) });
+  }, [enRecherche, aJour, formations, filtrees, valeurs.surligne, pageAffichee, pageDemandee, definir]);
 
   /**
    * Retour d'édition : la question qu'on vient de quitter est ramenée sous
-   * les yeux. Sans cela, revenir d'une correction fait rouvrir la liste en
-   * haut, et il faut retrouver à la main la ligne qu'on tenait.
+   * les yeux, une fois. Sans cela, revenir d'une correction fait rouvrir la
+   * liste en haut, et il faut retrouver à la main la ligne qu'on tenait.
    */
   useEffect(() => {
-    if (!valeurs.surligne || chargement) return;
+    if (!valeurs.surligne || montree.current === valeurs.surligne) return;
     const ligne = document.getElementById(`question-${valeurs.surligne}`);
-    ligne?.scrollIntoView({ block: 'center', behavior: 'auto' });
-  }, [valeurs.surligne, chargement, vus]);
+    if (!ligne) return;
+    montree.current = valeurs.surligne;
+    ligne.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }, [valeurs.surligne, visibles]);
+
+  /**
+   * Une page tournée se lit depuis son début. Le focus suit : resté sur
+   * « Suivant », il laisserait le clavier au bas de la liste.
+   */
+  useEffect(() => {
+    if (!remonter.current || enTransit || !liste.current) return;
+    remonter.current = false;
+    liste.current.focus({ preventScroll: true });
+    liste.current.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }, [enTransit, pageAffichee, visibles]);
+
+  const choisies = selection.cle === cleSelection ? selection.choisies : AUCUNE;
+  const listeChoisies = useMemo(() => [...choisies.values()], [choisies]);
+  const pageCochee = visibles.length > 0 && visibles.every((question) => choisies.has(question.id));
+
+  function cocher(concernees: readonly Question[], coche: boolean) {
+    const suivantes = new Map(choisies);
+    for (const question of concernees) {
+      if (coche) suivantes.set(question.id, enChoisie(question));
+      else suivantes.delete(question.id);
+    }
+    setSelection({ cle: cleSelection, choisies: suivantes });
+  }
+
+  /** Tout le filtre, pas seulement la page. En recherche, tout est déjà lu. */
+  async function selectionnerLeFiltre() {
+    if (enRecherche) return cocher(filtrees, true);
+    setSelectionEnCours(true);
+    try {
+      const { questions: toutes } = await chargerToutesLesQuestions(filtres, tri as TriQuestions);
+      // Un filtre changé entre-temps a vidé la sélection : on ne la remplit pas.
+      setSelection((precedente) =>
+        precedente.cle === cleSelection
+          ? { cle: cleSelection, choisies: new Map(toutes.map((question) => [question.id, enChoisie(question)])) }
+          : precedente,
+      );
+    } catch (probleme) {
+      setErreur(echecDeLecture(probleme, 'les questions du filtre'));
+    } finally {
+      setSelectionEnCours(false);
+    }
+  }
 
   /** Lien vers l'éditeur, en emportant de quoi revenir exactement ici. */
   const versEditeur = (identifiant: string) => {
@@ -372,20 +521,19 @@ export default function PageBanque() {
   }
 
   /**
-   * Supprimer, une fois la rangée confirmée.
-   *
-   * La question part de la liste affichée sans relire la banque : une relecture
-   * complète pour un retrait d'une ligne coûterait l'écran entier. Les
-   * compteurs d'en-tête suivent, sinon ils annonceraient une question de plus
-   * que ce que la liste montre.
+   * Supprimer, une fois la rangée confirmée. La page se relit : la première
+   * question de la suivante vient prendre la place. Les repères d'avant la
+   * question supprimée gardent leur rang, donc cette relecture reste courte.
    */
   async function supprimer(question: Question) {
     setSuppressionEnCours(question.id);
     try {
       await supprimerQuestion(question.id);
-      setQuestions((precedentes) => precedentes.filter((autre) => autre.id !== question.id));
-      setTotal((precedent) => Math.max(0, precedent - 1));
-      setTotalBanque((precedent) => Math.max(0, precedent - 1));
+      if (choisies.has(question.id)) cocher([question], false);
+      const rang = (pageAffichee - 1) * PAR_PAGE + visibles.indexOf(question);
+      const connus = reperes.current.connus.filter((repere) => repere.rang < rang);
+      recharger();
+      reperes.current = { cle: cleListe, connus };
     } catch (cause) {
       setErreur({
         texte: 'La suppression a échoué. La question est toujours en place.',
@@ -447,7 +595,7 @@ export default function PageBanque() {
           style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 240 }}
           options={[
             { valeur: 'toutes', libelle: 'Toutes les formations' },
-            ...formations
+            ...(formations ?? [])
               .filter((formation) => formation.actif)
               .map((formation) => ({ valeur: formation.id, libelle: formation.nom })),
           ]}
@@ -476,7 +624,7 @@ export default function PageBanque() {
           <Meta>
             {enRecherche
               ? `${filtrees.length} résultat${filtrees.length > 1 ? 's' : ''} sur ${questions.length} question${questions.length > 1 ? 's' : ''} filtrée${questions.length > 1 ? 's' : ''}`
-              : `${visibles.length} question${visibles.length > 1 ? 's' : ''} sur ${total}`}
+              : total !== null && `${total} question${total > 1 ? 's' : ''}`}
           </Meta>
         </span>
       </div>
@@ -501,11 +649,11 @@ export default function PageBanque() {
 
       {chargement && <Squelettes lignes={6} />}
 
-      {!chargement && !erreur && questions.length === 0 && (
+      {!chargement && !erreur && questions.length === 0 && !filtree && (
         <EtatVide
           icone="layers"
           titre="Aucune question pour le moment"
-          texte="Écrivez la première, ou collez un lot entier depuis votre tableur. Tout ce qui est importé arrive en brouillon."
+          texte="Écrivez la première, ou collez un lot entier depuis votre tableur. Une question importée est publiée aussitôt."
           actions={
             <>
               <Bouton
@@ -533,7 +681,7 @@ export default function PageBanque() {
         </Meta>
       )}
 
-      {!chargement && !erreur && questions.length > 0 && filtrees.length === 0 && (
+      {!chargement && !erreur && filtrees.length === 0 && (filtree || questions.length > 0) && (
         <EtatVide
           icone="search"
           titre="Aucune question ne correspond"
@@ -552,7 +700,39 @@ export default function PageBanque() {
       )}
 
       {!chargement && filtrees.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div
+          ref={liste}
+          className="banque-liste"
+          role="region"
+          aria-label={`Questions, page ${pageAffichee}`}
+          aria-busy={enTransit}
+          tabIndex={-1}
+          style={{ display: 'flex', flexDirection: 'column' }}
+        >
+          <div className="banque-selection-page">
+            <CaseACocher
+              coche={pageCochee}
+              disabled={actionEnCours || enTransit}
+              onChange={(coche) => cocher(visibles, coche)}
+            >
+              Sélectionner la page
+            </CaseACocher>
+            {pageCochee && total !== null && choisies.size < Math.min(total, PLAFOND_RECHERCHE) && (
+              <Bouton
+                variante="secondaire"
+                taille="sm"
+                disabled={actionEnCours || selectionEnCours || enTransit}
+                onClick={() => void selectionnerLeFiltre()}
+              >
+                {selectionEnCours
+                  ? 'Sélection…'
+                  : total > PLAFOND_RECHERCHE
+                    ? `Sélectionner les ${PLAFOND_RECHERCHE} premières questions du filtre`
+                    : `Sélectionner les ${total} questions du filtre`}
+              </Bouton>
+            )}
+          </div>
+
           <div
             className="entete-colonnes"
             style={{
@@ -566,11 +746,12 @@ export default function PageBanque() {
               color: 'var(--neutral-60)',
             }}
           >
+            <span style={{ width: 22, flex: 'none' }} />
             <span style={{ width: 82, flex: 'none' }}>Statut</span>
             <span style={{ flex: 1 }}>Question</span>
             <span style={{ width: 130, flex: 'none' }}>Format</span>
             <span style={{ width: 110, flex: 'none' }}>Modifiée</span>
-            <span style={{ width: 64, flex: 'none' }} />
+            <span style={{ width: 80, flex: 'none' }} />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -593,6 +774,15 @@ export default function PageBanque() {
                       : '1px solid transparent',
                 }}
               >
+                {/* La zone de toucher fait 44 px, la case 22 : la marge rend au dessin sa largeur. */}
+                <span className="colonne-fixe" style={{ flex: 'none', display: 'flex', margin: '0 -11px' }}>
+                  <CaseACocher
+                    coche={choisies.has(question.id)}
+                    disabled={actionEnCours}
+                    onChange={(coche) => cocher([question], coche)}
+                    libelleAccessible={`Sélectionner : ${question.enonce}`}
+                  />
+                </span>
                 <span className="colonne-fixe" style={{ width: 82, flex: 'none' }}>
                   <EtiquetteStatut ton={TONS_STATUT[question.statut] ?? 'brouillon'}>
                     {LIBELLES_STATUT[question.statut] ?? question.statut}
@@ -693,18 +883,32 @@ export default function PageBanque() {
             ))}
           </div>
 
-          <ChargerPlus
-            affichees={visibles.length}
-            total={enRecherche ? filtrees.length : total}
-            parPage={PAR_PAGE}
-            nom="questions"
-            onPlus={() => {
-              definir({ vus: String(vus + PAR_PAGE) });
-              void pageSuivante();
-            }}
-          />
+          {total !== null && (
+            <Pagination
+              page={pageAffichee}
+              total={total}
+              parPage={PAR_PAGE}
+              nom="questions"
+              onPage={allerALaPage}
+            />
+          )}
         </div>
       )}
+
+      <ActionsGroupees
+        choisies={listeChoisies}
+        enCours={actionEnCours}
+        onEnCours={setActionEnCours}
+        onVider={() => setSelection({ cle: cleSelection, choisies: AUCUNE })}
+        onTerminee={(restantes, modifie) => {
+          setSelection((precedente) =>
+            precedente.cle === cleSelection
+              ? { cle: cleSelection, choisies: new Map(restantes.map((question) => [question.id, question])) }
+              : precedente,
+          );
+          if (modifie) recharger();
+        }}
+      />
     </div>
   );
 }

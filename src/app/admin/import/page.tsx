@@ -14,6 +14,7 @@ import {
   TitreSection,
   ZoneDeTexte,
 } from '@/composants/ds/primitives';
+import { Avis } from '@/composants/ds/Avis';
 import { Confirmation, EtatErreur, EtatVide, Squelettes } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
 import { chargerFormations, type Formation } from '@/lib/formations/depot';
@@ -54,7 +55,9 @@ import {
  * 2. **Une erreur se corrige là où elle s'affiche.** La prévisualisation est
  *    modifiable : renvoyer Noémie dans son tableur pour une formation mal
  *    orthographiée, c'est lui faire refaire le collage entier.
- * 3. **Tout arrive en brouillon.** Un lot produit par une IA se relit.
+ * 3. **Tout arrive publié** (décision du 31 décembre 2026). La relecture se
+ *    fait ici, avant le clic, et l'écran dit que les commerciaux verront les
+ *    questions aussitôt.
  */
 
 type Filtre = 'toutes' | 'pretes' | 'erreur';
@@ -407,7 +410,8 @@ export default function PageImport() {
           {rapport && (
             <Confirmation>
               {rapport.ecrites} question{rapport.ecrites > 1 ? 's' : ''} importée
-              {rapport.ecrites > 1 ? 's' : ''} en brouillon
+              {rapport.ecrites > 1 ? 's' : ''} et publiée
+              {rapport.ecrites > 1 ? 's' : ''}
               {rapport.echouees.length > 0
                 ? ` · ${rapport.echouees.length} écriture${rapport.echouees.length > 1 ? 's' : ''} en échec`
                 : ''}
@@ -415,6 +419,14 @@ export default function PageImport() {
           )}
 
           {erreurImport && <EtatErreur titre="Import interrompu" texte={erreurImport} />}
+
+          {pretes.length > 0 && !importEnCours && (
+            <Avis ton="neutre">
+              {pretes.length > 1
+                ? `Ces ${pretes.length} questions seront publiées dès l’import : les commerciaux les verront aussitôt. Relisez-les avant.`
+                : 'Cette question sera publiée dès l’import : les commerciaux la verront aussitôt. Relisez-la avant.'}
+            </Avis>
+          )}
 
           <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
             <Bouton
@@ -441,7 +453,7 @@ export default function PageImport() {
 
           {rapport && rapport.ecrites > 0 && (
             <Bouton variante="fantome" href="/admin/questions">
-              Voir les brouillons dans la banque
+              Voir les questions dans la banque
             </Bouton>
           )}
         </div>
@@ -722,7 +734,7 @@ function Analyse({
           textWrap: 'pretty',
         }}
       >
-        {"Les lignes en erreur se corrigent ici même. Elles ne bloquent pas l’import des autres, et tout ce qui entre arrive en brouillon."}
+        {"Les lignes en erreur se corrigent ici même. Elles ne bloquent pas l’import des autres, et tout ce qui entre est publié aussitôt."}
       </p>
       {sansDifficulte > 0 && (
         <Meta style={{ display: 'block', marginTop: 10, fontSize: 12 }}>
@@ -866,7 +878,7 @@ function LignePrevisualisation({
 
         <span style={{ width: COLONNES_TABLEAU.statut, flex: 'none', paddingTop: 1 }}>
           {importee ? (
-            <EtiquetteStatut ton="brouillon">Importée</EtiquetteStatut>
+            <EtiquetteStatut ton="publiee">Importée</EtiquetteStatut>
           ) : enErreur ? (
             <EtiquetteStatut ton="erreur">À corriger</EtiquetteStatut>
           ) : (

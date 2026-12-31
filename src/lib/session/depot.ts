@@ -997,6 +997,24 @@ export async function seancesAVenirContenant(questionId: string): Promise<Sessio
     .filter((seance) => aVenir.includes(seance.statut));
 }
 
+/**
+ * Les séances encore à jouer qui contiennent au moins une de ces questions.
+ *
+ * La même garde que `seancesAVenirContenant`, pour une suppression groupée :
+ * une requête par question en ferait trois cents. On lit donc les séances à
+ * venir, une poignée, et on compare ici.
+ */
+export async function seancesAVenirContenantUne(questionIds: readonly string[]): Promise<Session[]> {
+  const aVenir: StatutSession[] = ['attente', 'encours', 'pause'];
+  const instantane = await getDocs(
+    query(collection(baseDeDonnees(), 'sessions'), where('statut', 'in', aVenir)),
+  );
+  const cherchees = new Set(questionIds);
+  return instantane.docs
+    .map((document) => lireSession(document.id, document.data()))
+    .filter((seance) => seance.questionIds.some((identifiant) => cherchees.has(identifiant)));
+}
+
 /* ------------------------------------------------- arrêter, suspendre */
 
 /**
