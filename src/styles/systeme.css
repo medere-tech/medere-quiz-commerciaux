@@ -8957,3 +8957,169 @@ html.apercu-q-page-cadre {
     color: #302d2d;
   }
 }
+
+/* ------------------------------------ pagination et actions groupées (banque) */
+
+.pagination {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) 0 var(--space-2);
+}
+
+.pagination-commandes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.pagination-numeros {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pagination-numero,
+.pagination-saut {
+  min-width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: var(--body-sm-size);
+  color: var(--text-heading);
+}
+
+.pagination-numero {
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+}
+
+.pagination-numero:hover {
+  background: var(--surface-card);
+}
+
+.pagination-numero[aria-current='page'] {
+  background: var(--neutral-100);
+  color: var(--text-inverse);
+  font-weight: 600;
+  cursor: default;
+}
+
+.banque-liste {
+  scroll-margin-top: 84px;
+}
+
+/* Reçoit le focus quand une page se tourne : ce n'est pas une commande. */
+.banque-liste:focus {
+  outline: none;
+}
+
+.banque-liste[aria-busy='true'] .ligne-tableau {
+  opacity: 0.55;
+}
+
+/* Une commande atteinte au clavier ne s'arrête pas sous la barre collante. */
+.banque-liste :is(button, input) {
+  scroll-margin-block: 96px 240px;
+}
+
+.banque-selection-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 44px;
+  padding: 0 20px var(--space-2);
+}
+
+.banque-selection-page .case-a-cocher {
+  align-items: center !important;
+}
+
+/*
+ * Collante, et dernier enfant de la page : son conteneur est tout l'écran,
+ * elle n'en sort donc jamais et ne recouvre rien en fin de défilement.
+ */
+.actions-groupees {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 14px 20px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+.actions-groupees-rangee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.actions-groupees-nombre {
+  font-size: var(--body-md-size);
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.actions-groupees-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.actions-groupees-echecs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 22vh;
+  margin: 8px 0;
+  overflow-y: auto;
+  color: var(--text-heading);
+}
+
+@media (max-width: 760px) {
+  /* Les numéros prennent la première rangée, les deux boutons la seconde. */
+  .pagination-numeros {
+    flex: 1 1 100%;
+    order: -1;
+    justify-content: center;
+  }
+
+  .banque-selection-page {
+    padding-inline: 0;
+  }
+
+  .actions-groupees {
+    padding: 12px;
+  }
+
+  .actions-groupees-boutons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .actions-groupees-boutons button {
+    padding-inline: 8px !important;
+    font-size: var(--body-sm-size) !important;
+  }
+
+  .actions-groupees-boutons button:last-child {
+    grid-column: 1 / -1;
+  }
+}

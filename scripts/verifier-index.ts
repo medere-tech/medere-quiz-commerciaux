@@ -68,6 +68,27 @@ const VERIFICATIONS: Verification[] = [
     lot: 'lot 3',
     requete: (base) => base.collection('questions').orderBy('enonce'),
   },
+  /*
+   * Les pages numérotées lisent aussi à rebours (`limitToLast`), ce qui envoie
+   * la requête inversée. Par date, c'est l'autre tri, déjà vérifié avec chaque
+   * filtre. Par énoncé, seule la banque sans filtre le fait (`seLitARebours`,
+   * `src/lib/questions/depot.ts`).
+   */
+  {
+    nom: 'banque sans filtre, par énoncé décroissant',
+    lot: 'Noémie 1/2',
+    requete: (base) => base.collection('questions').orderBy('enonce', 'desc'),
+  },
+  {
+    nom: 'rang d’une question dans la banque filtrée, par date puis identifiant',
+    lot: 'Noémie 1/2',
+    requete: (base) =>
+      base
+        .collection('questions')
+        .where('statut', '==', 'publiee')
+        .orderBy('modifieeLe', 'desc')
+        .orderBy('__name__', 'desc'),
+  },
   {
     nom: 'banque filtrée par statut, par date',
     lot: 'lot 3',

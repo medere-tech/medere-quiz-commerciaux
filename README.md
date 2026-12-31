@@ -593,6 +593,22 @@ Les dérogations (`fieldOverrides`) désactivent l'indexation automatique de `op
 
 Les index à champ unique restent automatiques : `questions.statut`, `questions.modifieeLe`, `questions.enonce`, `formations.nom` et les autres tris simples n'ont rien à déclarer ici.
 
+### Les pages numérotées de la banque
+
+Firestore ne sait pas aller à la page 5 : il part d'un document connu. L'écran
+retient donc le rang des documents qu'il a lus et part du plus proche, dans un
+sens ou dans l'autre (`src/lib/questions/plan-de-page.ts`). Une page voisine, la
+première et la dernière coûtent vingt lectures au plus ; une page du milieu ouverte par son
+adresse, la moitié de la liste filtrée au pire. **Une exception** : triée par
+énoncé avec un filtre, la liste ne se lit qu'en avant, faute d'index dans
+l'autre sens, et sa dernière page relit tout le filtre. L'index n'a pas été
+ajouté : sept de plus pour un cas rare.
+
+**Les actions groupées écrivent une question à la fois, huit de front**
+(`src/lib/questions/actions-groupees.ts`). Un lot Firestore passe pourtant les
+règles, mesuré sur l'émulateur jusqu'à 300 mises à jour ; mais une seule
+question refusée le fait échouer en entier, sans dire laquelle.
+
 ### Ce qui reste au navigateur, et pourquoi
 
 **La recherche plein texte.** Firestore ne sait pas chercher dans un texte :
@@ -1120,9 +1136,9 @@ Elle était invisible tant que la base ne servait aucune question : les deux ren
 ### Le back-office (`ADMIN_EMAILS`)
 
 `/admin` — renvoie sur la banque.
-`/admin/questions` — banque filtrable par formation, type et statut, avec recherche sur l'énoncé.
+`/admin/questions` — banque filtrable par formation, type et statut, avec recherche sur l'énoncé, vingt questions par page. Les cases cochées ouvrent les actions groupées : publier, marquer à relire, repasser en brouillon, supprimer.
 `/admin/questions/[id]` — éditeur adapté aux trois types. Le champ contexte n'apparaît que pour les mises en situation. L'explication est obligatoire : la validation refuse un enregistrement sans elle.
-`/admin/import` — **la fonction la plus importante du back-office.** Les questions sont produites en lot avec une IA, elles ne seront jamais saisies une par une. Collage de tableur ou CSV, prévisualisation ligne par ligne avec erreurs localisées, correction dans la prévisualisation, import. Tout arrive en brouillon. Un import partiellement invalide importe les lignes correctes et détaille les autres, il n'échoue pas en bloc.
+`/admin/import` — **la fonction la plus importante du back-office.** Les questions sont produites en lot avec une IA, elles ne seront jamais saisies une par une. Collage de tableur ou CSV, prévisualisation ligne par ligne avec erreurs localisées, correction dans la prévisualisation, import. **Tout arrive publié**, donc visible des commerciaux aussitôt, et l'écran le dit avant le clic (décision du 31 décembre 2026 ; auparavant, tout arrivait en brouillon). La relecture se fait dans la prévisualisation. Une question ajoutée à la main est publiée par défaut elle aussi ; une copie faite par « Dupliquer » reste en brouillon. Un import partiellement invalide importe les lignes correctes et détaille les autres, il n'échoue pas en bloc.
 `/admin/formations` — le catalogue synchronisé, la maîtrise d'équipe par formation, le bouton « Synchroniser » et l'annuaire des commerciaux.
 `/admin/statistiques` — questions classées par taux d'échec, calculé sur les états des commerciaux suivis et rendu en totaux sans nom, et le bloc « Maîtrise par commercial ».
 `/admin/statistiques/commerciaux/[uid]` — le suivi d'un commercial, formation par formation et question par question.

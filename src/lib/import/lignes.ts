@@ -27,10 +27,10 @@ import { ANGLES, reconnaitreAngle } from '@/lib/questions/angles';
  * d'options non vides — vient de `validerQuestion`. Ce qui est écrit ici ne
  * concerne que ce qu'elle ne peut pas savoir : comment lire une cellule.
  *
- * **Tout arrive en brouillon.** Le statut n'est pas une colonne et ne le sera
- * pas. Un lot produit par une IA se relit avant d'entrer dans les séries ;
- * laisser l'import publier directement supprimerait la seule relecture du
- * processus.
+ * **Tout arrive publié** (décision de Déthié, 31 décembre 2026 ; auparavant,
+ * tout arrivait en brouillon). Le statut n'est pas une colonne et ne le sera
+ * pas. La relecture se fait donc avant l'import, dans la prévisualisation, et
+ * l'écran le dit avant le clic.
  */
 
 /** Même normalisation que pour les en-têtes : sans accent, sans casse, sans ponctuation. */
@@ -285,8 +285,8 @@ export function analyserLigne(
     formationIds,
     theme: angle ?? valeurs.theme,
     difficulte,
-    // Jamais publiée par un import : la relecture n'est pas facultative.
-    statut: 'brouillon',
+    // Visible des commerciaux dès l'import (décision du 31 décembre 2026).
+    statut: 'publiee',
     sourceFiche: valeurs.sourceFiche,
     sourceVersion: valeurs.sourceVersion,
   };

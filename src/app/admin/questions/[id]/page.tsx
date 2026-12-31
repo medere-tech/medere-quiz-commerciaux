@@ -399,7 +399,9 @@ export default function PageEditeur() {
               * risquerait de croire l'inverse.
               */}
             <Meta style={{ fontSize: 12 }}>
-              {brouillon.statut === 'publiee'
+              {creation && brouillon.statut === 'publiee'
+                ? 'Elle entrera dans les séries dès que vous cliquerez sur « Publier ».'
+                : brouillon.statut === 'publiee'
                 ? 'Cette question entre dans les séries.'
                 : brouillon.statut === 'aRelire'
                   ? 'Elle entre toujours dans les séries : le marquage est une note de travail. Pour la retirer, enregistrez-la en brouillon.'

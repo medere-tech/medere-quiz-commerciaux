@@ -195,7 +195,10 @@ export type QuestionAEcrire = {
   sourceVersion?: string;
 };
 
-/** Brouillon vierge, pour la création d'une question. */
+/**
+ * La saisie vierge d'une question neuve. Son statut par défaut est « publiée »
+ * (décision du 31 décembre 2026) ; l'éditeur permet d'en choisir un autre.
+ */
 export function brouillonVierge(): BrouillonQuestion {
   return {
     type: 'vf',
@@ -209,7 +212,7 @@ export function brouillonVierge(): BrouillonQuestion {
     formationIds: [],
     theme: '',
     difficulte: 1,
-    statut: 'brouillon',
+    statut: 'publiee',
     sourceFiche: '',
     sourceVersion: '',
   };

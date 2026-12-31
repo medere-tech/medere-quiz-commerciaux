@@ -5,23 +5,28 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
+  endBefore,
   getCountFromServer,
   getDoc,
   getDocs,
   limit,
+  limitToLast,
   orderBy,
   query,
   serverTimestamp,
   startAfter,
+  startAt,
   updateDoc,
   where,
+  type DocumentSnapshot,
   type QueryConstraint,
   type QueryDocumentSnapshot,
-
 } from 'firebase/firestore';
 
 import { baseDeDonnees } from '@/lib/firebase/firestore';
 import { enQuestion, type Question } from '@/lib/questions/lecture';
+import { planDePage } from '@/lib/questions/plan-de-page';
 import { normaliserEnonce } from '@/lib/texte';
 import {
   explicationAChange,
@@ -46,7 +51,7 @@ export type { Question } from '@/lib/questions/lecture';
  * Charger la banque entière à chaque ouverture était tenable à seize
  * questions ; à trois cents, chaque visite téléchargerait la base. Statut,
  * format, formation et tri partent donc dans la requête, et la liste se
- * pagine par curseur.
+ * lit par pages, depuis un document connu (`chargerPageNumerotee`).
  *
  * **La recherche plein texte reste au navigateur.** Firestore ne sait pas
  * chercher dans un texte : ni sous-chaîne, ni insensibilité aux accents, ni
@@ -105,7 +110,7 @@ function contraintes(filtres: FiltresQuestions, tri: TriQuestions): QueryConstra
 }
 
 /** Une page de la banque, filtrée et triée par Firestore. */
-export async function chargerPageQuestions(
+async function chargerPageQuestions(
   filtres: FiltresQuestions,
   tri: TriQuestions,
   taille: number,
@@ -127,6 +132,104 @@ export async function chargerPageQuestions(
     curseur: instantane.docs.at(-1) ?? null,
     encore: instantane.size === taille,
   };
+}
+
+/** Un document de la liste filtrée et triée, et son rang compté depuis zéro. */
+export type Repere = { rang: number; document: DocumentSnapshot };
+
+/**
+ * La liste se lit-elle aussi depuis la fin ?
+ *
+ * `limitToLast` envoie à Firestore la requête inversée, qui veut son propre
+ * index. Par date, les deux sens sont déclarés, avec ou sans filtre. Par
+ * énoncé, seul le sens alphabétique l'est dès qu'un filtre s'ajoute : on lit
+ * alors toujours en avant. **L'émulateur accepte tout** : une erreur ici ne se
+ * verrait qu'en production.
+ */
+function seLitARebours(filtres: FiltresQuestions, tri: TriQuestions): boolean {
+  return tri !== 'alpha' || !(filtres.statut || filtres.type || filtres.formationId);
+}
+
+/**
+ * Une page numérotée de la banque, lue depuis le repère le plus proche
+ * (`plan-de-page.ts`). Rend aussi les repères de cette page, qui rendront la
+ * suivante et la précédente aussi peu chères.
+ */
+export async function chargerPageNumerotee(
+  filtres: FiltresQuestions,
+  tri: TriQuestions,
+  { page, parPage, total, reperes }: { page: number; parPage: number; total: number | null; reperes: readonly Repere[] },
+): Promise<{ questions: Question[]; reperes: Repere[] }> {
+  const debut = (page - 1) * parPage;
+  const plan = planDePage({ debut, parPage, total, reperes, rebours: seLitARebours(filtres, tri) });
+  const lire = async (...bornes: QueryConstraint[]) =>
+    (await getDocs(query(collection(baseDeDonnees(), 'questions'), ...contraintes(filtres, tri), ...bornes))).docs;
+
+  let documents: QueryDocumentSnapshot[];
+  if (plan.sens === 'avant') {
+    const depart = plan.depuis
+      ? [plan.inclus ? startAt(plan.depuis.document) : startAfter(plan.depuis.document)]
+      : [];
+    documents = (await lire(...depart, limit(plan.limite))).slice(plan.saut);
+  } else if (plan.sens === 'arriere') {
+    const arret = plan.depuis ? [endBefore(plan.depuis.document)] : [];
+    documents = (await lire(...arret, limitToLast(plan.limite))).slice(0, parPage);
+  } else {
+    const [avant, apres] = await Promise.all([
+      lire(endBefore(plan.depuis.document), limitToLast(plan.avant)),
+      lire(startAt(plan.depuis.document), limit(plan.apres)),
+    ]);
+    documents = [...avant, ...apres];
+  }
+
+  const premier = documents[0];
+  const dernier = documents.at(-1);
+  return {
+    questions: documents.map((document) => enQuestion(document.id, document.data())),
+    reperes:
+      premier && dernier
+        ? [
+            { rang: debut, document: premier },
+            { rang: debut + documents.length - 1, document: dernier },
+          ]
+        : [],
+  };
+}
+
+/**
+ * Où se trouve cette question dans la liste filtrée et triée, ou `null` si elle
+ * n'y est pas — supprimée, ou sortie du filtre.
+ *
+ * Le rang est un comptage de ce qui la précède : une unité de lecture par
+ * millier, plus le document lui-même.
+ *
+ * Le tri par identifiant est écrit en toutes lettres : Firestore l'ajoute de
+ * lui-même à une lecture, mais le SDK l'omet d'un comptage, qui refuse alors
+ * le repère (« Cursor has too many values »). Même sens que le tri, donc même
+ * index.
+ */
+export async function situerQuestion(
+  identifiant: string,
+  filtres: FiltresQuestions,
+  tri: TriQuestions,
+): Promise<Repere | null> {
+  const document = await getDoc(doc(baseDeDonnees(), 'questions', identifiant));
+  if (!document.exists()) return null;
+
+  const question = enQuestion(document.id, document.data());
+  if (filtres.statut && question.statut !== filtres.statut) return null;
+  if (filtres.type && question.type !== filtres.type) return null;
+  if (filtres.formationId && !question.formationIds.includes(filtres.formationId)) return null;
+
+  const avant = await getCountFromServer(
+    query(
+      collection(baseDeDonnees(), 'questions'),
+      ...contraintes(filtres, tri),
+      orderBy(documentId(), tri === 'recentes' ? 'desc' : 'asc'),
+      endBefore(document),
+    ),
+  );
+  return { rang: avant.data().count, document };
 }
 
 /**
