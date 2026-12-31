@@ -86,6 +86,18 @@ export function jourIsoParis(instantMs: number): string {
   return new Date(muraleParis(instantMs)).toISOString().slice(0, 10);
 }
 
+/** Les jours de la semaine qui déclenchent quelque chose, comptés comme `getUTCDay` : dimanche vaut 0. */
+export const LUNDI = 1;
+export const MARDI = 2;
+
+/**
+ * `true` si, à cet instant, le calendrier de Paris est à ce jour de la semaine :
+ * le lundi du rapport d'état hebdomadaire, le mardi de la relance Slack.
+ */
+export function estJourDeParis(instantMs: number, jour: number): boolean {
+  return new Date(`${jourIsoParis(instantMs)}T12:00:00Z`).getUTCDay() === jour;
+}
+
 /** Le décalage de Paris sur UTC à cet instant, en millisecondes (une heure l'hiver, deux l'été). */
 function decalageParis(instantMs: number): number {
   return muraleParis(instantMs) - Math.floor(instantMs / 1000) * 1000;

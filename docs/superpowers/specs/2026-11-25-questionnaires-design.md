@@ -496,7 +496,7 @@ Le contenu de Justine dit : « 13 ou moins : refaites le quiz dans les 15 jours 
 
 ### 13.6 Lot suivant, hors de ce lot
 
-Une relance hebdomadaire des commerciaux pour leur entraînement, le **mardi à 9 h**, seulement à ceux qui n'ont pas joué de la semaine. Elle concerne le quiz commercial, pas les questionnaires. **Le canal est Slack** (§13.8). Rien n'en est construit ici.
+Une relance hebdomadaire des commerciaux pour leur entraînement, le **mardi à 9 h**, seulement à ceux qui n'ont pas joué de la semaine. Elle concerne le quiz commercial, pas les questionnaires. **Le canal est Slack** (§13.8). Rien n'en est construit ici. *Construite depuis, fin décembre 2026 : README, « La relance hebdomadaire de l'entraînement ».*
 
 ### 13.7 Second retour du 26 novembre : clôture, cron (décidé et construit ; le récapitulatif nominatif est supprimé, §13.8)
 
@@ -534,7 +534,7 @@ Sur l'édition close, l'état du salarié est :
 - au README (section 6) ;
 - dans un test qui fige l'horaire et dit pourquoi (`tests/configuration/vercel.test.ts` : un seul cron, aucune clé de premier niveau autre que `crons`, aucune clé de cron autre que `path` et `schedule`).
 
-Le même cron portera la relance hebdomadaire du mardi (§13.6), à 9 h à Paris l'hiver et 10 h l'été : la question de l'heure est réglée.
+Le même cron porte la relance hebdomadaire du mardi (§13.6), à 9 h à Paris l'hiver et 10 h l'été : la question de l'heure est réglée.
 
 **La case Vanessa** est proposée dès qu'une tentative échouée figure dans l'historique du salarié, y compris après une réussite. C'est déjà le cas (`marquerEchange`), et un test le couvre.
 
@@ -615,7 +615,7 @@ Le rapport d'état et les comptes en clair sont **décidés par Déthié et cons
 - **L'export** porte les colonnes « Échecs », « Réussites » et « Tentatives non terminées », après « État du salarié », qui laissent « Interrompue le » en dernier : vingt colonnes. Ce sont des nombres nus, répétés sur chaque ligne du salarié.
 - **Les pluriels s'écrivent en entier**, jamais « (s) ». Trois textes du serveur étaient écrits au hasard et sont corrigés : la synchronisation de l'annuaire (`src/lib/airtable/annuaire.ts`), celle des sujets (`src/lib/airtable/synchronisation.ts`, « 1 est enregistré », « n sont enregistrés ») et la validation de l'environnement (`src/lib/env/validation.ts`, « Renseignez-la » ou « Renseignez-les »).
 
-**La relance Slack** reste au lot suivant (§13.6). **Le canal est Slack** ; le README (« Lot suivant ») dit ce qui est vérifié et ce qui ne l'est pas.
+**La relance Slack** reste au lot suivant (§13.6). **Le canal est Slack** ; le README (« La relance hebdomadaire de l'entraînement ») dit ce qui est construit, depuis fin décembre 2026.
 
 ### 13.9 Décisions du 30 novembre : effectif modifiable, rapport final récupérable, règle de la relance Slack (décidé et construit, sauf la relance Slack)
 
@@ -656,14 +656,13 @@ Le rapport d'état et les comptes en clair sont **décidés par Déthié et cons
 
 **L'accès de Harry aux routes nouvelles est testé** par la vraie garde (`tests/serveur/questionnaires-routes-roles.test.ts`) : une session `admin` et `qualite` franchit `effectif`, `rapport-final` et `destinataires` ; une session `admin` seule (Noémie) reçoit 403 sur les trois, avant tout 400 ou 422, et rien ne s'écrit.
 
-**La règle de la relance Slack, pour le lot suivant** : un commercial est relancé seulement s'il réunit les trois conditions suivantes. Une seule qui manque, et il ne l'est pas.
+**La règle de la relance Slack, corrigée le 30 décembre 2026** : un commercial est relancé seulement s'il réunit les deux conditions suivantes, et n'a pas joué depuis sept jours.
 - son statut est actif ;
-- il a un identifiant Slack ;
-- sa case d'exclusion n'est pas cochée.
+- il a un identifiant Slack.
 
-L'exclusion est un champ de sa ligne dans la table Commerciaux d'Airtable (décision du 30 novembre 2026, second retour). Déthié le crée et en donne l'identifiant `fld…` avant le lot. Le miroir le lira en lecture seule, comme le statut et l'identifiant Slack (`fldSXmJ0ZQytalyGt`) : deux champs nouveaux à synchroniser au lot Slack. L'accès du jeton Airtable de Vercel à ces deux champs se vérifie au démarrage du lot. Vanessa aura la case cochée. Ce n'est ni une variable d'environnement ni une constante du code : c'est un attribut qui suit la personne (`CLAUDE.md`, « Conventions »). Rien n'en est construit dans ce lot.
+La case d'exclusion décidée le 30 novembre est abandonnée : aucun champ d'exclusion n'existe dans Airtable, et le miroir n'en lit aucun. La portée de l'application Slack est `chat:write` seule. Construit : README, « La relance hebdomadaire de l'entraînement ».
 
-**Vanessa** a accès au parcours d'entraînement et compte dans les statistiques de Noémie, comme toute commerciale active. Elle n'a pas accès à l'espace qualité : la case de l'échange est cochée par Justine. Elle ne reçoit pas la relance Slack.
+**Vanessa** a accès au parcours d'entraînement et compte dans les statistiques de Noémie, comme toute commerciale active. Elle n'a pas accès à l'espace qualité : la case de l'échange est cochée par Justine. Elle reçoit la relance Slack comme les autres (décision du 30 décembre 2026).
 
 ### 13.10 Décision du 30 novembre, dernier tour : le délai de rattrapage et le rappel deviennent des réglages de l'édition
 

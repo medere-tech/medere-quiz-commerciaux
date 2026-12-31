@@ -11,6 +11,7 @@ import {
   type RapportRapports,
   type RapportReprise,
 } from '@/lib/serveur/envois';
+import { envoyerRelances, type RapportRelance } from '@/lib/serveur/relance-slack';
 import { synchroniserCommerciaux, type RapportAnnuaire } from '@/lib/airtable/annuaire';
 import {
   ErreurSynchronisation,
@@ -24,7 +25,8 @@ export const dynamic = 'force-dynamic';
 /**
  * L'appel planifié enchaîne deux synchronisations Airtable, la planification
  * des rappels puis celle des rapports d'état du lundi (quelques lectures et
- * créations, sans envoi de mail), puis la reprise des envois, bornée à 30 s (`BUDGET_REPRISE_MS`) — mais une vague partie juste
+ * créations, sans envoi de mail), la relance Slack du mardi, bornée à 12 s
+ * (`BUDGET_RELANCE_MS`, où le calcul est écrit), puis la reprise des envois, bornée à 30 s (`BUDGET_REPRISE_MS`) — mais une vague partie juste
  * avant la borne peut encore durer jusqu'à 40 s (deux envois SMTP de 20 s).
  * 60 s laissent le temps au cas courant ; au-delà, la plateforme coupe la
  * fonction, les envois en vol restent `enCours` et le bail expiré les rend à
@@ -36,9 +38,10 @@ export const maxDuration = 60;
 /**
  * Synchronisation du référentiel des formations, puis de l'annuaire des
  * commerciaux, puis — sur le seul appel planifié — les rappels à l'échéance
- * (§13.5), les rapports d'état du lundi à la qualité (§13.8) et la file des
- * mails des questionnaires, dans cet ordre : un rappel ou un rapport planifié
- * part dans la même exécution.
+ * (§13.5), les rapports d'état du lundi à la qualité (§13.8), la relance Slack
+ * du mardi aux commerciaux qui n'ont pas joué, et la file des mails des
+ * questionnaires, dans cet ordre : un rappel ou un rapport planifié part dans
+ * la même exécution.
  *
  * **8 h UTC (`vercel.json`, `0 8 * * *`)** : 9 h à Paris l'hiver, 10 h l'été.
  * Un rappel à 4 h arrivait sous la pile de la nuit ; la synchronisation n'a
@@ -46,7 +49,7 @@ export const maxDuration = 60;
  * `tests/configuration/vercel.test.ts` fige l'horaire et dit pourquoi.
  *
  * Elles sont indépendantes : la réponse porte `{ formations, commerciaux }`,
- * plus `rappels`, `rapports` et `envois` sur l'appel planifié, chacun
+ * plus `rappels`, `rapports`, `relance` et `envois` sur l'appel planifié, chacun
  * avec son rapport ou son `erreur`. Une panne de l'annuaire ne fait pas
  * échouer la route quand les formations passent ; quand ce sont les formations
  * qui échouent, le statut HTTP reste celui d'avant (409, 502, 500) et le corps
@@ -187,6 +190,27 @@ async function rapporter(): Promise<SortieRapports> {
   }
 }
 
+type SortieRelance = RapportRelance | { erreur: string };
+
+/**
+ * La relance Slack du mardi, avant la reprise des mails : son budget est borné,
+ * la reprise prend ce qui reste. Les autres jours, et hors production, elle ne
+ * fait rien. Une panne se journalise et se dit ; elle ne retient jamais la
+ * reprise.
+ */
+async function relancer(): Promise<SortieRelance> {
+  try {
+    return await envoyerRelances({ maintenantMs: Date.now() });
+  } catch (erreur) {
+    console.error('Relance Slack interrompue', erreur);
+    return {
+      erreur:
+        `La relance Slack de l'entraînement s'est interrompue. ` +
+        `Elle ne sera pas reprise avant mardi prochain ; consultez les journaux du serveur.`,
+    };
+  }
+}
+
 async function executer(forcer: boolean, { envois }: { envois: boolean }): Promise<NextResponse> {
   let formations: RapportSynchronisation | undefined;
   let echecFormations: Echec | undefined;
@@ -209,11 +233,12 @@ async function executer(forcer: boolean, { envois }: { envois: boolean }): Promi
   // Après les deux synchronisations, quel que soit leur sort : un mail en
   // souffrance n'a rien à voir avec Airtable. Les rappels, puis les rapports
   // d'état, d'abord : ceux du jour partent avec la reprise.
-  let suite: { rappels?: SortieRappels; rapports?: SortieRapports; envois?: SortieEnvois } = {};
+  let suite: { rappels?: SortieRappels; rapports?: SortieRapports; relance?: SortieRelance; envois?: SortieEnvois } = {};
   if (envois) {
     const rappels = await planifier();
     const rapports = await rapporter();
-    suite = { rappels, rapports, envois: await reprendreFile() };
+    const relance = await relancer();
+    suite = { rappels, rapports, relance, envois: await reprendreFile() };
   }
 
   if (echecFormations) {
@@ -253,6 +278,6 @@ export async function POST(requete: Request): Promise<NextResponse> {
   }
 
   const corps = (await requete.json().catch(() => ({}))) as { forcer?: unknown };
-  // Le bouton synchronise ; il ne touche ni aux rappels, ni aux rapports d'état, ni à la file des mails.
+  // Le bouton synchronise ; il ne touche ni aux rappels, ni aux rapports d'état, ni à la relance, ni à la file des mails.
   return executer(corps.forcer === true, { envois: false });
 }

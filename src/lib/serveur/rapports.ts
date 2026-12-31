@@ -8,6 +8,7 @@ import {
   type Query,
 } from 'firebase-admin/firestore';
 
+import { adresseApplication, DETAIL_SANS_ADRESSE } from '@/lib/env/adresse-application';
 import type { StatutEnvoi, TypeEnvoi } from '@/lib/questionnaires/envoi';
 import { rendreRapport } from '@/lib/questionnaires/mail';
 import {
@@ -26,6 +27,9 @@ import {
   reglagesDe,
   tentativeResumeeDu,
 } from '@/lib/serveur/lecture-edition';
+
+// Définies dans un module pur, que lit aussi un script ; les rapports les exposent toujours.
+export { adresseApplication, DETAIL_SANS_ADRESSE };
 
 /**
  * Le rapport d'état à la qualité (§13.8), côté serveur : ce qui s'écrit dans
@@ -77,9 +81,6 @@ export class RapportIllisible extends Error {
   }
 }
 
-/** Le repli du développement local, celui de `npm run dev`. */
-const ADRESSE_LOCALE = 'http://localhost:3000';
-
 /**
  * Le motif montré à la qualité : ce qui s'est passé et quoi faire, sans nom de
  * variable. Justine ne répare pas la configuration ; elle prévient, puis relance.
@@ -97,37 +98,6 @@ export const MESSAGE_SANS_ADRESSE_RAPPORT_FINAL =
   'Le rapport final ne peut toujours pas être établi : l’adresse de l’application n’est toujours pas ' +
   'configurée sur le serveur. Prévenez l’administrateur technique, puis réessayez une fois la configuration ' +
   'corrigée.';
-
-/** Le détail technique, pour les journaux du serveur seulement (`console.error`). */
-export const DETAIL_SANS_ADRESSE =
-  'VERCEL_PROJECT_PRODUCTION_URL est absente en production : le rapport d’état ne peut pas donner son lien, ' +
-  'et aucun mail ne part avec un lien local. Exposez les variables système dans les réglages du projet ' +
-  'Vercel (« Automatically expose System Environment Variables »), puis redéployez.';
-
-/**
- * L'adresse publique de l'application, sans barre finale.
- *
- * Sur Vercel, `VERCEL_PROJECT_PRODUCTION_URL` : disponible à la construction
- * **et à l'exécution**, toujours le domaine de production — le plus court des
- * domaines personnalisés, sinon le `vercel.app` —, même sur une prévisualisation,
- * et sans le protocole (documentation Vercel, « System environment variables »,
- * relue le 28 novembre 2026). Elle n'existe que si le projet expose les
- * variables système.
- *
- * **En production (`NODE_ENV === 'production'`), elle est obligatoire** : sans
- * elle, l'appel lève (`DETAIL_SANS_ADRESSE`, le détail technique), et aucun
- * rapport ne se rend ; le rapport porte alors le motif lisible
- * `MESSAGE_SANS_ADRESSE`.
- * Le garde porte sur `NODE_ENV`, que Next pose lui-même, et non sur `VERCEL` :
- * celle-ci est aussi une variable système, et disparaît avec le même réglage.
- * **Le repli `http://localhost:3000` ne vaut qu'hors production.**
- */
-export function adresseApplication(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  const production = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (production) return `https://${production.replace(/\/+$/, '')}`;
-  if (env.NODE_ENV === 'production') throw new Error(DETAIL_SANS_ADRESSE);
-  return ADRESSE_LOCALE;
-}
 
 /** Le lien du rapport : l'écran qualité de l'édition. */
 export function lienDeLEdition(editionId: string, env?: Readonly<Record<string, string | undefined>>): string {
@@ -384,9 +354,4 @@ export function envoiDuRapportDeCloture({
   clotureMs: number;
 }): DocumentData & { chiffres: ChiffresRapport } {
   return etablirRapport({ edition, tentatives, lectures, maintenantMs: clotureMs, moment: 'cloture' });
-}
-
-/** `true` le lundi du calendrier de Paris : le seul jour du rapport hebdomadaire. */
-export function estLundiAParis(instantMs: number): boolean {
-  return new Date(`${jourIsoParis(instantMs)}T12:00:00Z`).getUTCDay() === 1;
 }

@@ -21,6 +21,7 @@
     "index:verifier": "node --env-file=.env.local scripts/verifier-index.ts",
     "etats:reprise": "node --env-file=.env.local scripts/reconstruire-etats.ts",
     "commerciaux:bascule": "node --env-file=.env.local scripts/bascule-commerciaux.ts",
+    "relance:controle": "node --conditions=react-server --env-file=.env.local scripts/controler-relance.ts",
     "enonces:normaliser": "node --env-file=.env.local scripts/normaliser-enonces.ts",
     "sessions:completer": "node --env-file=.env.local scripts/completer-sessions.ts",
     "recette:nettoyer": "node --env-file=.env.local scripts/nettoyer-recette.ts",

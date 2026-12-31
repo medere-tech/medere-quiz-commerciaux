@@ -4,7 +4,10 @@ import {
   ajouterJoursParis,
   derniereTentative,
   echeanceRattrapage,
+  estJourDeParis,
   etatSalarie,
+  LUNDI,
+  MARDI,
   rappelDu,
   type ReglagesRattrapage,
   type TentativeResumee,
@@ -264,5 +267,16 @@ describe('le délai et le rappel de l’édition (§13.10)', () => {
     expect(rappelDu(echec, FIN + 1000, OUVERTE, r21)).toBeNull();
     expect(rappelDu(echec, Date.UTC(2026, 10, 27, 8, 0), OUVERTE, r21)?.echeanceMs).toBe(FIN + 2 * JOUR);
     expect(rappelDu(echec, FIN + 2 * JOUR + 1, OUVERTE, r21)).toBeNull();
+  });
+});
+
+describe('Le jour de la semaine, à Paris', () => {
+  it('se lit à Paris, l’hiver comme l’été', () => {
+    // Lundi 4 janvier 2027, 23 h 30 UTC : mardi à Paris (UTC+1).
+    expect(estJourDeParis(Date.UTC(2027, 0, 4, 23, 30), MARDI)).toBe(true);
+    expect(estJourDeParis(Date.UTC(2027, 0, 4, 23, 30), LUNDI)).toBe(false);
+    // Lundi 5 juillet 2027, 22 h 30 UTC : mardi à Paris (UTC+2) ; à 21 h 30, encore lundi.
+    expect(estJourDeParis(Date.UTC(2027, 6, 5, 22, 30), MARDI)).toBe(true);
+    expect(estJourDeParis(Date.UTC(2027, 6, 5, 21, 30), LUNDI)).toBe(true);
   });
 });

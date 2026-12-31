@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RapportAnnuaire } from '@/lib/airtable/annuaire';
 import type { RapportSynchronisation } from '@/lib/airtable/synchronisation';
 import type { RapportRappels, RapportRapports, RapportReprise } from '@/lib/serveur/envois';
+import type { RapportRelance } from '@/lib/serveur/relance-slack';
 
 /**
  * La route de synchronisation rend `{ formations, commerciaux }` — plus
- * `rappels`, `rapports` et `envois` sur l'appel planifié —, chacune avec
+ * `rappels`, `rapports`, `relance` et `envois` sur l'appel planifié —, chacune avec
  * son succès ou son erreur. Les deux synchronisations sont simulées : c'est
  * l'aiguillage de la route qu'on éprouve — les statuts HTTP, et le fait
  * qu'une panne de l'annuaire n'emporte pas les formations.
@@ -21,6 +22,7 @@ const etat = vi.hoisted(() => ({
   envois: undefined as (() => Promise<RapportReprise>) | undefined,
   rappels: undefined as ((maintenantMs: number) => Promise<RapportRappels>) | undefined,
   rapports: undefined as ((maintenantMs: number) => Promise<RapportRapports>) | undefined,
+  relance: undefined as ((maintenantMs: number) => Promise<RapportRelance>) | undefined,
   ordre: [] as string[],
 }));
 
@@ -72,6 +74,15 @@ vi.mock(import('@/lib/serveur/envois'), async (original) => ({
   },
 }));
 
+// La relance Slack aussi (`tests/serveur/relance-slack.test.ts`).
+vi.mock(import('@/lib/serveur/relance-slack'), async (original) => ({
+  ...(await original()),
+  envoyerRelances: async ({ maintenantMs }: { maintenantMs: number }) => {
+    etat.ordre.push('relance');
+    return await etat.relance!(maintenantMs);
+  },
+}));
+
 // Le bouton du back-office : un administrateur connecté. La garde elle-même
 // est éprouvée par `tests/auth/session-serveur.test.ts`.
 vi.mock(import('@/lib/auth/session-serveur'), async (original) => ({
@@ -89,6 +100,7 @@ vi.mock(import('@/lib/auth/session-serveur'), async (original) => ({
 
 const { GET, POST, maxDuration } = await import('@/app/api/airtable/sync/route');
 const { BUDGET_REPRISE_MS } = await import('@/lib/serveur/envois');
+const { BUDGET_RELANCE_MS } = await import('@/lib/serveur/relance-slack');
 const { ErreurSynchronisation } = await import('@/lib/airtable/synchronisation');
 const { ErreurAirtable } = await import('@/lib/airtable/client');
 
@@ -117,6 +129,17 @@ const rapportAnnuaire: RapportAnnuaire = { luesAirtable: 4, membres: 3, ecartees
 const rapportEnvois: RapportEnvois = { repris: 3, envoyes: 1, echecs: 1, pannes: 1, restants: 0, caducs: 0 };
 const rapportRappels: RapportRappels = { planifies: 2, dejaLa: 1, erreurs: 0 };
 const rapportRapports: RapportRapports = { planifies: 1, dejaLa: 0, erreurs: 0 };
+const rapportRelance: RapportRelance = {
+  arret: null,
+  envoyees: 2,
+  echecs: 0,
+  inconnues: 0,
+  dejaReservees: 0,
+  dejaJoue: 6,
+  sansIdentifiant: 1,
+  lecturesEnEchec: 0,
+  nonAtteints: 0,
+};
 
 beforeEach(() => {
   etat.formations = async () => rapportFormations;
@@ -124,6 +147,7 @@ beforeEach(() => {
   etat.envois = async () => rapportEnvois;
   etat.rappels = async () => rapportRappels;
   etat.rapports = async () => rapportRapports;
+  etat.relance = async () => rapportRelance;
   etat.ordre = [];
 });
 
@@ -134,10 +158,14 @@ describe('La durée de la route planifiée', () => {
     expect(maxDuration).toBe(60);
     expect(maxDuration * 1000).toBeGreaterThan(BUDGET_REPRISE_MS);
   });
+
+  it('laisse à la reprise des mails ses 40 s, une fois le budget de la relance dépensé', () => {
+    expect(maxDuration * 1000 - BUDGET_RELANCE_MS).toBeGreaterThanOrEqual(40_000);
+  });
 });
 
 describe('La route de synchronisation', () => {
-  it('rend les cinq rapports quand tout passe : synchronisations, rappels, rapports d’état, puis la file', async () => {
+  it('rend les six rapports quand tout passe : synchronisations, rappels, rapports d’état, relance, puis la file', async () => {
     const avant = Date.now();
     let instant: number | undefined;
     let instantRapports: number | undefined;
@@ -156,10 +184,11 @@ describe('La route de synchronisation', () => {
       commerciaux: rapportAnnuaire,
       rappels: rapportRappels,
       rapports: rapportRapports,
+      relance: rapportRelance,
       envois: rapportEnvois,
     });
     // Les rappels et les rapports d’état avant la reprise : ceux du jour partent dans la même exécution.
-    expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'envois']);
+    expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'relance', 'envois']);
     // L'instant est celui de la tâche, pas une valeur figée.
     expect(instant).toBeGreaterThanOrEqual(avant);
     expect(instantRapports).toBeGreaterThanOrEqual(instant!);
@@ -180,8 +209,28 @@ describe('La route de synchronisation', () => {
       expect(corps.rapports.erreur).not.toMatch(/détail interne/);
       expect(corps.rappels).toEqual(rapportRappels);
       expect(corps.envois).toEqual(rapportEnvois);
-      expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'envois']);
+      expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'relance', 'envois']);
       expect(bruit).toHaveBeenCalledWith('Planification des rapports d’état interrompue', panne);
+    } finally {
+      bruit.mockRestore();
+    }
+  });
+
+  it('une panne de la relance est journalisée et dite dans relance.erreur ; la reprise passe quand même', async () => {
+    const panne = new Error('détail interne de la base');
+    etat.relance = async () => {
+      throw panne;
+    };
+    const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const reponse = await GET(requete());
+      const corps = await reponse.json();
+      expect(reponse.status).toBe(200);
+      expect(corps.relance).toEqual({ erreur: expect.any(String) });
+      expect(corps.relance.erreur).not.toMatch(/détail interne/);
+      expect(corps.envois).toEqual(rapportEnvois);
+      expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'relance', 'envois']);
+      expect(bruit).toHaveBeenCalledWith('Relance Slack interrompue', panne);
     } finally {
       bruit.mockRestore();
     }
@@ -201,7 +250,7 @@ describe('La route de synchronisation', () => {
       expect(corps.rappels.erreur).not.toMatch(/détail interne/);
       expect(corps.envois).toEqual(rapportEnvois);
       expect(corps.rapports).toEqual(rapportRapports);
-      expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'envois']);
+      expect(etat.ordre).toEqual(['formations', 'commerciaux', 'rappels', 'rapports', 'relance', 'envois']);
       expect(bruit).toHaveBeenCalledWith('Planification des rappels interrompue', panne);
     } finally {
       bruit.mockRestore();
@@ -242,7 +291,7 @@ describe('La route de synchronisation', () => {
     }
   });
 
-  it('le bouton du back-office (POST) ne planifie ni rappels ni rapports d’état, et ne traite pas la file', async () => {
+  it('le bouton du back-office (POST) ne planifie ni rappels ni rapports d’état, ne relance personne et ne traite pas la file', async () => {
     const reponse = await POST(
       new Request('http://localhost/api/airtable/sync', { method: 'POST', body: JSON.stringify({ forcer: true }) }),
     );
@@ -251,6 +300,7 @@ describe('La route de synchronisation', () => {
     expect(corps).not.toHaveProperty('envois');
     expect(corps).not.toHaveProperty('rappels');
     expect(corps).not.toHaveProperty('rapports');
+    expect(corps).not.toHaveProperty('relance');
     expect(etat.ordre).toEqual(['formations', 'commerciaux']);
   });
 
@@ -337,6 +387,7 @@ describe('La route de synchronisation', () => {
       commerciaux: rapportAnnuaire,
       rappels: rapportRappels,
       rapports: rapportRapports,
+      relance: rapportRelance,
       envois: rapportEnvois,
     });
 
