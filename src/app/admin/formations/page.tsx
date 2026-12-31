@@ -1,5 +1,5 @@
 import { lireSession } from '@/lib/auth/session-serveur';
-import { lireAnnuaire } from '@/lib/serveur/annuaire';
+import { lireAnnuairePourEcran } from '@/lib/serveur/annuaire';
 import { chargerMaitriseEquipe } from '@/lib/serveur/maitrise-equipe';
 
 import { EcranFormations } from './EcranFormations';
@@ -35,7 +35,8 @@ export default async function PageFormations() {
 
   // Comme la maîtrise d'équipe : en promesse, lue sous `Suspense` par l'écran.
   // Le miroir de l'annuaire n'est pas une raison de retarder le référentiel.
-  const annuaire = lireAnnuaire();
+  // Réduit à ce que l'écran affiche : les identifiants Slack restent au serveur.
+  const annuaire = lireAnnuairePourEcran();
 
   return <EcranFormations maitriseEquipe={maitriseEquipe} annuaire={annuaire} />;
 }

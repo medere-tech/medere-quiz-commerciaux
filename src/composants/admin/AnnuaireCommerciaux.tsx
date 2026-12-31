@@ -6,11 +6,12 @@ import { FrontiereDeBloc } from '@/composants/admin/FrontiereDeBloc';
 import { Groupe, Ligne } from '@/composants/admin/ListeEcartes';
 import { Confirmation, EtatErreur } from '@/composants/ds/etats';
 import { Carte, Meta } from '@/composants/ds/primitives';
-import type { AnnuaireCommerciaux, LigneEcartee, MotifEcart } from '@/lib/airtable/commerciaux';
+import type { LigneEcartee, MotifEcart } from '@/lib/airtable/commerciaux';
+import type { AnnuairePourEcran } from '@/lib/serveur/annuaire';
 
 /**
  * L'annuaire des commerciaux, sur l'écran Formations : qui est retenu, qui est
- * écarté et pourquoi.
+ * écarté et pourquoi, qui n'a pas d'identifiant Slack.
  *
  * La liste vient du **miroir** que la synchronisation écrit — lu côté serveur,
  * donc présente au rechargement. Le compte rendu d'une synchronisation lancée
@@ -27,7 +28,7 @@ export type SortieAnnuaire =
   | { erreur: string }
   | { ignoree: true; motif: string };
 
-export type AnnuaireLu = AnnuaireCommerciaux & { syncLeMs: number };
+export type AnnuaireLu = AnnuairePourEcran;
 
 const MOTIFS_ECART: Record<MotifEcart, string> = {
   sansAdresse: 'sans adresse',
@@ -71,6 +72,8 @@ function ListeCommerciaux({ promesse }: { promesse: Promise<AnnuaireLu | null> }
   }
 
   const { membres, ecartees } = annuaire;
+  // `false` seulement : un miroir antérieur au champ ne dit rien, et l'écran non plus.
+  const sansSlack = membres.filter((membre) => membre.joignable === false);
 
   return (
     <Carte rembourrage="24px 26px">
@@ -99,6 +102,19 @@ function ListeCommerciaux({ promesse }: { promesse: Promise<AnnuaireLu | null> }
               identifiant={ligne.airtableId}
               detail={MOTIFS_ECART[ligne.motif]}
             />
+          ))}
+        </Groupe>
+      )}
+
+      {sansSlack.length > 0 && (
+        <Groupe
+          titre={`${sansSlack.length} commercia${sansSlack.length > 1 ? 'ux' : 'l'} sans identifiant Slack`}
+          aide="Le champ est vide dans Airtable."
+          montres={sansSlack.length}
+          total={sansSlack.length}
+        >
+          {sansSlack.map((membre) => (
+            <Ligne key={membre.airtableId} titre={membre.nom.trim() || 'Sans nom'} detail={membre.email} />
           ))}
         </Groupe>
       )}

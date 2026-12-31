@@ -198,6 +198,7 @@ La table qui dit qui est commercial. Elle alimente l'annuaire des commerciaux (m
 | Adresse | `fldLeVuw8xOKAXXAa` | Adresse de messagerie, clé de l'annuaire |
 | Nom | `fldqL6GltlCdw16ur` | Nom affiché |
 | Statut | `fldxi89ZfmHRj2CF4` | Liste à choix ; l'option « Actif » est `selL6zT24wBf7KSiK` |
+| Identifiant Slack | `fldSXmJ0ZQytalyGt` | Texte sur une ligne ; facultatif, lu dans `slack`, `null` si la case est vide |
 
 **L'option « Actif » se résout par le schéma.** L'API REST rend le **nom** de l'option dans l'enregistrement, pas son identifiant. Le libellé à comparer se lit donc dans le schéma de la table (`GET /v0/meta/bases/{base}/tables`), en cherchant l'option dont l'identifiant vaut `selL6zT24wBf7KSiK`, puis se passe à `convertirCommerciaux`. Si l'option a disparu du schéma, la synchronisation s'arrête sans toucher au miroir : un libellé introuvable ne se devine pas.
 
@@ -205,4 +206,5 @@ Règles de conversion (`src/lib/airtable/commerciaux.ts`, fonction pure) :
 
 - un statut autre qu'« Actif » (inactif, case vide) n'est ni retenu ni signalé ;
 - un actif est écarté, avec son motif, s'il n'a pas d'adresse (`sansAdresse`), si elle est mal formée (`adresseInvalide`), hors du domaine autorisé (`horsDomaine`) ou déjà portée par une ligne précédente (`doublon`) ;
+- un actif sans identifiant Slack n'est **pas** écarté : il reste membre, avec `slack: null`, et l'écran Formations le montre dans un groupe à part. L'identifiant lui-même ne part pas au navigateur ;
 - l'adresse est normalisée (espaces retirés, minuscules) et les membres sont triés par adresse.

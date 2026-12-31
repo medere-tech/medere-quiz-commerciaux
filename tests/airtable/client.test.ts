@@ -101,7 +101,7 @@ describe('Airtable — seuls les champs du contrat sont demandés', () => {
 });
 
 describe('Airtable — la table Commerciaux', () => {
-  it('ses trois champs, par identifiant, et eux seuls', async () => {
+  it('ses quatre champs, par identifiant, et eux seuls', async () => {
     const adresses = demandes();
     await lireCommerciaux();
 
