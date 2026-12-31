@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && npm --prefix functions run typecheck",
+    "typecheck": "next typegen && tsc --noEmit && npm --prefix functions run typecheck",
     "test": "npm run test:regles",
     "test:tout": "npm run test:regles && npm run test:fonctions",
     "test:fonctions": "node scripts/tester-fonctions.mjs",
