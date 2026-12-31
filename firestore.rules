@@ -1454,6 +1454,11 @@ service cloud.firestore {
     match /journalAudit/{document=**} {
       allow read, write: if false;
     }
+    // Les réservations de la relance Slack du mardi : qui a été relancé, et le
+    // sort du message. Personne ne les lit depuis un navigateur.
+    match /relancesSlack/{document=**} {
+      allow read, write: if false;
+    }
 
     // Tout le reste est refusé.
     match /{document=**} {

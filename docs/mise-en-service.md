@@ -46,7 +46,8 @@ Dans Vercel → Settings → Environment Variables, environnement **Production**
 Et un réglage, pas une variable : **Vercel → Settings → Environment Variables →
 « Automatically expose System Environment Variables » coché** (réglage par
 défaut). Le lien du rapport d'état vient de `VERCEL_PROJECT_PRODUCTION_URL` :
-sans lui, chaque rapport échoue.
+sans lui, chaque rapport échoue. La relance Slack du mardi en dépend aussi
+(`VERCEL_ENV`), et lit `SLACK_BOT_TOKEN`, facultative au démarrage.
 
 Le mot de passe d'application ne se colle nulle part ailleurs que dans Vercel et
 `.env.local` — conversation comprise.

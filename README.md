@@ -185,6 +185,7 @@ classements/{classement}           // podium de régularité, Cloud Function seu
   personnel/{uid}                  // rang de chacun, lu par lui seul
 synchronisations/formations        // compte rendu de la dernière synchronisation
 annuaire/commerciaux               // miroir de la table Commerciaux, serveur seul
+relancesSlack/{mardi}_{slack}      // réservation d'une relance Slack et son issue, serveur seul
 ```
 
 Le modèle `formations` est fixé par `docs/airtable-formations.md`, qui fait foi : il est relevé du schéma réel de la base. L'identifiant du document Firestore est l'identifiant d'enregistrement Airtable, ce qui rend la synchronisation idempotente — relancée deux fois, elle produit le même état.
@@ -975,7 +976,7 @@ Certaines questions ne relèvent d'aucune formation du catalogue — l'obligatio
 
 La planification est déclarée dans `vercel.json`. Vercel pose lui-même l'en-tête d'autorisation dès que `CRON_SECRET` existe côté projet ; sans en-tête valide, la route répond 401. Cette route écrit dans Firestore : elle n'est jamais accessible anonymement.
 
-**Ce que fait la tâche de 8 h.** Depuis le 26 novembre 2026, le `GET` enchaîne, dans cet ordre : la synchronisation des formations, celle de l'annuaire des commerciaux, la planification des rappels de questionnaires dus (`planifierRappels`), celle des rapports d'état à la qualité (`planifierRapports`, qui ne fait rien hors du lundi de Paris), puis la reprise de la file des mails (`reprendreEnvois`), de sorte qu'un rappel ou un rapport planifié part dans la même exécution. C'est **toujours un seul cron**. La réponse porte `rappels`, `rapports` et `envois`, chacun avec son rapport ou son `erreur` : une panne de l'un n'arrête pas les autres (`src/app/api/airtable/sync/route.ts`). Le `POST` du bouton du back-office ne fait que les deux synchronisations : il ne planifie rien, et sa réponse ne porte ni `rappels`, ni `rapports`, ni `envois`.
+**Ce que fait la tâche de 8 h.** Depuis le 26 novembre 2026, le `GET` enchaîne, dans cet ordre : la synchronisation des formations, celle de l'annuaire des commerciaux, la planification des rappels de questionnaires dus (`planifierRappels`), celle des rapports d'état à la qualité (`planifierRapports`, qui ne fait rien hors du lundi de Paris), la relance Slack des commerciaux qui n'ont pas joué (`envoyerRelances`, qui ne fait rien hors du mardi de Paris, ni hors de la production), puis la reprise de la file des mails (`reprendreEnvois`), de sorte qu'un rappel ou un rapport planifié part dans la même exécution. C'est **toujours un seul cron**. La réponse porte `rappels`, `rapports`, `relance` et `envois`, chacun avec son rapport ou son `erreur` : une panne de l'un n'arrête pas les autres (`src/app/api/airtable/sync/route.ts`). Le `POST` du bouton du back-office ne fait que les deux synchronisations : il ne planifie rien, ne relance personne, et sa réponse ne porte ni `rappels`, ni `rapports`, ni `relance`, ni `envois`.
 
 **Pourquoi une seule fois par jour.** Le plan Vercel de l'équipe est Hobby, qui limite les tâches planifiées à une exécution quotidienne : une expression plus fréquente est refusée au déploiement, pas à l'exécution. Le `0 */6 * * *` d'origine faisait donc échouer le déploiement entier.
 
@@ -2812,7 +2813,7 @@ même. **Aucun écran n'existe encore.**
   monde, et peut donc entrer au podium par une régularité réelle.
 - **Un doublon de mail reste possible dans le pire cas.** `/api/airtable/sync`
   porte `maxDuration = 60`. Dans le pire cas — deux synchronisations, la planification des
-  rappels et des rapports d'état, 30 s de reprise, puis une vague de 40 s partie juste avant la borne —,
+  rappels et des rapports d'état, 12 s de relance Slack le mardi, 30 s de reprise, puis une vague de 40 s partie juste avant la borne —,
   Vercel coupe la fonction : les envois en vol restent `enCours`, le bail de cinq minutes
   expire, et la reprise du lendemain les renvoie, en comptant une tentative.
   Déthié l'accepte : c'est noté, pas corrigé.
@@ -3098,20 +3099,15 @@ plus urgente à la moins urgente.
 
 **À faire, sans échéance**
 
-4. **La relance Slack du mardi.** « Lot suivant — la relance hebdomadaire de
-   l'entraînement », ci-dessous ; conception §13.6 à §13.9. Rien n'est construit :
-   `CHAMPS_COMMERCIAL` (`src/lib/airtable/commerciaux.ts`) ne lit que l'adresse,
-   le nom et le statut ; `SLACK_BOT_TOKEN` n'existe nulle part. *Coût* : un lot
-   entier — application Slack, jeton de bot, deux champs de plus dans le miroir,
-   la règle des trois conditions, l'écran de ceux qui ne sont pas joignables, le
-   test du mardi dans le cron. *Prérequis côté Déthié* : créer la case
-   d'exclusion dans Airtable et en donner l'identifiant, vérifier l'accès du
-   jeton Airtable de Vercel aux deux champs. Éric n'a pas d'identifiant Slack.
-   *Urgence* : aucune technique.
+4. **L'écran de réglage de la relance Slack.** La relance elle-même est
+   construite (« La relance hebdomadaire de l'entraînement », ci-dessous) ; ses
+   textes et son jour sont dans le code, par dérogation datée du 30 décembre
+   2026. *Coût* : un document de réglages, un écran d'administration, des
+   maquettes d'abord. *Urgence* : le lot suivant.
 5. **Le document de réglages qualité : le jour du rapport, le nom de Vanessa,
    le seuil et le modèle du rapport.** « Lot suivant — le document de réglages
-   qualité », ci-dessous, et `audit-constantes.md`. Vérifié : `estLundiAParis`
-   (`src/lib/serveur/rapports.ts:380`), `SEUIL_PAR_DEFAUT = 90` et
+   qualité », ci-dessous, et `audit-constantes.md`. Vérifié : `LUNDI`,
+   que lit `planifierRapports` (`src/lib/serveur/envois.ts`), `SEUIL_PAR_DEFAUT = 90` et
    `MODELE_RAPPORT_PAR_DEFAUT` (`src/lib/questionnaires/modele.ts`). **Le nom
    de Vanessa est écrit en plus d'endroits que la section ne le dit** : pas
    seulement un message du serveur, mais l'en-tête de colonne, la case et son
@@ -3199,72 +3195,78 @@ reportés à la tâche 11 — `majLeMs` exposé, lecture des résultats en trans
 `readOnly`, nom de fichier borné, empreinte SHA-256 du CSV au journal — et le
 préchargement de l'attestation, corrigé le 4 décembre 2026.
 
-### Lot suivant — la relance hebdomadaire de l'entraînement
+### La relance hebdomadaire de l'entraînement
 
-Décidé le 26 novembre 2026, **rien n'en est construit**. Chaque mardi à 9 h, une
-relance part aux commerciaux **qui n'ont pas joué de la semaine**, et à eux
-seuls. Elle concerne le quiz commercial, pas les questionnaires. **La question de
-l'heure est réglée** (second retour du 26 novembre, conception §13.7) : le cron
-unique à 8 h UTC portera la relance du mardi, ce qui donne 9 h à Paris l'hiver et
-10 h l'été, à l'heure près que le plan Hobby garantit (section 6). **Le canal est
-Slack** (décidé le 28 novembre 2026, conception §13.8).
+Décidée le 26 novembre 2026, construite fin décembre. Chaque mardi, un message
+privé Slack part aux commerciaux **qui n'ont pas joué depuis sept jours**, et à
+eux seuls. Elle concerne le quiz commercial, pas les questionnaires. Elle est
+portée par le cron unique de 8 h UTC, soit entre 9 h et 10 h à Paris l'hiver, et
+entre 10 h et 11 h l'été (section 6).
 
 **Pourquoi deux canaux.** Le questionnaire réglementaire reste au mail, pour la
 trace datée qu'un auditeur peut lire ; la relance d'entraînement passe par Slack,
 parce que son seul but est d'être lue.
 
-**Vérifié le 28 novembre 2026**, par une lecture seule de la table Commerciaux
-(`tblaDpXcgiNZfcJiO`) :
+**La règle (décidée le 30 décembre 2026 ; elle remplace celle du 30 novembre).**
+Deux conditions, pas trois : statut actif, **et** identifiant Slack présent. La
+case d'exclusion prévue le 30 novembre est abandonnée : tous les actifs
+joignables reçoivent la relance, Vanessa comprise.
 
-- l'identifiant Slack est le champ `fldSXmJ0ZQytalyGt`, un texte sur une ligne ;
-- sur les 10 commerciaux actifs, 9 ont un identifiant au format `U…`. Éric
-  Attlane (`eric@medere.fr`) n'en a pas.
+- **Avoir joué**, c'est avoir donné au moins une réponse
+  (`users/{uid}/reponses`), quelle que soit son origine : la séance du jeudi
+  compte. La fenêtre est de sept jours glissants, à l'instant près.
+- **Jamais connecté** vaut jamais joué : la personne est relancée.
+- **Une lecture qui échoue n'est pas « n'a pas joué »** : la personne n'est pas
+  relancée, la panne est journalisée, et les autres partent.
+- **Fail-closed sur l'absence d'identifiant** : on ne devine pas, on journalise
+  (`console.warn`), et l'écran Formations montre qui n'est pas joignable.
+- Le code ne connaît ni congés ni jours fériés.
 
-**Pas encore fait, contrairement à ce qu'on pourrait croire.** Le miroir
-`annuaire/commerciaux` **ne synchronise pas** ce champ : `CHAMPS_COMMERCIAL`
-(`src/lib/airtable/commerciaux.ts`) ne lit que l'adresse, le nom et le statut. Le
-lot devra synchroniser **deux champs nouveaux** dans le miroir, en lecture seule,
-comme le statut :
+**L'envoi** (`src/lib/slack/client.ts`). Application Slack « Quiz Medere »,
+portée `chat:write` seule : `chat.postMessage` accepte l'identifiant d'une
+personne comme `channel`, et Slack ouvre la conversation lui-même.
+`SLACK_BOT_TOKEN` se lit **au moment de l'envoi** : absente ou mal formée, rien
+ne part, et l'application continue de répondre. Elle n'est pas dans les
+variables exigées au démarrage, et ne doit pas y entrer.
 
-- l'identifiant Slack (`fldSXmJ0ZQytalyGt`) ;
-- la case d'exclusion de la relance. Déthié crée ce champ dans Airtable et en
-  donne l'identifiant `fld…` avant le lot.
+**La production seulement.** Le cron n'envoie que si `VERCEL_ENV` vaut
+`production` : ni une prévisualisation, ni un poste local, ni la recette
+n'écrivent à personne. Cette variable et `VERCEL_PROJECT_PRODUCTION_URL`, d'où
+vient le lien, n'existent que si le projet Vercel expose les variables système.
 
-**Le jeton Airtable de Vercel doit avoir accès à ces deux champs.** C'est à
-vérifier au démarrage du lot, pas avant.
+**Un seul message par mardi et par personne.**
+`relancesSlack/{AAAA-MM-JJ}_{identifiant Slack}` est créé par `create()` juste
+avant l'envoi : un second passage du cron le trouve et n'envoie rien. Il porte le
+numéro du texte et l'issue — `reservee`, `envoyee`, `echec`, ou `inconnue` après
+un délai dépassé —, et aucun nom. **Rien n'est jamais repris** : un échec, une
+issue inconnue ou un cron manqué attendent le mardi suivant. Un refus
+d'authentification arrête la boucle. Les échecs vont au journal
+(`console.error`), avec les natures des envois de mail.
 
-**La règle (décidée le 30 novembre 2026, conception §13.9).** Un commercial est
-relancé seulement s'il réunit les trois conditions : statut actif, **et**
-identifiant Slack présent, **et** champ d'exclusion non coché. Une seule qui
-manque, et il ne l'est pas.
+**Le temps.** La fonction est coupée à 60 s, la reprise des mails peut en
+prendre 40 : restent 20 s. La relance en prend 12 au plus, et en laisse 8 aux
+synchronisations et aux planifications. Le détail du calcul est au-dessus de
+`BUDGET_RELANCE_MS` (`src/lib/serveur/relance-slack.ts`). Une personne non
+atteinte n'est pas réservée, et elle est comptée (`nonAtteints`).
 
-- **L'exclusion est un champ de la ligne du commercial dans la table
-  Commerciaux d'Airtable**, lu par le miroir comme le statut. Ce n'est ni une
-  variable d'environnement ni une constante dans le code : c'est un attribut qui
-  suit la personne (règle du 30 novembre 2026, `CLAUDE.md`, « Conventions »).
-  Vanessa aura cette case cochée. La sortir, ou en sortir quelqu'un d'autre,
-  se fait dans Airtable, sans déploiement.
-- **Cette règle rend la relance juste sans toucher à Airtable.** `eric@medere.fr`
-  est exclu faute d'identifiant. Les lignes de `justine.m@`, `olivier@` et
-  `dethie@` le sont parce qu'elles sont « Plus actif », vérifié le 30 novembre
-  2026, en lecture seule, parmi dix lignes inactives.
-- **Fail-closed sur l'absence d'identifiant** : on ne devine pas, on journalise,
-  et l'écran admin montre qui n'est pas joignable.
+**Dérogation du 30 décembre 2026 : les textes et le jour sont dans le code.** La
+règle des trois places (`CLAUDE.md`, « Conventions ») les mettrait dans
+l'interface. Ils sont dans `src/lib/relance/textes.ts` et dans
+`src/lib/serveur/relance-slack.ts`, le temps de voir ce qui fonctionne ; l'écran
+de réglage part au lot suivant. Ces textes tutoient et portent des emojis, là où
+l'interface vouvoie et n'en porte aucun : ils se lisent dans Slack, pas dans
+l'application.
 
-**Côté technique, à construire** : une application Slack de l'espace Médéré, un
-jeton de bot dans `SLACK_BOT_TOKEN` (la variable n'existe pas encore), les
-portées `chat:write` et `im:write`, et `chat.postMessage` sur l'identifiant du
-commercial. **Portées et méthode à revérifier dans la documentation Slack au
-démarrage du lot.**
+**Contrôler avant l'envoi.**
 
-**Le moment.** Dans le cron de 8 h UTC, le mardi, seulement à ceux qui n'ont pas
-joué de la semaine.
+```bash
+npm run relance:controle                                   # à blanc : qui serait relancé maintenant, et pourquoi
+npm run relance:controle -- --essai=U0XXXXXXX --confirmer  # les cinq textes, à cette seule personne
+```
 
-**Vanessa** (`vanessa@medere.fr`) est une commerciale active : elle a accès au
-parcours d'entraînement et compte dans les statistiques de Noémie, comme les
-autres, et rien de cela ne change. Elle n'a pas accès à l'espace qualité : la
-case de l'échange est cochée par Justine. Elle ne reçoit pas la relance Slack,
-par la case d'exclusion cochée sur sa ligne Airtable.
+Le premier lit la production et n'écrit rien. Le second envoie cinq vrais
+messages, sans réservation. En local, le lien de l'essai est
+`http://localhost:3000`, sauf si `VERCEL_PROJECT_PRODUCTION_URL` est posée.
 
 ### Lot suivant — le document de réglages qualité
 
@@ -3277,7 +3279,7 @@ Un seul document de réglages, propre à la qualité et modifiable dans son espa
 portera d'abord :
 
 - **A — le jour du rapport d'état hebdomadaire**, aujourd'hui le lundi
-  (`estLundiAParis`, `src/lib/serveur/rapports.ts`). Le cron reste quotidien, à
+  (`estJourDeParis(…, LUNDI)`, `src/lib/serveur/envois.ts`). Le cron reste quotidien, à
   8 h UTC : seul le test du jour lit le réglage. Aucune donnée ne dépend du
   jour, puisque les identifiants d'envoi portent la date.
 - **B — l'interlocutrice de l'échange après un échec**, aujourd'hui « Vanessa »,

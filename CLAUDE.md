@@ -16,7 +16,7 @@ Documentation de référence : `@README.md`
 
 ## Pile
 
-Next.js (App Router, TypeScript) sur Vercel · Firestore · Firebase Authentication (Google, domaine restreint) · Cloud Functions pour le compteur et le classement des séances et le podium de régularité · Airtable en lecture seule pour le référentiel des formations et des sujets, et l'annuaire des commerciaux.
+Next.js (App Router, TypeScript) sur Vercel · Firestore · Firebase Authentication (Google, domaine restreint) · Cloud Functions pour le compteur et le classement des séances et le podium de régularité · Slack pour la relance du mardi · Airtable en lecture seule pour le référentiel des formations et des sujets, et l'annuaire des commerciaux.
 
 ## Commandes
 
@@ -81,7 +81,7 @@ drapeau de confirmation explicite.
 - **Chaque réglage a sa place, et une seule** (décision du 30 novembre 2026) :
   - une **décision métier** se règle dans l'interface : qui reçoit, qui est exclu, un effectif, un seuil, un délai, un texte de mail ;
   - un **contrôle d'accès ou un secret** reste une variable d'environnement : `ADMIN_EMAILS`, `QUALITE_EMAILS`, les clés, `CRON_SECRET` ;
-  - un **attribut qui suit une personne** est un champ de sa ligne Airtable, lu par le miroir en lecture seule : le statut, l'identifiant Slack, l'exclusion de la relance.
+  - un **attribut qui suit une personne** est un champ de sa ligne Airtable, lu par le miroir en lecture seule : le statut, l'identifiant Slack.
 
   Le test : si Justine veut changer ce réglage dans six mois sans appeler personne, où le fait-elle ? Si la réponse est « dans Vercel » ou « dans le code », le réglage est mal placé. Une variable d'environnement ne sert jamais à la fois l'accès et autre chose : `QUALITE_EMAILS` donne l'accès à la qualité, pas la liste d'envoi d'un mail ; elle peut seulement servir de valeur initiale à un réglage que l'interface modifie ensuite.
 

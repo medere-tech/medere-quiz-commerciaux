@@ -55,7 +55,7 @@ async function obtenirJson(adresse: URL, libelle: string): Promise<unknown> {
   return (await reponse.json()) as unknown;
 }
 
-/** Les lignes de la table Commerciaux, page par page, limitées aux trois champs du contrat. */
+/** Les lignes de la table Commerciaux, page par page, limitées aux champs du contrat. */
 export async function lireLignesCommerciaux(): Promise<EnregistrementAirtable[]> {
   const lignes: EnregistrementAirtable[] = [];
   let offset: string | undefined;

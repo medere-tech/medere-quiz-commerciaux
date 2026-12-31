@@ -25,8 +25,10 @@ import {
 } from '@/lib/questionnaires/envoi';
 import { dateDuMail, identiteDuSalarie, pourcentageDuMail, rendreRappel } from '@/lib/questionnaires/mail';
 import {
+  estJourDeParis,
   etatSalarie,
   jourIsoParis,
+  LUNDI,
   rappelDu,
   type EtatSalarie,
   type ReglagesRattrapage,
@@ -45,7 +47,7 @@ import {
   statutDe as statutEditionDe,
   tentativeResumeeDu,
 } from '@/lib/serveur/lecture-edition';
-import { envoiDuRapport, estLundiAParis, requetesDuRapport } from '@/lib/serveur/rapports';
+import { envoiDuRapport, requetesDuRapport } from '@/lib/serveur/rapports';
 
 /**
  * La file des mails des questionnaires : trois types, un seul circuit.
@@ -922,7 +924,7 @@ async function rapporterEdition(
  */
 export async function planifierRapports({ maintenantMs }: { maintenantMs: number }): Promise<RapportRapports> {
   const rapport: RapportRapports = { planifies: 0, dejaLa: 0, erreurs: 0 };
-  if (!estLundiAParis(maintenantMs)) return rapport;
+  if (!estJourDeParis(maintenantMs, LUNDI)) return rapport;
 
   const base = firestoreAdmin();
   const ouvertes = await base.collection('editions').where('statut', '==', 'ouverte').get();

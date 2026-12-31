@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fauxRouteur } from '../aide/faux';
@@ -393,6 +394,35 @@ describe('B3 · enregistrer', () => {
     });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(appelsEdition().at(-1)).toMatchObject({ methode: 'PUT', corps: { contenu: { titre: 'Hors ligne' } } });
+    bruit.mockRestore();
+  });
+
+  /*
+   * L'instant même où l'avis entre dans la page : `Profiler` rend la main pendant la validation du
+   * rendu, avant les effets ordinaires. Le test ci-dessus ne tombait là qu'au hasard, trois fois
+   * sur cent (vérification GitHub du 31 décembre 2026).
+   */
+  it('le réseau revient à l’instant où l’avis s’affiche : l’enregistrement repart quand même', async () => {
+    serveur(async () => Promise.reject(new TypeError('Failed to fetch')));
+    const bruit = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let revenu = false;
+    const surRendu = () => {
+      if (revenu || screen.queryByRole('alert') === null) return;
+      revenu = true;
+      routes((methode) => (methode === 'PUT' ? reponse(200, { version: 5 }) : reponse(500)));
+      window.dispatchEvent(new Event('online'));
+    };
+    render(
+      <Profiler id="editeur" onRender={surRendu}>
+        <EditeurBrouillon {...proprietes()} />
+      </Profiler>,
+    );
+    taper(titre(), 'Hors ligne');
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(appelsEdition()).toHaveLength(2));
+    expect(appelsEdition()[1]).toMatchObject({ methode: 'PUT', corps: { contenu: { titre: 'Hors ligne' } } });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(revenu).toBe(true);
     bruit.mockRestore();
   });
 

@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { Avis } from '@/composants/ds/Avis';
 import { Dialogue } from '@/composants/ds/Dialogue';
@@ -386,7 +386,9 @@ export function EditeurBrouillon(proprietes: ProprietesEditeur) {
   }
 
   // Réseau revenu après un enregistrement en échec : une nouvelle tentative, une seule.
-  useEffect(() => {
+  // `useLayoutEffect` : l'écoute commence avec l'avis. Un effet ordinaire la posait un instant plus
+  // tard, et un réseau revenu entre les deux ne relançait rien.
+  useLayoutEffect(() => {
     if (panne !== MESSAGE_ENREGISTREMENT_RESEAU) return;
     const relancer = () => void enregistrer();
     window.addEventListener('online', relancer, { once: true });

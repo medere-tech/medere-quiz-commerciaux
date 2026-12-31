@@ -29,10 +29,11 @@ afterAll(async () => {
 });
 
 /**
- * Les cinq collections du moteur de questionnaires. Le serveur (SDK Admin) est
+ * Les cinq collections du moteur de questionnaires, et les réservations de la
+ * relance Slack. Le serveur (SDK Admin) est
  * seul à y toucher : aucun client n'y lit ni n'y écrit, quel que soit son rôle.
  */
-const COLLECTIONS = ['questionnaires', 'editions', 'envois', 'annuaire', 'journalAudit'];
+const COLLECTIONS = ['questionnaires', 'editions', 'envois', 'annuaire', 'journalAudit', 'relancesSlack'];
 
 const PROFILS: { nom: string; base: () => Firestore }[] = [
   { nom: 'un commercial', base: () => connecte(env, JORDAN) },
