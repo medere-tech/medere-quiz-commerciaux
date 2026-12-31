@@ -71,3 +71,39 @@ export async function lireAnnuaire(): Promise<(AnnuaireCommerciaux & { syncLeMs:
     syncLeMs: syncLe instanceof Timestamp ? syncLe.toMillis() : 0,
   };
 }
+
+/** Un membre, tel que l'écran Formations le reçoit : joignable ou non, jamais l'identifiant. */
+export type MembrePourEcran = {
+  airtableId: string;
+  email: string;
+  nom: string;
+  /** Absent tant que le miroir n'a pas été réécrit depuis l'ajout du champ : on ne sait pas. */
+  joignable?: boolean;
+};
+
+export type AnnuairePourEcran = {
+  membres: MembrePourEcran[];
+  ecartees: AnnuaireCommerciaux['ecartees'];
+  syncLeMs: number;
+};
+
+/**
+ * L'annuaire destiné au navigateur. Ce qu'une page remet à un composant client
+ * part dans la réponse, affiché ou non : l'identifiant Slack s'arrête ici, et
+ * chaque champ qui sort est nommé.
+ */
+export async function lireAnnuairePourEcran(): Promise<AnnuairePourEcran | null> {
+  const annuaire = await lireAnnuaire();
+  if (annuaire === null) return null;
+
+  return {
+    membres: annuaire.membres.map(({ airtableId, email, nom, slack }) => ({
+      airtableId,
+      email,
+      nom,
+      ...(slack === undefined ? {} : { joignable: slack !== null }),
+    })),
+    ecartees: annuaire.ecartees,
+    syncLeMs: annuaire.syncLeMs,
+  };
+}

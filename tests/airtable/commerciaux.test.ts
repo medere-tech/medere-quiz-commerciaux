@@ -13,12 +13,13 @@ const LIBELLE_ACTIF = 'Actif';
 
 function ligne(
   id: string,
-  champs: { adresse?: unknown; nom?: unknown; statut?: unknown },
+  champs: { adresse?: unknown; nom?: unknown; statut?: unknown; slack?: unknown },
 ): EnregistrementAirtable {
   const fields: Record<string, unknown> = {};
   if (champs.adresse !== undefined) fields[CHAMPS_COMMERCIAL.adresse] = champs.adresse;
   if (champs.nom !== undefined) fields[CHAMPS_COMMERCIAL.nom] = champs.nom;
   if (champs.statut !== undefined) fields[CHAMPS_COMMERCIAL.statut] = champs.statut;
+  if (champs.slack !== undefined) fields[CHAMPS_COMMERCIAL.slack] = champs.slack;
   return { id, fields };
 }
 
@@ -29,6 +30,7 @@ describe('constantes du contrat', () => {
       adresse: 'fldLeVuw8xOKAXXAa',
       nom: 'fldqL6GltlCdw16ur',
       statut: 'fldxi89ZfmHRj2CF4',
+      slack: 'fldSXmJ0ZQytalyGt',
     });
     expect(OPTION_ACTIF).toBe('selL6zT24wBf7KSiK');
   });
@@ -37,12 +39,19 @@ describe('constantes du contrat', () => {
 describe('convertirCommerciaux', () => {
   it('retient un actif normal', () => {
     const resultat = convertirCommerciaux(
-      [ligne('rec1', { adresse: 'jordan@medere.fr', nom: 'Jordan Martin', statut: 'Actif' })],
+      [
+        ligne('rec1', {
+          adresse: 'jordan@medere.fr',
+          nom: 'Jordan Martin',
+          statut: 'Actif',
+          slack: 'U0FAUX00001',
+        }),
+      ],
       LIBELLE_ACTIF,
       DOMAINE,
     );
     expect(resultat.membres).toEqual([
-      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan Martin' },
+      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan Martin', slack: 'U0FAUX00001' },
     ]);
     expect(resultat.ecartees).toEqual([]);
   });
@@ -103,7 +112,7 @@ describe('convertirCommerciaux', () => {
       DOMAINE,
     );
     expect(resultat.membres).toEqual([
-      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan' },
+      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan', slack: null },
     ]);
   });
 
@@ -117,9 +126,40 @@ describe('convertirCommerciaux', () => {
       DOMAINE,
     );
     expect(resultat.membres).toEqual([
-      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan A' },
+      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan A', slack: null },
     ]);
     expect(resultat.ecartees).toEqual([{ airtableId: 'rec2', nom: 'Jordan B', motif: 'doublon' }]);
+  });
+
+  /*
+   * L'absence d'identifiant Slack n'écarte personne : une ligne écartée sort
+   * des membres, et son titulaire perdrait le claim `commercial` et ses
+   * statistiques. `null`, et jamais `undefined`, que Firestore refuse.
+   */
+  it.each([
+    ['champ absent', undefined],
+    ['champ vide', ''],
+    ['champ fait de blancs', '   '],
+    ['valeur qui n’est pas un texte', 42],
+  ])('sans identifiant Slack (%s), un actif reste membre et n’est pas écarté', (_cas, slack) => {
+    const resultat = convertirCommerciaux(
+      [ligne('rec1', { adresse: 'jordan@medere.fr', nom: 'Jordan', statut: 'Actif', slack })],
+      LIBELLE_ACTIF,
+      DOMAINE,
+    );
+    expect(resultat.membres).toStrictEqual([
+      { airtableId: 'rec1', email: 'jordan@medere.fr', nom: 'Jordan', slack: null },
+    ]);
+    expect(resultat.ecartees).toEqual([]);
+  });
+
+  it('retire les blancs autour de l’identifiant Slack', () => {
+    const resultat = convertirCommerciaux(
+      [ligne('rec1', { adresse: 'jordan@medere.fr', nom: 'Jordan', statut: 'Actif', slack: ' U0FAUX00001 ' })],
+      LIBELLE_ACTIF,
+      DOMAINE,
+    );
+    expect(resultat.membres[0]?.slack).toBe('U0FAUX00001');
   });
 
   it('trie les membres par adresse', () => {

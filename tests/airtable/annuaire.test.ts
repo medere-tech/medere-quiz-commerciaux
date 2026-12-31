@@ -9,6 +9,8 @@ import {
   TABLE_COMMERCIAUX,
 } from '@/lib/airtable/commerciaux';
 
+import { fausseApplication, fausseAuth } from '../aide/faux';
+
 /**
  * La synchronisation de l'annuaire, de bout en bout : Airtable simulé, le
  * reste réel — la synchronisation écrit sur l'émulateur Firestore, et
@@ -59,17 +61,52 @@ vi.mock(import('@/lib/airtable/client'), async (original) => ({
   },
 }));
 
+// La page importe son écran, qui importe le SDK du navigateur : il n'est jamais atteint ici.
+vi.mock(import('@/lib/firebase/client'), () => ({
+  applicationFirebase: fausseApplication,
+  authentification: () => fausseAuth(null),
+}));
+
+// La page Formations n'est ouverte qu'à un administrateur : la session est
+// donnée. La maîtrise d'équipe, qu'elle lit aussi, a ses propres tests.
+vi.mock(import('@/lib/auth/session-serveur'), async (original) => {
+  const session = {
+    uid: 'uid-noemie',
+    email: 'noemie@medere.fr',
+    nom: 'Noémie',
+    admin: true,
+    qualite: false,
+    commercial: false,
+    renouvellementConseille: false,
+  };
+  return { ...(await original()), lireSession: async () => session };
+});
+
+vi.mock(import('@/lib/serveur/maitrise-equipe'), async (original) => ({
+  ...(await original()),
+  chargerMaitriseEquipe: async () => ({ commerciaux: [], parFormation: [], parQuestion: [] }),
+}));
+
 const { synchroniserCommerciaux } = await import('@/lib/airtable/annuaire');
 const { ErreurSynchronisation } = await import('@/lib/airtable/synchronisation');
-const { ErreurAnnuaireIllisible, lireAnnuaire } = await import('@/lib/serveur/annuaire');
+const { ErreurAnnuaireIllisible, lireAnnuaire, lireAnnuairePourEcran } = await import('@/lib/serveur/annuaire');
+const { default: PageFormations } = await import('@/app/admin/formations/page');
 
-function ligne(id: string, adresse: string | null, nom: string, statut: string | null = 'Actif') {
+function ligne(
+  id: string,
+  adresse: string | null,
+  nom: string,
+  statut: string | null = 'Actif',
+  slack?: string,
+) {
   return {
     id,
     fields: {
       ...(adresse === null ? {} : { [CHAMPS_COMMERCIAL.adresse]: adresse }),
       [CHAMPS_COMMERCIAL.nom]: nom,
       ...(statut === null ? {} : { [CHAMPS_COMMERCIAL.statut]: statut }),
+      // Comme l'API : un champ vide est absent de la réponse.
+      ...(slack === undefined ? {} : { [CHAMPS_COMMERCIAL.slack]: slack }),
     },
   };
 }
@@ -94,7 +131,7 @@ beforeEach(async () => {
   etat.libelleActif = 'Actif';
   etat.demandesLibelle = [];
   etat.lignes = [
-    ligne('recAlice000000001', 'Alice@Medere.fr ', 'Alice Martin'),
+    ligne('recAlice000000001', 'Alice@Medere.fr ', 'Alice Martin', 'Actif', 'U0FAUXALICE'),
     ligne('recBob00000000001', 'bob@medere.fr', 'Bob Durand'),
     ligne('recParti0000000001', 'parti@medere.fr', 'Parti', 'Inactif'),
     ligne('recSansStatut00001', 'sans@medere.fr', 'Sans statut', null),
@@ -109,6 +146,7 @@ async function miroir() {
 }
 
 describe("La synchronisation de l'annuaire", () => {
+  // Bob n'a pas d'identifiant Slack : il reste membre à part entière.
   it('écrit annuaire/commerciaux avec les membres, les lignes écartées et la date', async () => {
     const avant = Date.now();
     const rapport = await synchroniserCommerciaux();
@@ -122,8 +160,8 @@ describe("La synchronisation de l'annuaire", () => {
 
     const document = await miroir();
     expect(document?.membres).toEqual([
-      { airtableId: 'recAlice000000001', email: 'alice@medere.fr', nom: 'Alice Martin' },
-      { airtableId: 'recBob00000000001', email: 'bob@medere.fr', nom: 'Bob Durand' },
+      { airtableId: 'recAlice000000001', email: 'alice@medere.fr', nom: 'Alice Martin', slack: 'U0FAUXALICE' },
+      { airtableId: 'recBob00000000001', email: 'bob@medere.fr', nom: 'Bob Durand', slack: null },
     ]);
     expect(document?.ecartees).toEqual(rapport.ecartees);
     expect(document?.syncLe).toBeInstanceOf(Timestamp);
@@ -148,7 +186,7 @@ describe("La synchronisation de l'annuaire", () => {
 
     expect(rapport.membres).toBe(1);
     expect((await miroir())?.membres).toEqual([
-      { airtableId: 'recAlice000000001', email: 'alice@medere.fr', nom: 'Alice' },
+      { airtableId: 'recAlice000000001', email: 'alice@medere.fr', nom: 'Alice', slack: null },
     ]);
   });
 
@@ -222,6 +260,61 @@ describe("La lecture de l'annuaire", () => {
     ]);
     expect(annuaire?.ecartees).toHaveLength(2);
     expect(annuaire?.syncLeMs).toBeGreaterThan(0);
+  });
+
+  it('lit un miroir écrit avant l’identifiant Slack : la connexion en dépend', async () => {
+    await etat.base!.doc('annuaire/commerciaux').set({
+      membres: [{ airtableId: 'rec1', email: 'alice@medere.fr', nom: 'Alice' }],
+      ecartees: [],
+      syncLe: Timestamp.now(),
+    });
+
+    expect((await lireAnnuaire())?.membres).toEqual([
+      { airtableId: 'rec1', email: 'alice@medere.fr', nom: 'Alice' },
+    ]);
+  });
+
+  describe('pour l’écran', () => {
+    it('dit qui est joignable, sans l’identifiant Slack', async () => {
+      await synchroniserCommerciaux();
+      const annuaire = await lireAnnuairePourEcran();
+
+      expect(annuaire?.membres).toStrictEqual([
+        { airtableId: 'recAlice000000001', email: 'alice@medere.fr', nom: 'Alice Martin', joignable: true },
+        { airtableId: 'recBob00000000001', email: 'bob@medere.fr', nom: 'Bob Durand', joignable: false },
+      ]);
+      expect(annuaire?.ecartees).toHaveLength(2);
+      expect(annuaire?.syncLeMs).toBeGreaterThan(0);
+    });
+
+    it('ne se prononce pas sur un miroir écrit avant l’identifiant Slack', async () => {
+      await etat.base!.doc('annuaire/commerciaux').set({
+        membres: [{ airtableId: 'rec1', email: 'alice@medere.fr', nom: 'Alice' }],
+        ecartees: [],
+        syncLe: Timestamp.now(),
+      });
+
+      expect((await lireAnnuairePourEcran())?.membres).toStrictEqual([
+        { airtableId: 'rec1', email: 'alice@medere.fr', nom: 'Alice' },
+      ]);
+    });
+
+    it('rend null tant que rien n’a été synchronisé', async () => {
+      expect(await lireAnnuairePourEcran()).toBeNull();
+    });
+
+    /*
+     * Les propriétés d'un composant client partent dans la réponse, affichées
+     * ou non : c'est là que l'identifiant sortirait, pas à l'écran.
+     */
+    it('la page Formations ne remet aucun identifiant Slack à son écran', async () => {
+      await synchroniserCommerciaux();
+      const ecran = await PageFormations();
+      const annuaire = await ecran?.props.annuaire;
+
+      expect(annuaire?.membres).toHaveLength(2);
+      expect(JSON.stringify(annuaire)).not.toContain('U0FAUXALICE');
+    });
   });
 
   describe('un document qui existe sans être lisible', () => {

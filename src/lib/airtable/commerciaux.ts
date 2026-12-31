@@ -21,6 +21,7 @@ export const CHAMPS_COMMERCIAL = {
   adresse: 'fldLeVuw8xOKAXXAa',
   nom: 'fldqL6GltlCdw16ur',
   statut: 'fldxi89ZfmHRj2CF4',
+  slack: 'fldSXmJ0ZQytalyGt',
 } as const;
 
 /**
@@ -30,7 +31,19 @@ export const CHAMPS_COMMERCIAL = {
  */
 export const OPTION_ACTIF = 'selL6zT24wBf7KSiK';
 
-export type MembreAnnuaire = { airtableId: string; email: string; nom: string };
+export type MembreAnnuaire = {
+  airtableId: string;
+  email: string;
+  nom: string;
+  /**
+   * L'identifiant Slack de la personne ; `null` quand sa ligne n'en porte pas.
+   * Elle reste membre : elle est seulement injoignable sur Slack.
+   *
+   * Facultatif : un miroir écrit avant ce champ n'en a pas, et il doit rester
+   * lisible, la connexion en dépend. Absent veut dire « pas encore lu ».
+   */
+  slack?: string | null;
+};
 
 export type MotifEcart = 'sansAdresse' | 'horsDomaine' | 'adresseInvalide' | 'doublon';
 
@@ -55,6 +68,8 @@ const FORME_ADRESSE = /^[^\s@]+@[^\s@]+$/;
  * - Un actif dont l'adresse est absente, mal formée, hors du domaine ou déjà
  *   prise par une ligne précédente est écarté, avec son motif, pour le compte
  *   rendu — jamais écrit en silence, jamais au prix des autres.
+ * - Un actif sans identifiant Slack reste membre, avec `slack: null` : l'écarter
+ *   lui retirerait le claim `commercial` et ses statistiques.
  * - Les adresses sont normalisées (espaces, minuscules) et les membres triés
  *   par adresse, pour un résultat stable d'une lecture à l'autre.
  */
@@ -82,7 +97,13 @@ export function convertirCommerciaux(
     else if (vues.has(email)) ecarter('doublon');
     else {
       vues.add(email);
-      membres.push({ airtableId: enregistrement.id, email, nom });
+      membres.push({
+        airtableId: enregistrement.id,
+        email,
+        nom,
+        // Jamais `undefined` : Firestore le refuse, et tout le miroir avec.
+        slack: texte(champs[CHAMPS_COMMERCIAL.slack]) || null,
+      });
     }
   }
 

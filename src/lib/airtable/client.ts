@@ -204,7 +204,7 @@ export function lireSujets(): Promise<EnregistrementAirtable[]> {
   });
 }
 
-/** Lit la table des commerciaux : adresse, nom et statut, rien d'autre. */
+/** Lit la table des commerciaux : adresse, nom, statut et identifiant Slack, rien d'autre. */
 export function lireCommerciaux(): Promise<EnregistrementAirtable[]> {
   return lireTable({
     table: TABLE_COMMERCIAUX,
