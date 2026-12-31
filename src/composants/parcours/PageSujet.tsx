@@ -44,6 +44,8 @@ const FORMAT_DATE = new Intl.DateTimeFormat('fr-FR', {
 
 export type ProprietesPageSujet = {
   id: string;
+  /** La requête de l'accueil quitté, à rendre par le lien de retour. */
+  retour?: string;
   nom: string;
   publics: string[];
   forme: { fichier: string; couleur: string };
@@ -53,6 +55,9 @@ export type ProprietesPageSujet = {
   maitrise: MaitriseSujet;
   presentation: { url: string; presenteeLeMs: number; presentePar: string } | null;
 };
+
+/** L'accueil tel qu'on l'a quitté : recherche, filtres et page de l'avancement. */
+export const adresseAccueil = (retour?: string) => (retour ? `/?${retour}` : '/') as Route;
 
 export function PageSujet(proprietes: ProprietesPageSujet) {
   const { id, nom, publics, forme, fiches, maitrise, presentation } = proprietes;
@@ -90,7 +95,7 @@ export function PageSujet(proprietes: ProprietesPageSujet) {
 
   return (
     <div className="page-admin page-sujet">
-      <Link href="/" className="retour-accueil">
+      <Link href={adresseAccueil(proprietes.retour)} className="retour-accueil">
         <Icone nom="chevronRight" taille={16} style={{ transform: 'rotate(180deg)' }} />
         Accueil
       </Link>

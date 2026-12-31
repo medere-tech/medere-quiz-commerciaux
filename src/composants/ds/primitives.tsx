@@ -698,6 +698,7 @@ export function ZoneDeTexte({
 
 export function Selecteur({
   label,
+  libelle,
   options,
   value,
   onChange,
@@ -705,6 +706,8 @@ export function Selecteur({
   style,
 }: {
   label?: ReactNode;
+  /** Son nom pour un lecteur d'écran, quand aucun `label` ne s'affiche. */
+  libelle?: string;
   options: { valeur: string; libelle: string }[];
   value: string;
   onChange: (valeur: string) => void;
@@ -729,6 +732,7 @@ export function Selecteur({
         </span>
       )}
       <select
+        aria-label={libelle}
         value={value}
         disabled={disabled}
         onChange={(evenement) => onChange(evenement.target.value)}

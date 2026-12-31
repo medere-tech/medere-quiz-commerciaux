@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PageSujet } from '@/composants/parcours/PageSujet';
 import { enFormation, type Formation } from '@/lib/formations/lecture';
@@ -11,6 +11,26 @@ import {
   maitriseDuSujet,
   publicsDuSujet,
 } from '@/lib/sujets/sujet';
+
+let sujetLu: import('@/lib/serveur/sujets').SujetCharge | null = null;
+
+vi.mock(import('@/lib/auth/session-serveur'), () => ({
+  lireSession: async () => ({
+    uid: 'uid-jordan', email: 'jordan@medere.fr', nom: 'Jordan', admin: false, qualite: false,
+    commercial: true, renouvellementConseille: false,
+  }),
+}));
+vi.mock(import('@/lib/serveur/sujets'), () => ({ chargerSujet: async () => sujetLu }));
+vi.mock(import('@/lib/serveur/donnees-privees'), () => ({
+  monParcours: async () => ({
+    uid: 'uid-jordan',
+    etats: new Map(),
+    progression: {
+      etoiles: 0, seriesTerminees: 0, recompenses: {},
+      assiduite: { dernierJour: '', serie: 0, record: 0, semaine: [] },
+    },
+  }),
+}));
 
 /**
  * La page d'un sujet, dans chacun des états que Déthié a demandés : pas de
@@ -53,10 +73,12 @@ function monter({
   fiches,
   questions = [{ id: 'q1', formationIds: [fiches[0]!.id] }],
   presentation = PRESENTATION,
+  retour,
 }: {
   fiches: [Formation, ...Formation[]];
   questions?: { id: string; formationIds: string[] }[];
   presentation?: typeof PRESENTATION | null;
+  retour?: string;
 }) {
   const affichees = fichesAffichees(fiches);
   render(
@@ -78,6 +100,7 @@ function monter({
         new Set(fiches.map((f) => f.id)),
       )}
       presentation={presentation}
+      retour={retour}
     />,
   );
 }
@@ -85,6 +108,37 @@ function monter({
 const texte = () => document.body.textContent ?? '';
 
 afterEach(cleanup);
+
+describe('Le retour à l’accueil', () => {
+  const lien = () => screen.getByRole('link', { name: 'Accueil' }).getAttribute('href');
+
+  it('retrouve la recherche, les filtres et la page quittés', () => {
+    monter({ fiches: [fiche('recFiche000000001')], retour: 'q=sommeil&public=M%C3%A9decin&page=2' });
+    expect(lien()).toBe('/?q=sommeil&public=M%C3%A9decin&page=2');
+  });
+
+  it('mène à l’accueil nu quand on n’en vient pas', () => {
+    monter({ fiches: [fiche('recFiche000000001')] });
+    expect(lien()).toBe('/');
+  });
+
+  it.each([
+    ['un sujet qui existe', true, 'Accueil'],
+    ['un sujet disparu', false, 'Revenir à l’accueil'],
+  ])('la page le lit dans son adresse : %s', async (_, existe, nom) => {
+    sujetLu = existe
+      ? { id: SUJET, nom: 'Sommeil', fiches: [fiche('recFiche000000001')], questions: [], presentation: null }
+      : null;
+    const { default: PageDuSujet } = await import('@/app/(parcours)/sujet/[id]/page');
+    render(
+      await PageDuSujet({
+        params: Promise.resolve({ id: SUJET }),
+        searchParams: Promise.resolve({ retour: 'page=2' }),
+      }),
+    );
+    expect(screen.getByRole('link', { name: nom }).getAttribute('href')).toBe('/?page=2');
+  });
+});
 
 describe('Les deux gestes', () => {
   it('lance une série restreinte au sujet', () => {

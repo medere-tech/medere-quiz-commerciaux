@@ -1,6 +1,6 @@
 import { Bouton } from '@/composants/ds/primitives';
 import { EtatVide } from '@/composants/ds/etats';
-import { PageSujet } from '@/composants/parcours/PageSujet';
+import { adresseAccueil, PageSujet } from '@/composants/parcours/PageSujet';
 import { lireSession } from '@/lib/auth/session-serveur';
 import { monParcours } from '@/lib/serveur/donnees-privees';
 import { chargerSujet } from '@/lib/serveur/sujets';
@@ -13,7 +13,10 @@ import {
   publicsDuSujet,
 } from '@/lib/sujets/sujet';
 
-type Parametres = { params: Promise<{ id: string }> };
+type Parametres = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ retour?: string | string[] }>;
+};
 
 /**
  * La page d'un sujet. On y arrive depuis « Avancement par formation » sur
@@ -23,12 +26,14 @@ type Parametres = { params: Promise<{ id: string }> };
  * Page serveur de bout en bout : le sujet, ses fiches, ses questions, sa
  * présentation et l'historique du commercial partent avec le HTML.
  */
-export default async function PageDuSujet({ params }: Parametres) {
+export default async function PageDuSujet({ params, searchParams }: Parametres) {
   // Personne n'est connecté : la disposition rend l'écran de connexion, et ce
   // que cette page renvoie est écarté. On ne charge donc rien.
   if (!(await lireSession())) return null;
 
   const { id } = await params;
+  const { retour: brut } = await searchParams;
+  const retour = typeof brut === 'string' ? brut : undefined;
   /* Le sujet et l'historique partent ensemble : ils ne dépendent pas l'un de
      l'autre, et les enchaîner doublerait l'attente du rendu. */
   const [sujet, parcours] = await Promise.all([chargerSujet(id), monParcours()]);
@@ -41,7 +46,7 @@ export default async function PageDuSujet({ params }: Parametres) {
           titre="Ce sujet n’existe pas, ou plus"
           texte="Il a pu être retiré du catalogue. Les formations restent sur l’accueil."
           actions={
-            <Bouton variante="secondaire" href="/">
+            <Bouton variante="secondaire" href={adresseAccueil(retour)}>
               Revenir à l’accueil
             </Bouton>
           }
@@ -67,6 +72,7 @@ export default async function PageDuSujet({ params }: Parametres) {
       indiscernables={[...fichesIndiscernables(affichees)]}
       maitrise={maitriseDuSujet(sujet.questions, etats, ficheIds)}
       presentation={sujet.presentation}
+      retour={retour}
     />
   );
 }
