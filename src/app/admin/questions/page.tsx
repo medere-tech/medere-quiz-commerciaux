@@ -43,14 +43,14 @@ import {
   type TriQuestions,
 } from '@/lib/questions/depot';
 import type { QuestionChoisie } from '@/lib/questions/actions-groupees';
-import { pageExistante } from '@/lib/pagination';
+import { PAR_PAGE, pageExistante } from '@/lib/pagination';
 import { authentification } from '@/lib/firebase/client';
 import { echecDeLecture, type EchecDeLecture } from '@/lib/firebase/erreurs';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
 import { ActionsGroupees } from '@/composants/admin/ActionsGroupees';
 import { Pagination } from '@/composants/admin/Pagination';
 import { SupprimerQuestion } from '@/composants/admin/SupprimerQuestion';
-import { sansAccentNiCasse } from '@/lib/texte';
+import { rechercher } from '@/lib/texte';
 
 /**
  * 06 · Banque de questions.
@@ -75,8 +75,6 @@ const ONGLETS_STATUT = [
  * pour sa navigation, vaut mieux qu'un cast à chaque appel.
  */
 const ROUTE_IMPORT: Route = '/admin/import';
-
-const PAR_PAGE = 20;
 
 const SANS_QUESTION: Question[] = [];
 const AUCUNE: ReadonlyMap<string, QuestionChoisie> = new Map();
@@ -387,21 +385,15 @@ export default function PageBanque() {
    * fois. Elle s'applique donc à l'ensemble que les filtres ont déjà réduit.
    */
   const filtrees = useMemo(() => {
-    const terme = sansAccentNiCasse(recherche);
-    if (terme.length === 0) return questions;
-
-    return questions.filter((question) => {
-      // Le nom de la formation est le mot que Noémie a en tête — pas le
-      // l'angle, qu'elle a choisi elle-même il y a trois semaines. Chercher
-      // « ménopause » sans rien trouver alors que dix questions y sont
-      // rattachées, c'est le moment où l'on conclut que l'outil ne marche pas.
-      const champs = [
-        question.enonce,
-        question.theme,
-        ...question.formationIds.map((identifiant) => nomsFormations.get(identifiant) ?? ''),
-      ];
-      return champs.some((champ) => sansAccentNiCasse(champ).includes(terme));
-    });
+    // Le nom de la formation est le mot que Noémie a en tête — pas
+    // l'angle, qu'elle a choisi elle-même il y a trois semaines. Chercher
+    // « ménopause » sans rien trouver alors que dix questions y sont
+    // rattachées, c'est le moment où l'on conclut que l'outil ne marche pas.
+    return rechercher(questions, recherche, (question) => [
+      question.enonce,
+      question.theme,
+      ...question.formationIds.map((identifiant) => nomsFormations.get(identifiant) ?? ''),
+    ]);
   }, [questions, recherche, nomsFormations]);
 
   const total = enRecherche ? filtrees.length : compte?.cle === cleFiltre ? compte.total : null;

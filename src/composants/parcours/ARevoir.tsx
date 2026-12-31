@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { Route } from 'next';
 
 import { Bouton, Carte, Meta, Onglets, TitrePage } from '@/composants/ds/primitives';
@@ -23,7 +23,11 @@ import {
   vuQuand,
   type Tri,
 } from '@/lib/serie/revision';
-import { ChargerPlus } from '@/composants/admin/ChargerPlus';
+import { usePagesEnMemoire } from '@/lib/navigation/pages-en-memoire';
+import { PAR_PAGE } from '@/lib/pagination';
+import { rechercheActive, rechercher } from '@/lib/texte';
+import { Pagination } from '@/composants/admin/Pagination';
+import { AucunResultat, ChampDeRecherche } from '@/composants/admin/Recherche';
 import { formationPrincipale } from '@/lib/formations/transverse';
 
 /**
@@ -40,9 +44,7 @@ import { formationPrincipale } from '@/lib/formations/transverse';
  * le modèle, pas la maquette — et il dit la règle appliquée plutôt que
  * « acquises », mot qu'aucun écran ne définit.
  */
-const PAR_PAGE = 20;
-
-const DEFAUTS = { format: 'tous', tri: 'echecs', vus: String(PAR_PAGE) };
+const DEFAUTS = { format: 'tous', q: '', tri: 'echecs', page: '1' };
 
 /**
  * « Trier par … »
@@ -89,7 +91,9 @@ export function ARevoir({
   /* Un tri inventé dans l'adresse retombe sur le défaut : une URL se modifie à
      la main, et `?tri=au-hasard` ne doit pas vider la liste. */
   const tri: Tri = estTri(valeurs.tri) ? valeurs.tri : 'echecs';
-  const vus = entierBorne(valeurs.vus, PAR_PAGE, 1);
+  const recherche = valeurs.q;
+  const enRecherche = rechercheActive(recherche);
+  const champ = useRef<HTMLInputElement>(null);
 
   const aRevoir = useMemo(() => {
     if (chargement.etat !== 'pret') return [];
@@ -116,6 +120,7 @@ export function ARevoir({
              chaque réponse. Rien de nouveau n'est stocké pour l'afficher. */
           vueLeMs: etat.vueLeMs,
           formation: nomDeFormation.get(formationPrincipale(question.formationIds) ?? '') ?? '',
+          formations: question.formationIds.map((id) => nomDeFormation.get(id) ?? ''),
         };
       });
   }, [chargement]);
@@ -131,6 +136,17 @@ export function ARevoir({
       format === 'tous' ? aRevoir : aRevoir.filter((ligne) => ligne.question.type === format);
     return trierARevoir(retenues, tri);
   }, [aRevoir, format, tri]);
+
+  const trouvees = useMemo(
+    () => rechercher(filtrees, recherche, (ligne) => [ligne.question.enonce, ...ligne.formations]),
+    [filtrees, recherche],
+  );
+  const { page, visibles, region, tourner } = usePagesEnMemoire(
+    trouvees,
+    entierBorne(valeurs.page, 1, 1),
+    (suivante) => definir({ page: String(suivante) }),
+  );
+  const chercher = (valeur: string) => definir({ q: valeur, page: '1' });
 
   if (chargement.etat === 'chargement' || chargement.etat === 'anonyme') {
     return (
@@ -151,8 +167,6 @@ export function ARevoir({
   const formations = new Map(
     chargement.donnees.formations.map((formation) => [formation.id, formation]),
   );
-  const visibles = filtrees.slice(0, vus);
-
 
   /*
    * Le geste de l'écran, écrit une fois. En-tête au bureau, pied fixe sur
@@ -231,6 +245,17 @@ export function ARevoir({
         />
       ) : (
         <>
+          {/* Hors du bloc des filtres, que le téléphone masque : la recherche, elle,
+              y est visible (décision du 31 décembre 2026, sans maquette). */}
+          <ChampDeRecherche
+            valeur={recherche}
+            onChange={chercher}
+            libelle="Chercher une question à revoir"
+            exemple="Énoncé ou formation"
+            champ={champ}
+            style={{ width: '100%', maxWidth: 380 }}
+          />
+
           {/* Les filtres de format ne paraissent pas sur téléphone : la
               maquette mobile ne les dessine pas, quatre pastilles y prennent
               deux lignes, et la liste qu'elles filtrent y est courte. */}
@@ -244,7 +269,7 @@ export function ARevoir({
                 ...TYPES_QUESTION.map((type) => ({ valeur: type, libelle: LIBELLES_TYPE[type] })),
               ]}
               valeur={format}
-              onChange={(valeur) => definir({ format: valeur, vus: String(PAR_PAGE) })}
+              onChange={(valeur) => definir({ format: valeur, page: '1' })}
             />
             <span
               style={{
@@ -255,13 +280,25 @@ export function ARevoir({
               }}
             >
               <Meta>
+                {enRecherche && `${trouvees.length} résultat${trouvees.length > 1 ? 's' : ''} sur `}
                 {filtrees.length} question{filtrees.length > 1 ? 's' : ''}
               </Meta>
-              <ChoixDeTri valeur={tri} onChoisir={(suivant) => definir({ tri: suivant })} />
+              <ChoixDeTri valeur={tri} onChoisir={(suivant) => definir({ tri: suivant, page: '1' })} />
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {enRecherche && trouvees.length === 0 && (
+            <AucunResultat recherche={recherche} champ={champ} onEffacer={() => chercher('')} />
+          )}
+
+          <div
+            ref={region}
+            className="liste-paginee"
+            role="region"
+            aria-label={`Questions à revoir, page ${page}`}
+            tabIndex={-1}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
             {visibles.map(({ question, echecs, vueLeMs }) => {
               const vu = vuQuand(vueLeMs);
               const formation = formations.get(formationPrincipale(question.formationIds) ?? '');
@@ -356,12 +393,12 @@ export function ARevoir({
             })}
           </div>
 
-          <ChargerPlus
-            affichees={visibles.length}
-            total={filtrees.length}
+          <Pagination
+            page={page}
+            total={trouvees.length}
             parPage={PAR_PAGE}
-            nom="questions"
-            onPlus={() => definir({ vus: String(vus + PAR_PAGE) })}
+            nom="questions à revoir"
+            onPage={tourner}
           />
         </>
       )}

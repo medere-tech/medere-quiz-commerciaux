@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
  * L'état d'une liste vit dans l'URL.
  *
  * **Pourquoi là et pas dans un état React.** Noémie ouvre une question, la
- * corrige, revient. Si le filtre, le tri et le nombre de lignes chargées
+ * corrige, revient. Si le filtre, le tri et la page
  * vivaient dans un composant, ils seraient perdus au retour, et elle
  * refiltrerait et redéfilerait à chaque aller-retour. Trois cents questions,
  * c'est le genre de friction qui fait abandonner un outil.
@@ -142,7 +142,7 @@ export function useParametresUrl<T extends Record<string, string>>(
 /**
  * Nombre entier lu dans l'URL, ramené dans des bornes.
  *
- * Une URL se modifie à la main, et `?vus=-4` ou `?vus=abc` ne doivent pas
+ * Une URL se modifie à la main, et `?page=-4` ou `?page=abc` ne doivent pas
  * casser un écran.
  */
 export function entierBorne(valeur: string, defaut: number, minimum: number): number {

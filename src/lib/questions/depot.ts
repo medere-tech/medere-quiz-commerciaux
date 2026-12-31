@@ -11,22 +11,19 @@ import {
   getDoc,
   getDocs,
   limit,
-  limitToLast,
   orderBy,
   query,
   serverTimestamp,
   startAfter,
-  startAt,
   updateDoc,
   where,
-  type DocumentSnapshot,
   type QueryConstraint,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 
 import { baseDeDonnees } from '@/lib/firebase/firestore';
+import { lirePageNumerotee, type DemandeDePage, type Repere } from '@/lib/firebase/page-numerotee';
 import { enQuestion, type Question } from '@/lib/questions/lecture';
-import { planDePage } from '@/lib/questions/plan-de-page';
 import { normaliserEnonce } from '@/lib/texte';
 import {
   explicationAChange,
@@ -37,6 +34,7 @@ import {
 } from '@/lib/questions/modele';
 
 export type { Question } from '@/lib/questions/lecture';
+export type { Repere } from '@/lib/firebase/page-numerotee';
 
 /**
  * Accès aux questions, depuis le navigateur.
@@ -134,9 +132,6 @@ async function chargerPageQuestions(
   };
 }
 
-/** Un document de la liste filtrée et triée, et son rang compté depuis zéro. */
-export type Repere = { rang: number; document: DocumentSnapshot };
-
 /**
  * La liste se lit-elle aussi depuis la fin ?
  *
@@ -158,41 +153,15 @@ function seLitARebours(filtres: FiltresQuestions, tri: TriQuestions): boolean {
 export async function chargerPageNumerotee(
   filtres: FiltresQuestions,
   tri: TriQuestions,
-  { page, parPage, total, reperes }: { page: number; parPage: number; total: number | null; reperes: readonly Repere[] },
+  demande: DemandeDePage,
 ): Promise<{ questions: Question[]; reperes: Repere[] }> {
-  const debut = (page - 1) * parPage;
-  const plan = planDePage({ debut, parPage, total, reperes, rebours: seLitARebours(filtres, tri) });
-  const lire = async (...bornes: QueryConstraint[]) =>
-    (await getDocs(query(collection(baseDeDonnees(), 'questions'), ...contraintes(filtres, tri), ...bornes))).docs;
-
-  let documents: QueryDocumentSnapshot[];
-  if (plan.sens === 'avant') {
-    const depart = plan.depuis
-      ? [plan.inclus ? startAt(plan.depuis.document) : startAfter(plan.depuis.document)]
-      : [];
-    documents = (await lire(...depart, limit(plan.limite))).slice(plan.saut);
-  } else if (plan.sens === 'arriere') {
-    const arret = plan.depuis ? [endBefore(plan.depuis.document)] : [];
-    documents = (await lire(...arret, limitToLast(plan.limite))).slice(0, parPage);
-  } else {
-    const [avant, apres] = await Promise.all([
-      lire(endBefore(plan.depuis.document), limitToLast(plan.avant)),
-      lire(startAt(plan.depuis.document), limit(plan.apres)),
-    ]);
-    documents = [...avant, ...apres];
-  }
-
-  const premier = documents[0];
-  const dernier = documents.at(-1);
+  const { documents, reperes } = await lirePageNumerotee(
+    query(collection(baseDeDonnees(), 'questions'), ...contraintes(filtres, tri)),
+    { ...demande, rebours: seLitARebours(filtres, tri) },
+  );
   return {
     questions: documents.map((document) => enQuestion(document.id, document.data())),
-    reperes:
-      premier && dernier
-        ? [
-            { rang: debut, document: premier },
-            { rang: debut + documents.length - 1, document: dernier },
-          ]
-        : [],
+    reperes,
   };
 }
 

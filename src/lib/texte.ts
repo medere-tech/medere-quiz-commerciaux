@@ -16,6 +16,27 @@ export function sansAccentNiCasse(texte: string): string {
     .trim();
 }
 
+/** Y a-t-il quelque chose à chercher ? Des espaces n'en sont pas. */
+export function rechercheActive(recherche: string): boolean {
+  return sansAccentNiCasse(recherche).length > 0;
+}
+
+/**
+ * Les éléments dont un des champs contient ce qui est cherché, dans leur ordre.
+ *
+ * **La seule comparaison de recherche de l'application.** Chaque liste dit ce
+ * qu'elle cherche ; aucune ne dit comment.
+ */
+export function rechercher<T>(
+  liste: readonly T[],
+  recherche: string,
+  champs: (element: T) => readonly string[],
+): readonly T[] {
+  const terme = sansAccentNiCasse(recherche);
+  if (terme.length === 0) return liste;
+  return liste.filter((element) => champs(element).some((champ) => sansAccentNiCasse(champ).includes(terme)));
+}
+
 /**
  * Forme normalisée d'un énoncé, pour la détection de doublons.
  *

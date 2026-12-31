@@ -9,8 +9,8 @@ import { seancesAVenirContenant, type Session } from '@/lib/session/depot';
 import { titreDeSeance } from '@/lib/session/seance';
 
 /**
- * Supprimer une question de la banque : la corbeille, et ce qu'elle demande
- * avant d'effacer.
+ * Supprimer une question, depuis la banque ou depuis son éditeur : le bouton,
+ * et ce qu'il demande avant d'effacer.
  *
  * **Pourquoi un panneau, et non une confirmation dans la rangée.** La première
  * version posait « Supprimer ? », « Annuler » et « Supprimer » à la place des
@@ -35,6 +35,7 @@ export function SupprimerQuestion({
   enCours,
   onSupprimer,
   style,
+  enToutesLettres = false,
 }: {
   /** L'identifiant, pour retrouver les séances qui contiennent la question. */
   questionId: string;
@@ -49,6 +50,8 @@ export function SupprimerQuestion({
   onSupprimer: () => Promise<void>;
   /** Le style de la corbeille, partagé avec les autres commandes de la rangée. */
   style?: React.CSSProperties;
+  /** Un bouton « Supprimer » plutôt que la corbeille : l'éditeur, qui en a la place. */
+  enToutesLettres?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const panneau = useRef<HTMLDivElement | null>(null);
@@ -128,14 +131,20 @@ export function SupprimerQuestion({
 
   return (
     <>
-      <button
-        type="button"
-        aria-label={`Supprimer : ${enonce}`}
-        onClick={() => setOuvert(true)}
-        style={style}
-      >
-        <Icone nom="trash" taille={16} />
-      </button>
+      {enToutesLettres ? (
+        <Bouton variante="fantome" taille="lg" onClick={() => setOuvert(true)}>
+          Supprimer
+        </Bouton>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Supprimer : ${enonce}`}
+          onClick={() => setOuvert(true)}
+          style={style}
+        >
+          <Icone nom="trash" taille={16} />
+        </button>
+      )}
 
       {ouvert && (
         <>

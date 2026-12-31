@@ -3,20 +3,19 @@
 import {
   collection,
   doc,
+  documentId,
   getCountFromServer,
   getDoc,
   getDocs,
-  limit,
   orderBy,
   query,
-  startAfter,
   where,
   type QueryConstraint,
-  type QueryDocumentSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
 
 import { baseDeDonnees } from '@/lib/firebase/firestore';
+import { lirePageNumerotee, type DemandeDePage, type Repere } from '@/lib/firebase/page-numerotee';
 import { enFormation, type Formation } from '@/lib/formations/lecture';
 import { SYNCHRONISATION_FORMATIONS } from '@/lib/formations/chemins';
 
@@ -32,18 +31,12 @@ export type { Formation } from '@/lib/formations/lecture';
  * **Deux lectures, deux usages.** `chargerFormations` rapatrie le référentiel
  * entier : les écrans qui rattachent une question à sa formation ont besoin de
  * toutes les entrées, actives ou non, pour nommer celle qui est déjà liée.
- * `chargerPageFormations` sert la liste du back-office, filtrée et paginée par
- * Firestore.
+ * `chargerPageFormations` sert la liste du back-office, filtrée et
+ * lue par pages numérotées.
  */
 
 /** Ce que l'onglet du back-office demande au serveur. */
 export type FiltreFormations = 'actives' | 'inactives' | 'toutes';
-
-export type PageFormations = {
-  formations: Formation[];
-  curseur: QueryDocumentSnapshot | null;
-  encore: boolean;
-};
 
 function contraintesFormations(filtre: FiltreFormations): QueryConstraint[] {
   const liste: QueryConstraint[] = [];
@@ -53,27 +46,44 @@ function contraintesFormations(filtre: FiltreFormations): QueryConstraint[] {
   return liste;
 }
 
+/**
+ * Une page numérotée de la liste, lue depuis le repère le plus proche.
+ *
+ * Sous un filtre, la liste ne se lit qu'en avant : l'index déclaré est
+ * (actif, nom croissant), et l'autre sens en voudrait un second. La dernière
+ * page ouverte d'un coup relit donc ce qui la précède ; les pages voisines, non.
+ */
 export async function chargerPageFormations(
   filtre: FiltreFormations,
-  taille: number,
-  apres?: QueryDocumentSnapshot | null,
-): Promise<PageFormations> {
-  const suite = apres ? [startAfter(apres)] : [];
+  demande: DemandeDePage,
+): Promise<{ formations: Formation[]; reperes: Repere[] }> {
+  const { documents, reperes } = await lirePageNumerotee(
+    query(collection(baseDeDonnees(), 'formations'), ...contraintesFormations(filtre)),
+    { ...demande, rebours: filtre === 'toutes' },
+  );
+  return {
+    formations: documents.map((document) => enFormation(document.id, document.data())),
+    reperes,
+  };
+}
 
-  const instantane = await getDocs(
-    query(
-      collection(baseDeDonnees(), 'formations'),
-      ...contraintesFormations(filtre),
-      ...suite,
-      limit(taille),
+/** Un filtre `in` prend trente valeurs au plus. */
+const NOMS_PAR_REQUETE = 30;
+
+/** Le nom des formations demandées. Celles que la base n'a pas manquent. */
+export async function chargerNomsDeFormations(ids: readonly string[]): Promise<Map<string, string>> {
+  const lots: string[][] = [];
+  for (let debut = 0; debut < ids.length; debut += NOMS_PAR_REQUETE) {
+    lots.push(ids.slice(debut, debut + NOMS_PAR_REQUETE));
+  }
+  const lus = await Promise.all(
+    lots.map((lot) =>
+      getDocs(query(collection(baseDeDonnees(), 'formations'), where(documentId(), 'in', lot))),
     ),
   );
-
-  return {
-    formations: instantane.docs.map((document) => enFormation(document.id, document.data())),
-    curseur: instantane.docs.at(-1) ?? null,
-    encore: instantane.size === taille,
-  };
+  return new Map(
+    lus.flatMap(({ docs }) => docs.map((document) => [document.id, enFormation(document.id, document.data()).nom])),
+  );
 }
 
 /**

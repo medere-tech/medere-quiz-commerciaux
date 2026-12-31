@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, use, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -34,7 +34,11 @@ import {
 } from '@/lib/statistiques/analyse';
 import { echecDeLecture, type EchecDeLecture } from '@/lib/firebase/erreurs';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
-import { ChargerPlus } from '@/composants/admin/ChargerPlus';
+import { usePagesEnMemoire } from '@/lib/navigation/pages-en-memoire';
+import { PAR_PAGE } from '@/lib/pagination';
+import { rechercheActive, rechercher } from '@/lib/texte';
+import { Pagination } from '@/composants/admin/Pagination';
+import { AucunResultat, ChampDeRecherche } from '@/composants/admin/Recherche';
 import { FrontiereDeBloc } from '@/composants/admin/FrontiereDeBloc';
 import { LIBELLES_TYPE } from '@/lib/questions/modele';
 import { formationPrincipale } from '@/lib/formations/transverse';
@@ -60,9 +64,12 @@ import { formationPrincipale } from '@/lib/formations/transverse';
  * le datant faux.
  */
 
-const PAR_PAGE = 20;
+const DEFAUTS = { vue: 'ratees', q: '', page: '1' };
 
-const DEFAUTS = { vue: 'ratees', vus: String(PAR_PAGE) };
+/** Une ligne de l'onglet ouvert. `stat` manque à ce qui n'a jamais été tiré. */
+type LigneListee = { question: Question; formation: Formation | null; stat?: LigneStat };
+
+const SANS_LIGNE: LigneListee[] = [];
 
 type Chargement =
   | { etat: 'chargement' }
@@ -88,7 +95,8 @@ export function EcranStatistiques({
   const routeur = useRouter();
   const intention = useIntentionDeNavigation();
   const [chargement, setChargement] = useState<Chargement>({ etat: 'chargement' });
-  const { valeurs, definir } = useParametresUrl(DEFAUTS);
+  const { valeurs, definir, chaine } = useParametresUrl(DEFAUTS);
+  const champ = useRef<HTMLInputElement>(null);
 
   /*
    * Marquer une question à relire, sans quitter l'écran.
@@ -118,7 +126,8 @@ export function EcranStatistiques({
   }, []);
 
   const vue = valeurs.vue;
-  const vus = entierBorne(valeurs.vus, PAR_PAGE, 1);
+  const recherche = valeurs.q;
+  const enRecherche = rechercheActive(recherche);
 
   useEffect(() => {
     let vivant = true;
@@ -163,6 +172,41 @@ export function EcranStatistiques({
     };
   }, [chargement]);
 
+  /** Les lignes de l'onglet ouvert, avant toute recherche. */
+  const lignes = useMemo((): LigneListee[] => {
+    if (!analyse || chargement.etat !== 'pret') return SANS_LIGNE;
+    const { classement } = analyse;
+    if (vue === 'jamais') {
+      const parId = new Map(chargement.formations.map((formation) => [formation.id, formation]));
+      return classement.jamaisTentees.map((question) => ({
+        question,
+        formation: parId.get(formationPrincipale(question.formationIds) ?? '') ?? null,
+      }));
+    }
+    return (vue === 'tropPeu' ? classement.tropPeu : classement.fiables).map((stat) => ({
+      question: stat.question,
+      formation: stat.formation,
+      stat,
+    }));
+  }, [analyse, chargement, vue]);
+
+  /** La recherche porte sur tout l'onglet, pas sur la page affichée. */
+  const trouvees = useMemo(() => {
+    if (chargement.etat !== 'pret') return SANS_LIGNE;
+    const noms = new Map(chargement.formations.map((formation) => [formation.id, formation.nom]));
+    return rechercher(lignes, recherche, ({ question }) => [
+      question.enonce,
+      question.theme,
+      ...question.formationIds.map((id) => noms.get(id) ?? ''),
+    ]);
+  }, [lignes, chargement, recherche]);
+
+  const { page, visibles, region, tourner } = usePagesEnMemoire(
+    trouvees,
+    entierBorne(valeurs.page, 1, 1),
+    (suivante) => definir({ page: String(suivante) }),
+  );
+
   if (chargement.etat === 'chargement') {
     return (
       <div className="page-admin">
@@ -183,14 +227,12 @@ export function EcranStatistiques({
 
   const { classement, fragilites, resume } = analyse;
 
-  const listes: Record<string, LigneStat[]> = {
-    ratees: classement.fiables,
-    tropPeu: classement.tropPeu,
-  };
-  const courante = listes[vue] ?? classement.fiables;
-  const jamais = classement.jamaisTentees;
-  const total = vue === 'jamais' ? jamais.length : courante.length;
-  const visibles = courante.slice(0, vus);
+  const total = lignes.length;
+
+  /* Le détail reçoit l'adresse à rendre : l'onglet, la recherche et la page
+     qu'on quitte. Même procédé que la banque et son éditeur. */
+  const detail = (questionId: string) =>
+    `/admin/statistiques/${questionId}${chaine ? `?retour=${encodeURIComponent(chaine)}` : ''}` as Route;
 
   return (
     <div className="page-admin">
@@ -302,10 +344,18 @@ export function EcranStatistiques({
                   { valeur: 'jamais', libelle: 'Jamais servies' },
                 ]}
                 valeur={vue}
-                onChange={(valeur) => definir({ vue: valeur, vus: String(PAR_PAGE) })}
+                onChange={(valeur) => definir({ vue: valeur, page: '1' })}
+              />
+              <ChampDeRecherche
+                valeur={recherche}
+                onChange={(valeur) => definir({ q: valeur, page: '1' })}
+                libelle="Chercher une question"
+                exemple="Énoncé, angle ou formation"
+                champ={champ}
               />
               <span style={{ marginLeft: 'auto' }}>
                 <Meta>
+                  {enRecherche && `${trouvees.length} résultat${trouvees.length > 1 ? 's' : ''} sur `}
                   {total} question{total > 1 ? 's' : ''}
                 </Meta>
               </span>
@@ -329,6 +379,11 @@ export function EcranStatistiques({
             </p>
 
             <div
+              ref={region}
+              className="liste-paginee"
+              role="region"
+              aria-label={`Questions, page ${page}`}
+              tabIndex={-1}
               style={{
                 marginTop: 'var(--space-4)',
                 display: 'flex',
@@ -336,37 +391,27 @@ export function EcranStatistiques({
                 gap: 8,
               }}
             >
-              {vue === 'jamais'
-                ? jamais
-                    .slice(0, vus)
-                    .map((question) => (
-                      <LigneQuestion
-                        key={question.id}
-                        question={question}
-                        formation={
-                          chargement.formations.find(
-                            (candidate) => candidate.id === formationPrincipale(question.formationIds),
-                          ) ?? null
-                        }
-                        onOuvrir={() => routeur.push(`/admin/statistiques/${question.id}` as Route)}
-                        intention={intention(`/admin/statistiques/${question.id}` as Route)}
-                      />
-                    ))
-                : visibles.map((ligne) => (
-                    <LigneQuestion
-                      key={ligne.question.id}
-                      question={ligne.question}
-                      formation={ligne.formation}
-                      ligne={ligne}
-                      avecTaux={vue === 'ratees'}
-                      onOuvrir={() =>
-                        routeur.push(`/admin/statistiques/${ligne.question.id}` as Route)
-                      }
-                      intention={intention(`/admin/statistiques/${ligne.question.id}` as Route)}
-                      onMarquer={vue === 'ratees' ? () => void marquer(ligne.question.id) : undefined}
-                    />
-                  ))}
+              {visibles.map(({ question, formation, stat }) => (
+                <LigneQuestion
+                  key={question.id}
+                  question={question}
+                  formation={formation}
+                  ligne={stat}
+                  avecTaux={vue === 'ratees'}
+                  onOuvrir={() => routeur.push(detail(question.id))}
+                  intention={intention(detail(question.id))}
+                  onMarquer={vue === 'ratees' ? () => void marquer(question.id) : undefined}
+                />
+              ))}
             </div>
+
+            <Pagination
+              page={page}
+              total={trouvees.length}
+              parPage={PAR_PAGE}
+              nom="questions"
+              onPage={tourner}
+            />
 
             {/* Une absence inexpliquée passe pour un oubli. On dit combien de
                 questions sont écartées du classement, et pourquoi. */}
@@ -387,7 +432,7 @@ export function EcranStatistiques({
                 voudrait rien dire.{' '}
                 <button
                   type="button"
-                  onClick={() => definir({ vue: 'tropPeu', vus: String(PAR_PAGE) })}
+                  onClick={() => definir({ vue: 'tropPeu', q: '', page: '1' })}
                   style={{
                     border: 'none',
                     background: 'transparent',
@@ -403,7 +448,17 @@ export function EcranStatistiques({
               </p>
             )}
 
-            {total === 0 && (
+            {enRecherche && trouvees.length === 0 && (
+              <div style={{ marginTop: 'var(--space-6)' }}>
+                <AucunResultat
+                  recherche={recherche}
+                  champ={champ}
+                  onEffacer={() => definir({ q: '', page: '1' })}
+                />
+              </div>
+            )}
+
+            {!enRecherche && total === 0 && (
               <EtatVide
                 icone="check"
                 titre={
@@ -421,13 +476,6 @@ export function EcranStatistiques({
               />
             )}
 
-            <ChargerPlus
-              affichees={vue === 'jamais' ? Math.min(vus, jamais.length) : visibles.length}
-              total={total}
-              parPage={PAR_PAGE}
-              nom="questions"
-              onPlus={() => definir({ vus: String(vus + PAR_PAGE) })}
-            />
           </div>
 
           <div className="colonne-collante" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>

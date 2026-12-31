@@ -20,6 +20,7 @@ import {
 import { EtatErreur, Squelettes } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
 import { SelecteurFormations } from '@/composants/admin/SelecteurFormations';
+import { SupprimerQuestion } from '@/composants/admin/SupprimerQuestion';
 import {
   DIFFICULTES,
   LIBELLES_DIFFICULTE,
@@ -75,7 +76,7 @@ export default function PageEditeur() {
 
   /**
    * Adresse de retour vers la banque, telle qu'on l'a quittée : filtre,
-   * recherche, tri, nombre de lignes chargées, et la question à remettre sous
+   * recherche, tri, page, et la question à remettre sous
    * les yeux. La banque la fabrique et la passe en paramètre ; l'éditeur ne
    * fait que la rendre. Sans elle, « Revenir » rouvre une liste par défaut et
    * il faut tout refiltrer.
@@ -102,6 +103,7 @@ export default function PageEditeur() {
   const [erreurEnregistrement, setErreurEnregistrement] = useState<string>();
   const [erreurs, setErreurs] = useState<ErreurChamp[]>([]);
   const [enregistrement, setEnregistrement] = useState(false);
+  const [suppression, setSuppression] = useState(false);
 
   useEffect(() => {
     let vivant = true;
@@ -272,18 +274,18 @@ export default function PageEditeur() {
     }
   }
 
+  /** Lève quand la suppression échoue : le panneau reste ouvert pour réessayer. */
   async function supprimer() {
-    if (creation) return;
-    const confirme = window.confirm(
-      'Supprimer cette question ? Les réponses déjà données par les commerciaux restent enregistrées, mais la question ne sortira plus dans aucune série.',
-    );
-    if (!confirme) return;
-
+    setSuppression(true);
+    setErreurEnregistrement(undefined);
     try {
       await supprimerQuestion(identifiant);
       router.push(versLaBanque);
-    } catch {
+    } catch (panne) {
       setErreurEnregistrement("La suppression a échoué. La question est toujours en place.");
+      throw panne;
+    } finally {
+      setSuppression(false);
     }
   }
 
@@ -422,9 +424,13 @@ export default function PageEditeur() {
             Revenir
           </Bouton>
           {!creation && (
-            <Bouton variante="fantome" taille="lg" onClick={() => void supprimer()}>
-              Supprimer
-            </Bouton>
+            <SupprimerQuestion
+              questionId={identifiant}
+              enonce={brouillon.enonce.trim() || 'Question sans énoncé'}
+              enCours={suppression}
+              onSupprimer={supprimer}
+              enToutesLettres
+            />
           )}
           <Bouton
             variante="secondaire"

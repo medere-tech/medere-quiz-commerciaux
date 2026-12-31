@@ -10,6 +10,7 @@ import {
   ORIGINE_FORMATION_TRANSVERSE,
   PUBLIC_FORMATION_TRANSVERSE,
 } from '@/lib/formations/transverse';
+import { rechercheActive, rechercher } from '@/lib/texte';
 
 /**
  * Rattachement d'une question à ses formations.
@@ -45,17 +46,13 @@ export function SelecteurFormations({
   );
 
   const resultats = useMemo(() => {
-    const terme = recherche.trim().toLowerCase();
-    if (terme.length === 0) return [];
+    if (!rechercheActive(recherche)) return [];
 
-    return formations
-      .filter((formation) => !selection.includes(formation.id))
-      .filter(
-        (formation) =>
-          formation.nom.toLowerCase().includes(terme) ||
-          formation.numeroActionDpc.toLowerCase().includes(terme),
-      )
-      .slice(0, RESULTATS_AFFICHES);
+    return rechercher(
+      formations.filter((formation) => !selection.includes(formation.id)),
+      recherche,
+      (formation) => [formation.nom, formation.numeroActionDpc],
+    ).slice(0, RESULTATS_AFFICHES);
   }, [formations, recherche, selection]);
 
   const actives = formations.filter((formation) => formation.actif).length;

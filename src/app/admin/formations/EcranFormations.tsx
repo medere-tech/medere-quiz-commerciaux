@@ -3,12 +3,10 @@
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
 import {
   Bouton,
   Carte,
-  Champ,
   EtiquetteStatut,
   Meta,
   Onglets,
@@ -18,6 +16,7 @@ import { Confirmation, EtatErreur, EtatVide, Squelettes } from '@/composants/ds/
 import { Icone } from '@/composants/ds/Icone';
 import {
   chargerDernierRapport,
+  chargerNomsDeFormations,
   chargerPageFormations,
   chargerToutesLesFormations,
   compterFormations,
@@ -32,7 +31,12 @@ import {
 } from '@/lib/questions/depot';
 import { echecDeLecture, type EchecDeLecture } from '@/lib/firebase/erreurs';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
-import { ChargerPlus } from '@/composants/admin/ChargerPlus';
+import { useDebutDeListe } from '@/lib/navigation/pages-en-memoire';
+import type { Repere } from '@/lib/firebase/page-numerotee';
+import { PAR_PAGE, pageExistante } from '@/lib/pagination';
+import { rechercheActive, rechercher } from '@/lib/texte';
+import { Pagination } from '@/composants/admin/Pagination';
+import { AucunResultat, ChampDeRecherche } from '@/composants/admin/Recherche';
 import { FrontiereDeBloc } from '@/composants/admin/FrontiereDeBloc';
 import { PresentationSujet } from '@/composants/admin/PresentationSujet';
 import {
@@ -121,8 +125,7 @@ function ecartsDe(rapport: {
   };
 }
 
-/** Combien de formations de plus à chaque « voir plus ». */
-const PAR_PAGE = 60;
+const SANS_FORMATION: Formation[] = [];
 
 /**
  * L'état de la liste vit dans l'URL, comme celui de la banque : on revient
@@ -131,7 +134,7 @@ const PAR_PAGE = 60;
 const DEFAUTS = {
   q: '',
   filtre: 'actives',
-  vus: String(PAR_PAGE),
+  page: '1',
 };
 
 const ONGLETS = [
@@ -152,12 +155,31 @@ const ONGLETS = [
  * choisir « Active » ou non, un statut non reconnu demande de corriger une
  * valeur. Les fondre ensemble ferait chercher trois fois.
  */
-function Ecartes({ ecarts, formations }: { ecarts: Ecarts; formations: Formation[] }) {
-  // Le document Firestore d'une formation porte son identifiant Airtable :
-  // une formation sans statut est en base, on peut donc la nommer. Un
-  // enregistrement rejeté, lui, n'y est jamais entré.
-  const nomDe = (airtableId: string) =>
-    formations.find((formation) => formation.id === airtableId)?.nom ?? '';
+function Ecartes({ ecarts }: { ecarts: Ecarts }) {
+  /*
+   * Le document Firestore d'une formation porte son identifiant Airtable :
+   * une formation sans statut est en base, on peut donc la nommer. Un
+   * enregistrement rejeté, lui, n'y est jamais entré. Les noms se lisent à
+   * part : la liste, elle, n'en a qu'une page.
+   */
+  const [noms, setNoms] = useState<Map<string, string>>(new Map());
+  const clefANommer = ecarts.statutsAbsents.join(',');
+
+  useEffect(() => {
+    if (clefANommer === '') return;
+    let vivant = true;
+    chargerNomsDeFormations(clefANommer.split(',')).then(
+      (lus) => {
+        if (vivant) setNoms(lus);
+      },
+      (panne: unknown) => {
+        console.error('Noms des formations sans statut indisponibles', panne);
+      },
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [clefANommer]);
 
   const rien =
     ecarts.rejetees === 0 &&
@@ -237,7 +259,7 @@ function Ecartes({ ecarts, formations }: { ecarts: Ecarts; formations: Formation
               {ecarts.statutsAbsents.map((airtableId) => (
                 <Ligne
                   key={airtableId}
-                  titre={nomDe(airtableId) || 'Formation sans nom'}
+                  titre={noms.get(airtableId) || 'Formation sans nom'}
                   identifiant={airtableId}
                 />
               ))}
@@ -310,24 +332,37 @@ export function EcranFormations({
   maitriseEquipe: Promise<Record<string, number>>;
 }) {
   const routeur = useRouter();
-  const [formations, setFormations] = useState<Formation[]>([]);
+  /**
+   * Ce qui est chargé, et ce que cela décrit. Une liste dont la clé n'est plus
+   * celle du filtre ne s'affiche pas ; une autre page reste à l'écran le temps
+   * que la nouvelle arrive.
+   */
+  const [chargee, setChargee] = useState<{
+    cle: string;
+    /** `null` en recherche : tout l'ensemble filtré est là. */
+    page: number | null;
+    version: number;
+    formations: Formation[];
+  }>();
   /** Totaux exacts, obtenus par agrégat sans lire les documents. */
   const [total, setTotal] = useState(0);
   const [totalActives, setTotalActives] = useState(0);
-  const [totalFiltre, setTotalFiltre] = useState(0);
-  const [chargementSuite, setChargementSuite] = useState(false);
-  const curseur = useRef<QueryDocumentSnapshot | null>(null);
+  const [compte, setCompte] = useState<{ filtre: string; total: number }>();
+  /** Le total du filtre, partagé entre l'écran et la lecture d'une page. */
+  const comptage = useRef<Promise<number | null>>(Promise.resolve(null));
+  /** Des documents dont on connaît le rang : voir `plan-de-page.ts`. */
+  const reperes = useRef<{ cle: string; connus: Repere[] }>({ cle: '', connus: [] });
+  const champ = useRef<HTMLInputElement>(null);
   const [rechargements, setRechargements] = useState(0);
-  const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<EchecDeLecture>();
   const { valeurs, definir } = useParametresUrl(DEFAUTS);
   const recherche = valeurs.q;
   const filtre = valeurs.filtre as 'actives' | 'inactives' | 'toutes';
-  const vus = entierBorne(valeurs.vus, PAR_PAGE, 1);
+  const pageDemandee = entierBorne(valeurs.page, 1, 1);
 
-  /** Chercher ou changer de filtre repose la question : on repart du haut. */
+  /** Chercher ou changer de filtre repose la question : on repart de la première page. */
   const filtrer = (modifications: Partial<typeof DEFAUTS>) =>
-    definir({ ...modifications, vus: String(PAR_PAGE) });
+    definir({ ...modifications, page: '1' });
 
   const [synchronisation, setSynchronisation] = useState(false);
   const [rapport, setRapport] = useState<Rapport>();
@@ -354,116 +389,144 @@ export function EcranFormations({
   /** Sujets déjà lus, présentation trouvée ou non : on ne les redemande pas. */
   const [sujetsLus, setSujetsLus] = useState<Set<string>>(new Set());
 
+  /** Tout relire. Les rangs connus ne valent plus rien après une synchronisation. */
   function charger() {
+    reperes.current = { cle: '', connus: [] };
     setRechargements((precedents) => precedents + 1);
   }
 
   /** Une recherche porte sur l'ensemble filtré, pas sur la page affichée. */
-  const enRecherche = recherche.trim().length > 0;
+  const enRecherche = rechercheActive(recherche);
 
-  const cle = `${filtre}|${enRecherche}|${rechargements}`;
+  const cleListe = `${filtre}|${enRecherche}`;
+
+  /*
+   * Les compteurs partent avec la liste, pas devant elle : ils se posent dès
+   * qu'ils arrivent, sans retarder les lignes. Déclaré avant l'effet de la
+   * liste, qui lit `comptage`.
+   */
+  useEffect(() => {
+    let vivant = true;
+    const poser = <T,>(promesse: Promise<T>, appliquer: (valeur: T) => void) =>
+      promesse.then(
+        (valeur) => {
+          if (vivant) appliquer(valeur);
+          return valeur;
+        },
+        (probleme) => {
+          console.error('Compteur indisponible', probleme);
+          return null;
+        },
+      );
+
+    void poser(compterFormations('toutes'), setTotal);
+    void poser(compterFormations('actives'), setTotalActives);
+    comptage.current = poser(compterFormations(filtre as FiltreFormations), (combien) =>
+      setCompte({ filtre, total: combien }),
+    );
+
+    return () => {
+      vivant = false;
+    };
+  }, [filtre, rechargements]);
+
+  // Le compte rendu est un complément, pas le contenu de l'écran : s'il
+  // manque, les formations s'affichent quand même. Quand c'est la base
+  // entière qui refuse, l'erreur de la lecture ci-dessous le dit déjà.
+  useEffect(() => {
+    let vivant = true;
+    chargerDernierRapport().then(
+      (releve) => {
+        if (vivant && releve) setEcarts(ecartsDe(releve));
+      },
+      (probleme) => {
+        console.error('Compte rendu de synchronisation illisible', probleme);
+      },
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [rechargements]);
+
+  // En recherche, changer de page ne relit rien : tout est déjà là.
+  const pageALire = enRecherche ? null : pageDemandee;
 
   useEffect(() => {
     let vivant = true;
 
-    async function premierChargement() {
-      setChargement(true);
-      curseur.current = null;
-
-      // Les compteurs partent avec la liste, pas devant elle : ils se posent
-      // dès qu'ils arrivent, sans retarder les lignes.
-      const poser = <T,>(promesse: Promise<T>, appliquer: (valeur: T) => void) => {
-        void promesse.then(
-          (valeur) => {
-            if (vivant) appliquer(valeur);
-          },
-          (probleme) => {
-            console.error('Compteur indisponible', probleme);
-          },
-        );
-      };
-
-      poser(compterFormations('toutes'), setTotal);
-      poser(compterFormations('actives'), setTotalActives);
-      poser(compterFormations(filtre as FiltreFormations), setTotalFiltre);
+    async function lireListe() {
+      setErreur(undefined);
+      if (reperes.current.cle !== cleListe) reperes.current = { cle: cleListe, connus: [] };
 
       try {
-        if (enRecherche) {
+        if (pageALire === null) {
           // Firestore ne cherche ni dans un nom ni dans une liste de cibles :
           // la recherche s'applique à l'ensemble que le filtre a réduit.
           const toutes = await chargerToutesLesFormations(filtre as FiltreFormations);
           if (!vivant) return;
-          setFormations(toutes);
-        } else {
-          const cumul: Formation[] = [];
-          let suivant: QueryDocumentSnapshot | null = null;
-          let reste = true;
-
-          while (reste && cumul.length < Math.max(vus, PAR_PAGE)) {
-            const page = await chargerPageFormations(
-              filtre as FiltreFormations,
-              PAR_PAGE,
-              suivant,
-            );
-            if (!vivant) return;
-            cumul.push(...page.formations);
-            suivant = page.curseur;
-            reste = page.encore;
-          }
-
-          setFormations(cumul);
-          curseur.current = suivant;
+          setChargee({ cle: cleListe, page: null, version: rechargements, formations: toutes });
+          return;
         }
-        setErreur(undefined);
+
+        // La première page n'attend pas le total. Les autres, si : une adresse
+        // qui demande la page 900 lirait sans lui tout le référentiel.
+        const totalConnu = pageALire === 1 ? null : await comptage.current;
+        if (!vivant) return;
+        if (totalConnu !== null) {
+          const page = pageExistante(pageALire, totalConnu, PAR_PAGE);
+          if (page !== pageALire) {
+            definir({ page: String(page) });
+            return;
+          }
+        }
+
+        const lue = await chargerPageFormations(filtre as FiltreFormations, {
+          page: pageALire,
+          parPage: PAR_PAGE,
+          total: totalConnu,
+          reperes: reperes.current.connus,
+        });
+        if (!vivant) return;
+
+        if (lue.formations.length === 0 && pageALire > 1) {
+          // La liste a raccourci depuis le comptage : on recompte.
+          const frais = await compterFormations(filtre as FiltreFormations);
+          if (!vivant) return;
+          comptage.current = Promise.resolve(frais);
+          setCompte({ filtre, total: frais });
+          definir({ page: String(Math.min(pageALire - 1, pageExistante(pageALire, frais, PAR_PAGE))) });
+          return;
+        }
+
+        reperes.current.connus.push(...lue.reperes);
+        setChargee({
+          cle: cleListe,
+          page: pageALire,
+          version: rechargements,
+          formations: lue.formations,
+        });
       } catch (probleme) {
         if (!vivant) return;
         // Même raison qu'à la banque : une liste périmée sous un filtre en
         // échec se lit comme un filtre appliqué.
-        setFormations([]);
+        setChargee(undefined);
         setErreur(echecDeLecture(probleme, 'le référentiel des formations'));
-      } finally {
-        if (vivant) setChargement(false);
       }
     }
 
-    // Le compte rendu est un complément, pas le contenu de l'écran : s'il
-    // manque, les formations s'affichent quand même. Quand c'est la base
-    // entière qui refuse, l'erreur de la lecture ci-dessus le dit déjà.
-    async function dernierRapport() {
-      try {
-        const releve = await chargerDernierRapport();
-        if (vivant && releve) setEcarts(ecartsDe(releve));
-      } catch (probleme) {
-        console.error('Compte rendu de synchronisation illisible', probleme);
-      }
-    }
-
-    void premierChargement();
-    void dernierRapport();
+    void lireListe();
     return () => {
       vivant = false;
     };
-    // `cle` résume le filtre, la recherche et les rechargements demandés.
+    // `cleListe` résume le filtre et la recherche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle]);
+  }, [cleListe, pageALire, rechargements]);
 
-  async function pageSuivante() {
-    if (chargementSuite || !curseur.current) return;
-    setChargementSuite(true);
-    try {
-      const page = await chargerPageFormations(
-        filtre as FiltreFormations,
-        PAR_PAGE,
-        curseur.current,
-      );
-      setFormations((precedentes) => [...precedentes, ...page.formations]);
-      curseur.current = page.curseur;
-    } catch (probleme) {
-      setErreur(echecDeLecture(probleme, 'le référentiel des formations'));
-    } finally {
-      setChargementSuite(false);
-    }
-  }
+  const aJour = chargee?.cle === cleListe ? chargee : undefined;
+  const formations = aJour?.formations ?? SANS_FORMATION;
+  const chargement = !aJour && !erreur;
+  const enTransit =
+    aJour !== undefined && (aJour.version !== rechargements || (!enRecherche && aJour.page !== pageDemandee));
 
   async function synchroniser() {
     setSynchronisation(true);
@@ -496,7 +559,7 @@ export function EcranFormations({
       // La réponse de la route n'est pas bornée : elle remplace un relevé
       // relu en base, qui l'est.
       if (!corps.formations.ignoree) setEcarts(ecartsDe(corps.formations));
-      await charger();
+      charger();
     } catch {
       setErreurSync(
         "La synchronisation n'a pas pu être lancée. Le référentiel n'a pas été modifié.",
@@ -511,36 +574,42 @@ export function EcranFormations({
    * ici que la recherche plein texte, que Firestore ne sait pas faire — ni
    * sous-chaîne, ni recherche dans une liste de cibles.
    */
-  const filtrees = useMemo(() => {
-    const terme = recherche.trim().toLowerCase();
-    if (terme.length === 0) return formations;
+  const filtrees = useMemo(
+    () =>
+      rechercher(formations, recherche, (formation) => [
+        formation.nom,
+        formation.numeroActionDpc,
+        ...formation.cibles,
+      ]),
+    [formations, recherche],
+  );
 
-    return formations.filter(
-      (formation) =>
-        formation.nom.toLowerCase().includes(terme) ||
-        formation.numeroActionDpc.toLowerCase().includes(terme) ||
-        formation.cibles.some((cible) => cible.toLowerCase().includes(terme)),
-    );
-  }, [formations, recherche]);
+  const totalFiltre = compte?.filtre === filtre ? compte.total : null;
+  const pageAffichee = enRecherche
+    ? pageExistante(pageDemandee, filtrees.length, PAR_PAGE)
+    : (aJour?.page ?? pageDemandee);
+  const visibles = enRecherche
+    ? filtrees.slice((pageAffichee - 1) * PAR_PAGE, pageAffichee * PAR_PAGE)
+    : filtrees;
 
-  // Le plafond n'est plus une coupe sèche : il se relève à la demande, et le
-  // pied de liste dit toujours combien de formations restent derrière.
-  const visibles = enRecherche ? filtrees : filtrees.slice(0, vus);
+  const { region, remonter } = useDebutDeListe(pageAffichee, enTransit);
+  const allerALaPage = (page: number) => {
+    remonter();
+    definir({ page: String(page) });
+  };
 
   const actives = totalActives;
 
   /*
    * **Les comptages suivent les cartes affichées, pas le référentiel entier.**
-   * Une agrégation par formation visible, par vagues, et rien pour celles qui
-   * sont restées derrière « voir plus ». La clé est la liste des identifiants :
-   * elle ne change qu'au chargement d'une page de plus ou au changement de
-   * filtre, jamais au fil d'une recherche déjà en mémoire.
+   * Une agrégation par formation visible, par vagues, et rien pour celles des
+   * autres pages. La clé est la liste des identifiants.
    */
   /*
    * **On ne compte que ce qu'on ne sait pas encore**, et c'est ce qui rend
    * l'effet sûr à relancer. `visibles` change à chaque frappe de recherche —
    * elle filtre une liste déjà en mémoire — et recompter les mêmes formations
-   * à chaque lettre referait soixante agrégations pour un résultat identique.
+   * à chaque lettre referait vingt agrégations pour un résultat identique.
    * Le compte d'une formation ne bouge pas pendant qu'on la cherche.
    */
   const aCompter = visibles
@@ -553,7 +622,7 @@ export function EcranFormations({
     /*
      * **Un signal, pas un drapeau.** Un drapeau `vivant` empêche d'écrire dans
      * un composant démonté ; il n'empêche pas les requêtes suivantes de
-     * partir. Les soixante agrégations survivaient donc à l'écran, et la
+     * partir. Les agrégations — soixante par page alors — survivaient donc à l'écran, et la
      * navigation suivante attendait derrière : **24 978 ms mesurées pour
      * atteindre les séances depuis cet écran, contre 1 824 ms sans y passer.**
      */
@@ -561,8 +630,8 @@ export function EcranFormations({
 
     void compterServiesParFormation(clefACompter.split(','), controleur.signal).then(
       (comptes) => {
-        /* Fusion plutôt que remplacement : « voir plus » ne doit pas faire
-           disparaître les chiffres déjà posés sur les cartes du dessus. */
+        /* Fusion plutôt que remplacement : revenir à une page déjà vue ne doit
+           rien recompter. */
         if (!controleur.signal.aborted) {
           setServies((precedents) => new Map([...precedents, ...comptes]));
         }
@@ -692,7 +761,7 @@ export function EcranFormations({
 
       <AnnuaireCommerciauxEcran annuaire={annuaire} sortie={sortieAnnuaire} />
 
-      {ecarts && <Ecartes ecarts={ecarts} formations={formations} />}
+      {ecarts && <Ecartes ecarts={ecarts} />}
 
       {erreurSync && (
         <EtatErreur
@@ -711,19 +780,19 @@ export function EcranFormations({
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-        <Champ
-          value={recherche}
+        <ChampDeRecherche
+          valeur={recherche}
           onChange={(valeur) => filtrer({ q: valeur })}
-          placeholder="Chercher par nom, numéro d'action ou public"
-          prefixe={<Icone nom="search" taille={17} couleur="var(--neutral-50)" />}
-          style={{ flex: '1 1 260px', minWidth: 0, maxWidth: 380 }}
+          libelle="Chercher une formation"
+          exemple="Chercher par nom, numéro d'action ou public"
+          champ={champ}
         />
         <Onglets items={ONGLETS} valeur={filtre} onChange={(valeur) => filtrer({ filtre: valeur })} />
         <span style={{ marginLeft: 'auto' }}>
           <Meta>
             {enRecherche
-              ? `${filtrees.length} résultat${filtrees.length > 1 ? 's' : ''} sur ${formations.length}`
-              : `${visibles.length} formation${visibles.length > 1 ? 's' : ''} sur ${totalFiltre}`}
+              ? aJour && `${filtrees.length} résultat${filtrees.length > 1 ? 's' : ''} sur ${formations.length}`
+              : totalFiltre !== null && `${totalFiltre} formation${totalFiltre > 1 ? 's' : ''}`}
           </Meta>
         </span>
       </div>
@@ -737,10 +806,7 @@ export function EcranFormations({
               <Bouton
                 variante="secondaire"
                 iconeGauche={<Icone nom="refresh" taille={16} />}
-                onClick={() => {
-                  setChargement(true);
-                  void charger();
-                }}
+                onClick={charger}
               >
                 Réessayer
               </Bouton>
@@ -764,7 +830,7 @@ export function EcranFormations({
 
       {chargement && <Squelettes lignes={6} />}
 
-      {!chargement && !erreur && total === 0 && (
+      {!chargement && !erreur && !enRecherche && total === 0 && formations.length === 0 && (
         <EtatVide
           icone="book"
           titre="Aucune formation au référentiel"
@@ -780,16 +846,18 @@ export function EcranFormations({
         />
       )}
 
-      {!chargement && formations.length > 0 && filtrees.length === 0 && (
-        <EtatVide
-          icone="search"
-          titre="Aucune formation ne correspond"
-          texte="Élargissez la recherche, ou changez de filtre."
-        />
+      {!chargement && !erreur && enRecherche && filtrees.length === 0 && (
+        <AucunResultat recherche={recherche} champ={champ} onEffacer={() => filtrer({ q: '' })} />
       )}
 
       {!chargement && filtrees.length > 0 && (
         <div
+          ref={region}
+          className="liste-paginee"
+          role="region"
+          aria-label={`Formations, page ${pageAffichee}`}
+          aria-busy={enTransit}
+          tabIndex={-1}
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
@@ -988,6 +1056,16 @@ export function EcranFormations({
         </div>
       )}
 
+      {!chargement && (enRecherche || totalFiltre !== null) && (
+        <Pagination
+          page={pageAffichee}
+          total={enRecherche ? filtrees.length : (totalFiltre ?? 0)}
+          parPage={PAR_PAGE}
+          nom="formations"
+          onPage={allerALaPage}
+        />
+      )}
+
       {/*
         * **Le bandeau des brouillons, en pied d'écran comme la maquette le
         * pose.**
@@ -1048,18 +1126,6 @@ export function EcranFormations({
         </Carte>
       )}
 
-      {!chargement && (
-        <ChargerPlus
-          affichees={visibles.length}
-          total={enRecherche ? filtrees.length : totalFiltre}
-          parPage={PAR_PAGE}
-          nom="formations"
-          onPlus={() => {
-            definir({ vus: String(vus + PAR_PAGE) });
-            void pageSuivante();
-          }}
-        />
-      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
-import { Bouton, Champ, Meta, Onglets, Selecteur } from '@/composants/ds/primitives';
+import { Meta, Onglets, Selecteur } from '@/composants/ds/primitives';
 import { FormeFormation } from '@/composants/ds/parcours';
 import { Icone } from '@/composants/ds/Icone';
 import { Etape } from '@/composants/session/Etape';
@@ -11,12 +11,17 @@ import type { Formation } from '@/lib/formations/depot';
 import type { QuestionListee } from '@/lib/questions/lecture';
 import { formationPrincipale } from '@/lib/formations/transverse';
 import { LIBELLES_TYPE, TYPES_QUESTION } from '@/lib/questions/modele';
+import { Pagination } from '@/composants/admin/Pagination';
+import { AucunResultat, ChampDeRecherche } from '@/composants/admin/Recherche';
+import { usePagesEnMemoire } from '@/lib/navigation/pages-en-memoire';
+import { PAR_PAGE } from '@/lib/pagination';
+import { rechercheActive, rechercher } from '@/lib/texte';
 
 /**
  * Étape 1 — choisir les questions.
  *
  * **La banque défile dans sa propre zone, et nulle part ailleurs.** Les
- * filtres restent en haut, le bouton « afficher plus » reste en bas, et seul
+ * filtres restent en haut, les pages restent en bas, et seul
  * le milieu bouge. C'est ce qui permet de filtrer sans perdre les filtres de
  * vue au premier coup de molette — et c'est le détail qui sépare une liste
  * dessinée d'une liste posée dans une page.
@@ -69,24 +74,28 @@ export function BanqueDeSeance({
   const [formation, setFormation] = useState(SANS_FILTRE);
   const [type, setType] = useState(SANS_FILTRE);
   const [vue, setVue] = useState<Vue>('toutes');
-  const [combien, setCombien] = useState(50);
+  const [pageDemandee, setPageDemandee] = useState(1);
+  const champ = useRef<HTMLInputElement>(null);
 
   const rangs = useMemo(() => new Map(choisies.map((id, rang) => [id, rang + 1])), [choisies]);
 
   const filtrees = useMemo(() => {
-    const cherche = recherche.trim().toLowerCase();
-
-    return questions.filter((question) => {
+    const noms = new Map(formations.map((item) => [item.id, item.nom]));
+    const sousFiltres = questions.filter((question) => {
       if (formation !== SANS_FILTRE && !question.formationIds.includes(formation)) return false;
       if (type !== SANS_FILTRE && question.type !== type) return false;
-      if (cherche !== '' && !question.enonce.toLowerCase().includes(cherche)) return false;
 
       const attribut = attributs.get(question.id);
       if (vue === 'jamais') return attribut?.poseeLeMs == null;
       if (vue === 'ratees') return (attribut?.tauxEchec ?? null) !== null;
       return true;
     });
-  }, [questions, formation, type, recherche, vue, attributs]);
+    return rechercher(sousFiltres, recherche, (question) => [
+      question.enonce,
+      question.theme,
+      ...question.formationIds.map((id) => noms.get(id) ?? ''),
+    ]);
+  }, [questions, formations, formation, type, recherche, vue, attributs]);
 
   /*
    * Le tri est celui que le pied de liste annonce : taux d'échec décroissant.
@@ -104,24 +113,41 @@ export function BanqueDeSeance({
     });
   }, [filtrees, attributs]);
 
-  const visibles = triees.slice(0, combien);
+  const { page, visibles, region, tourner } = usePagesEnMemoire(triees, pageDemandee, setPageDemandee);
+
+  /**
+   * Toutes les questions de chaque formation sous les filtres en cours, dans
+   * l'ordre de la liste. **« Tout prendre » porte sur elles, pas sur la page** :
+   * il dit « Formation entière retenue », et une page n'en montre que vingt.
+   */
+  const parFormation = useMemo(() => {
+    const groupes = new Map<string, string[]>();
+    for (const question of triees) {
+      const cle = formationPrincipale(question.formationIds) ?? '';
+      const liste = groupes.get(cle);
+      if (liste) liste.push(question.id);
+      else groupes.set(cle, [question.id]);
+    }
+    return groupes;
+  }, [triees]);
 
   /* Le groupement suit l'ordre des formations du référentiel, pas du hasard. */
   const groupes = useMemo(() => {
-    const parFormation = new Map<string, QuestionListee[]>();
+    const deLaPage = new Map<string, QuestionListee[]>();
     for (const question of visibles) {
       const cle = formationPrincipale(question.formationIds) ?? '';
-      const liste = parFormation.get(cle);
+      const liste = deLaPage.get(cle);
       if (liste) liste.push(question);
-      else parFormation.set(cle, [question]);
+      else deLaPage.set(cle, [question]);
     }
-    return [...parFormation.entries()].map(([id, liste]) => ({
+    return [...deLaPage.entries()].map(([id, liste]) => ({
       formation: formations.find((candidate) => candidate.id === id) ?? null,
       questions: liste,
+      identifiants: parFormation.get(id) ?? [],
       /** Combien la formation en compte, servies, tous filtres confondus. */
       total: questions.filter((question) => (formationPrincipale(question.formationIds) ?? '') === id).length,
     }));
-  }, [visibles, formations, questions]);
+  }, [visibles, parFormation, formations, questions]);
 
   return (
     <div className="banque">
@@ -142,23 +168,22 @@ export function BanqueDeSeance({
       </Etape>
 
       <div className="banque-filtres">
-        <Champ
-          value={recherche}
+        <ChampDeRecherche
+          valeur={recherche}
           onChange={(valeur) => {
             setRecherche(valeur);
-            setCombien(50);
+            setPageDemandee(1);
           }}
-          placeholder="Rechercher"
-          aria-label="Rechercher une question"
-          autoComplete="off"
-          prefixe={<Icone nom="search" taille={17} couleur="var(--neutral-50)" />}
+          libelle="Rechercher une question"
+          exemple="Rechercher"
+          champ={champ}
           style={{ width: 238, flex: 'none' }}
         />
         <Selecteur
           value={formation}
           onChange={(valeur) => {
             setFormation(valeur);
-            setCombien(50);
+            setPageDemandee(1);
           }}
           options={[
             { valeur: SANS_FILTRE, libelle: 'Toutes les formations' },
@@ -170,7 +195,7 @@ export function BanqueDeSeance({
           value={type}
           onChange={(valeur) => {
             setType(valeur);
-            setCombien(50);
+            setPageDemandee(1);
           }}
           options={[
             { valeur: SANS_FILTRE, libelle: 'Tous les formats' },
@@ -187,13 +212,28 @@ export function BanqueDeSeance({
           valeur={vue}
           onChange={(valeur) => {
             setVue(valeur);
-            setCombien(50);
+            setPageDemandee(1);
           }}
         />
       </div>
 
-      <div className="banque-zone">
-        {groupes.length === 0 ? (
+      <div
+        ref={region}
+        className="banque-zone liste-paginee"
+        role="region"
+        aria-label={`Questions, page ${page}`}
+        tabIndex={-1}
+      >
+        {groupes.length === 0 && rechercheActive(recherche) ? (
+          <AucunResultat
+            recherche={recherche}
+            champ={champ}
+            onEffacer={() => {
+              setRecherche('');
+              setPageDemandee(1);
+            }}
+          />
+        ) : groupes.length === 0 ? (
           <Meta style={{ fontSize: 'var(--body-sm-size)' }}>
             {/* Une banque vide n'est pas un filtre trop étroit : conseiller
                 d'« élargir » quand rien n'est publié envoie chercher au mauvais
@@ -203,9 +243,8 @@ export function BanqueDeSeance({
               : 'Aucune question publiée sous ce filtre. Élargissez la formation ou le format, ou publiez des questions depuis la banque.'}
           </Meta>
         ) : (
-          groupes.map(({ formation: groupe, questions: lignes, total }) => {
+          groupes.map(({ formation: groupe, questions: lignes, identifiants, total }) => {
             const visuel = groupe ? identiteVisuelle(groupe) : null;
-            const identifiants = lignes.map((question) => question.id);
             const toutePrise = identifiants.every((id) => rangs.has(id));
 
             return (
@@ -239,7 +278,12 @@ export function BanqueDeSeance({
                       taille={15}
                       epaisseur={toutePrise ? 2.2 : 1.8}
                     />
-                    {toutePrise ? 'Formation entière retenue' : 'Tout prendre'}
+                    {toutePrise
+                      ? 'Formation entière retenue'
+                      : identifiants.length > lignes.length
+                        ? // Le reste est sur d'autres pages : le bouton dit combien il en prend.
+                          `Tout prendre : ${identifiants.length} questions`
+                        : 'Tout prendre'}
                   </button>
                 </div>
 
@@ -287,20 +331,14 @@ export function BanqueDeSeance({
       </div>
 
       <div className="banque-pied">
-        {triees.length > combien && (
-          <Bouton taille="sm" variante="secondaire" onClick={() => setCombien(combien + 50)}>
-            Afficher 50 questions de plus
-          </Bouton>
-        )}
-        {/* Rien à trier : « 0 question, triées par taux d'échec » décrivait un
-            ordre sur une liste vide. */}
-        {triees.length > 0 && (
-          <Meta style={{ fontSize: 13 }}>
-            {triees.length > combien
-              ? 'Triées par taux d’échec décroissant.'
-              : `${triees.length} question${triees.length > 1 ? 's' : ''}, triées par taux d’échec décroissant.`}
-          </Meta>
-        )}
+        <Pagination
+          page={page}
+          total={triees.length}
+          parPage={PAR_PAGE}
+          nom="questions"
+          precision="triées par taux d’échec décroissant"
+          onPage={tourner}
+        />
       </div>
     </div>
   );

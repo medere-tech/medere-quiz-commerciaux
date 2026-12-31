@@ -2198,7 +2198,7 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
 /*
  * **C'est ici que la banque défile, et nulle part ailleurs.**
  *
- * Les filtres restent au-dessus, le bouton « afficher plus » reste en dessous,
+ * Les filtres restent au-dessus, les pages restent en dessous,
  * et seule cette zone bouge. Sans `min-height: 0`, une piste de grille refuse
  * de descendre sous la hauteur de son contenu et c'est la page entière qui
  * défilerait — les filtres partiraient vers le haut au premier coup de molette.
@@ -2213,13 +2213,15 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
   gap: var(--air-section);
 }
 
+/* Serré : ce que prend le pied, la zone qui défile au-dessus le perd. */
 .banque-pied {
   flex: none;
-  margin-top: var(--air-section);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  margin-top: var(--air-bloc);
+}
+
+.banque-pied .pagination {
+  gap: var(--space-2);
+  padding: 0;
 }
 
 .banque-groupe-entete {
@@ -9013,16 +9015,20 @@ html.apercu-q-page-cadre {
   cursor: default;
 }
 
-.banque-liste {
+.banque-liste,
+.liste-paginee {
   scroll-margin-top: 84px;
 }
 
 /* Reçoit le focus quand une page se tourne : ce n'est pas une commande. */
-.banque-liste:focus {
+.banque-liste:focus,
+.liste-paginee:focus {
   outline: none;
+  box-shadow: none;
 }
 
-.banque-liste[aria-busy='true'] .ligne-tableau {
+.banque-liste[aria-busy='true'] .ligne-tableau,
+.liste-paginee[aria-busy='true'] > * {
   opacity: 0.55;
 }
 

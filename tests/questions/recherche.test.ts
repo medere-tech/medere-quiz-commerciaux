@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sansAccentNiCasse } from '@/lib/texte';
+import { rechercheActive, rechercher, sansAccentNiCasse } from '@/lib/texte';
 
 /**
  * Ce que ces tests protègent : la tolérance de la recherche.
@@ -38,5 +38,27 @@ describe('sansAccentNiCasse', () => {
     expect(sansAccentNiCasse(nom).includes(sansAccentNiCasse('ménopause'))).toBe(true);
     expect(sansAccentNiCasse(nom).includes(sansAccentNiCasse('MENOPAUSE'))).toBe(true);
     expect(sansAccentNiCasse(nom).includes(sansAccentNiCasse('menopause'))).toBe(true);
+  });
+});
+
+describe('rechercher', () => {
+  const liste = [
+    { nom: 'Ménopause', numero: '99001' },
+    { nom: 'Éveil de l’enfant', numero: '99002' },
+  ];
+  const trouver = (terme: string) =>
+    rechercher(liste, terme, ({ nom, numero }) => [nom, numero]).map(({ nom }) => nom);
+
+  it('compare chaque champ sans accent, casse ni apostrophe', () => {
+    expect(trouver('MENOPAUSE')).toEqual(['Ménopause']);
+    expect(trouver("l'enfant")).toEqual(['Éveil de l’enfant']);
+    expect(trouver('99002')).toEqual(['Éveil de l’enfant']);
+    expect(trouver('absent')).toEqual([]);
+  });
+
+  it('rend toute la liste quand il n’y a rien à chercher', () => {
+    expect(trouver('   ')).toHaveLength(2);
+    expect(rechercheActive('   ')).toBe(false);
+    expect(rechercheActive(' a ')).toBe(true);
   });
 });

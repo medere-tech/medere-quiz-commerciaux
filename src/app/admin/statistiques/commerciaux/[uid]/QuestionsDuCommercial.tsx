@@ -2,14 +2,18 @@
 
 import Link from 'next/link';
 import type { Route } from 'next';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
-import { ChargerPlus } from '@/composants/admin/ChargerPlus';
+import { Pagination } from '@/composants/admin/Pagination';
+import { AucunResultat, ChampDeRecherche } from '@/composants/admin/Recherche';
 import { EtatVide } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
 import { FormeFormation } from '@/composants/ds/parcours';
 import { EtiquetteStatut, Meta, Onglets, Selecteur } from '@/composants/ds/primitives';
+import { usePagesEnMemoire } from '@/lib/navigation/pages-en-memoire';
 import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
+import { PAR_PAGE } from '@/lib/pagination';
+import { rechercheActive, rechercher } from '@/lib/texte';
 
 /**
  * Les questions servies à un commercial, et où il en est sur chacune.
@@ -19,7 +23,7 @@ import { entierBorne, useParametresUrl } from '@/lib/navigation/parametres-url';
  * dernière tentative est juste). Chaque ligne ouvre la question et ses
  * résultats pour toute l'équipe.
  *
- * Filtre, tri et nombre de lignes vivent dans l'adresse, par
+ * Filtre, recherche, tri et page vivent dans l'adresse, par
  * `useParametresUrl` : la page ne lit pas `searchParams` côté serveur, un choix
  * ne relance donc aucun rendu serveur.
  */
@@ -41,8 +45,7 @@ export type LigneSuivie = {
 type Filtre = 'toutes' | EtatLigne;
 type Tri = 'formation' | 'ratees' | 'recentes';
 
-const PAR_PAGE = 20;
-const DEFAUTS = { filtre: 'toutes', tri: 'formation', vus: String(PAR_PAGE) };
+const DEFAUTS = { filtre: 'toutes', q: '', tri: 'formation', page: '1' };
 
 const ORDRE_ETAT: Record<EtatLigne, number> = { ratee: 0, jamais: 1, acquise: 2 };
 
@@ -93,7 +96,8 @@ export function QuestionsDuCommercial({
     ? (valeurs.filtre as Filtre)
     : 'toutes';
   const tri: Tri = TRIS.some((option) => option.valeur === valeurs.tri) ? (valeurs.tri as Tri) : 'formation';
-  const vus = entierBorne(valeurs.vus, PAR_PAGE, 1);
+  const recherche = valeurs.q;
+  const champ = useRef<HTMLInputElement>(null);
 
   const comptes = useMemo(() => {
     const parEtat = { ratee: 0, jamais: 0, acquise: 0 };
@@ -118,8 +122,18 @@ export function QuestionsDuCommercial({
     });
   }, [lignes, ordreFormations, filtre, tri]);
 
-  const visibles = triees.slice(0, vus);
-  const choisir = (valeur: Filtre) => definir({ filtre: valeur, vus: String(PAR_PAGE) });
+  /** Les comptes des onglets, eux, décrivent toujours l'ensemble. */
+  const trouvees = useMemo(
+    () => rechercher(triees, recherche, (ligne) => [ligne.enonce, ligne.formationNom]),
+    [triees, recherche],
+  );
+  const { page, visibles, region, tourner } = usePagesEnMemoire(
+    trouvees,
+    entierBorne(valeurs.page, 1, 1),
+    (suivante) => definir({ page: String(suivante) }),
+  );
+  const choisir = (valeur: Filtre) => definir({ filtre: valeur, page: '1' });
+  const chercher = (valeur: string) => definir({ q: valeur, page: '1' });
 
   return (
     <>
@@ -151,18 +165,30 @@ export function QuestionsDuCommercial({
             onChange={choisir}
           />
         </div>
+        <ChampDeRecherche
+          valeur={recherche}
+          onChange={chercher}
+          libelle="Chercher une question"
+          exemple="Énoncé ou formation"
+          champ={champ}
+          style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 320 }}
+        />
         <span className="suivi-tri suivi-pas-etroit">
           <Meta style={{ fontSize: 13 }}>Trier par</Meta>
           <Selecteur
             options={TRIS}
             value={tri}
-            onChange={(valeur) => definir({ tri: valeur, vus: String(PAR_PAGE) })}
+            onChange={(valeur) => definir({ tri: valeur, page: '1' })}
             style={{ width: 'var(--suivi-tri-largeur)' }}
           />
         </span>
       </div>
 
-      {visibles.length === 0 ? (
+      {visibles.length === 0 && rechercheActive(recherche) ? (
+        <div style={{ marginTop: 'var(--space-6)' }}>
+          <AucunResultat recherche={recherche} champ={champ} onEffacer={() => chercher('')} />
+        </div>
+      ) : visibles.length === 0 ? (
         <div style={{ marginTop: 'var(--space-6)' }}>
           <EtatVide
             icone={filtre === 'ratee' ? 'check' : 'layers'}
@@ -187,19 +213,25 @@ export function QuestionsDuCommercial({
           />
         </div>
       ) : (
-        <div className="suivi-lignes">
+        <div
+          ref={region}
+          className="suivi-lignes liste-paginee"
+          role="region"
+          aria-label={`Questions, page ${page}`}
+          tabIndex={-1}
+        >
           {visibles.map((ligne) => (
             <Ligne key={ligne.questionId} ligne={ligne} />
           ))}
         </div>
       )}
 
-      <ChargerPlus
-        affichees={visibles.length}
-        total={triees.length}
+      <Pagination
+        page={page}
+        total={trouvees.length}
         parPage={PAR_PAGE}
         nom="questions"
-        onPlus={() => definir({ vus: String(vus + PAR_PAGE) })}
+        onPage={tourner}
       />
     </>
   );

@@ -3,6 +3,9 @@
  * `Pagination` affiche et ce que les listes lisent viennent d'ici.
  */
 
+/** Toutes les listes de l'application tournent leurs pages par vingt. */
+export const PAR_PAGE = 20;
+
 /** Une liste vide a une page, la première : l'écran a toujours où se poser. */
 export function nombreDePages(total: number, parPage: number): number {
   return Math.max(1, Math.ceil(total / parPage));
