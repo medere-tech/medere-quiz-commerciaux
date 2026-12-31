@@ -338,6 +338,21 @@ const VERIFICATIONS: Verification[] = [
     lot: 'lots 2 et 3',
     requete: (base) => base.collection('formations').orderBy('nom'),
   },
+  /*
+   * Les pages numérotées. `limitToLast` envoie la requête inversée ; seule la
+   * liste sans filtre s'en sert (`chargerPageFormations`), les listes filtrées
+   * n'ayant d'index que dans l'ordre croissant.
+   */
+  {
+    nom: 'référentiel complet, par ordre alphabétique inverse',
+    lot: 'Noémie 2/2',
+    requete: (base) => base.collection('formations').orderBy('nom', 'desc'),
+  },
+  {
+    nom: 'nom des formations sans statut, par identifiant',
+    lot: 'Noémie 2/2',
+    requete: (base) => base.collection('formations').where('__name__', 'in', ['a', 'b']),
+  },
 
   /* --- Réponses d'un commercial (lot 5) ---
    *

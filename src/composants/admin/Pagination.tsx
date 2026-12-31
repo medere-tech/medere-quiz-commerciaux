@@ -15,6 +15,7 @@ export function Pagination({
   total,
   parPage,
   nom,
+  precision,
   onPage,
 }: {
   page: number;
@@ -22,6 +23,8 @@ export function Pagination({
   parPage: number;
   /** Nom pluriel de ce qui est listé, pour nommer la navigation : « questions ». */
   nom: string;
+  /** Ce qu'il faut ajouter au compte, l'ordre par exemple. */
+  precision?: string;
   onPage: (page: number) => void;
 }) {
   if (total === 0) return null;
@@ -62,7 +65,7 @@ export function Pagination({
           </Bouton>
         </div>
       )}
-      <Meta aria-live="polite">{`${premiere} à ${fin} sur ${total}`}</Meta>
+      <Meta aria-live="polite">{`${premiere} à ${fin} sur ${total}${precision ? `, ${precision}` : ''}`}</Meta>
     </nav>
   );
 }

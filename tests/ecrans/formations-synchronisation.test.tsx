@@ -27,7 +27,7 @@ vi.mock(import('next/navigation'), () => ({
 
 vi.mock(import('@/lib/formations/depot'), async (original) => ({
   ...(await original()),
-  chargerPageFormations: async () => ({ formations: [], curseur: null, encore: false }),
+  chargerPageFormations: async () => ({ formations: [], reperes: [] }),
   chargerToutesLesFormations: async () => [],
   compterFormations: async () => 0,
   chargerDernierRapport: async () => null,

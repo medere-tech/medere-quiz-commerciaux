@@ -1,6 +1,6 @@
 import type { Route } from 'next';
 
-import { RetourStatistiques } from '@/composants/admin/RetourStatistiques';
+import { adresseStatistiques, RetourStatistiques } from '@/composants/admin/RetourStatistiques';
 import { Bouton, Carte, EtiquetteStatut, Meta, TitreSection } from '@/composants/ds/primitives';
 import { EtatVide } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
@@ -37,7 +37,10 @@ import { chargerResultatsQuestion, type ResultatsQuestion } from '@/lib/serveur/
  * et rien d'autre que les composants du système ne part au navigateur.
  */
 
-type Parametres = { params: Promise<{ questionId: string }> };
+type Parametres = {
+  params: Promise<{ questionId: string }>;
+  searchParams: Promise<{ retour?: string | string[] }>;
+};
 
 const DATE = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
@@ -45,13 +48,15 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Europe/Paris',
 });
 
-export default async function PageResultatsQuestion({ params }: Parametres) {
+export default async function PageResultatsQuestion({ params, searchParams }: Parametres) {
   // Pas d'administrateur connecté : la disposition rend la connexion ou le
   // refus, et ce que cette page renvoie est écarté. On ne lit rien.
   const session = await lireSession();
   if (!session?.admin) return null;
 
   const { questionId } = await params;
+  const { retour: brut } = await searchParams;
+  const retour = typeof brut === 'string' ? brut : undefined;
   const resultats = await chargerResultatsQuestion(questionId);
 
   if (!resultats) {
@@ -61,7 +66,7 @@ export default async function PageResultatsQuestion({ params }: Parametres) {
           icone="layers"
           titre="Cette question n’est pas servie"
           texte="Elle est en brouillon, a été supprimée, ou l’adresse ne désigne aucune question. Ses résultats ne s’affichent qu’une fois publiée."
-          actions={<Bouton href={'/admin/statistiques' as Route}>Retour aux statistiques</Bouton>}
+          actions={<Bouton href={adresseStatistiques(retour)}>Retour aux statistiques</Bouton>}
         />
       </div>
     );
@@ -78,7 +83,7 @@ export default async function PageResultatsQuestion({ params }: Parametres) {
 
   return (
     <div className="page-admin">
-      <RetourStatistiques />
+      <RetourStatistiques retour={retour} />
       <div className="entete-question-resultats">
         <div style={{ maxWidth: 700, minWidth: 0 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

@@ -593,16 +593,31 @@ Les dérogations (`fieldOverrides`) désactivent l'indexation automatique de `op
 
 Les index à champ unique restent automatiques : `questions.statut`, `questions.modifieeLe`, `questions.enonce`, `formations.nom` et les autres tris simples n'ont rien à déclarer ici.
 
-### Les pages numérotées de la banque
+### Les pages numérotées
 
-Firestore ne sait pas aller à la page 5 : il part d'un document connu. L'écran
+Toutes les listes tournent leurs pages par vingt (`PAR_PAGE`, `src/lib/pagination.ts`),
+avec le même composant (`Pagination`). Deux façons de les remplir :
+
+- **lues page par page sur Firestore** : la banque et les formations, hors
+  recherche (`src/lib/firebase/page-numerotee.ts`) ;
+- **découpées en mémoire** : statistiques, questions d'un commercial, « À
+  revoir » et composition de séance. L'écran a déjà toute sa liste, tourner la
+  page ne lit rien (`src/lib/navigation/pages-en-memoire.ts`).
+
+Le détail d'une question ouvert depuis les statistiques reçoit dans son adresse
+(`?retour=`) l'onglet, la recherche et la page à retrouver, comme l'éditeur de
+la banque.
+
+**Page par page.** Firestore ne sait pas aller à la page 5 : il part d'un document connu. L'écran
 retient donc le rang des documents qu'il a lus et part du plus proche, dans un
 sens ou dans l'autre (`src/lib/questions/plan-de-page.ts`). Une page voisine, la
 première et la dernière coûtent vingt lectures au plus ; une page du milieu ouverte par son
 adresse, la moitié de la liste filtrée au pire. **Une exception** : triée par
 énoncé avec un filtre, la liste ne se lit qu'en avant, faute d'index dans
 l'autre sens, et sa dernière page relit tout le filtre. L'index n'a pas été
-ajouté : sept de plus pour un cas rare.
+ajouté : sept de plus pour un cas rare. **Même exception pour les formations
+filtrées** (« Au catalogue », « Hors catalogue ») : seul `(actif, nom croissant)`
+est indexé. « Toutes » se lit dans les deux sens.
 
 **Les actions groupées écrivent une question à la fois, huit de front**
 (`src/lib/questions/actions-groupees.ts`). Un lot Firestore passe pourtant les
@@ -610,6 +625,12 @@ règles, mesuré sur l'émulateur jusqu'à 300 mises à jour ; mais une seule
 question refusée le fait échouer en entier, sans dire laquelle.
 
 ### Ce qui reste au navigateur, et pourquoi
+
+**Une seule comparaison pour toutes les recherches** : `rechercher`
+(`src/lib/texte.ts`), sans accent, casse ni forme d'apostrophe. Chaque écran dit
+les champs qu'il cherche, aucun n'écrit sa propre comparaison. La recherche porte
+sur toute la liste filtrée, jamais sur la seule page affichée, et les comptes des
+onglets et des titres continuent de décrire l'ensemble.
 
 **La recherche plein texte.** Firestore ne sait pas chercher dans un texte :
 ni sous-chaîne, ni insensibilité aux accents, ni recherche simultanée sur
@@ -1086,7 +1107,7 @@ Trois étapes, pas une : déposer le `.ttf` dans `polices-source/`, l'ajouter à
 `/` accueil — maîtrise globale, étoiles, avancement par formation, deux actions. Une ligne d'avancement rattachée à un sujet mène à la page de ce sujet.
 `/sujet/[id]` — la page d'un sujet (maquette 8) : maîtrise sur les questions de ses fiches, série restreinte au sujet (`/serie?sujet=`), présentation d'équipe, fiches du catalogue. Voir « La page d'un sujet » ci-dessous.
 `/serie` — série en cours, une question à la fois, correction ; `?mode=rattrapage` pour les ratées, `?sujet=` pour la série d'un sujet, `?question=` pour retravailler une question.
-`/a-revoir` — questions à retravailler.
+`/a-revoir` — questions à retravailler, vingt par page, avec une recherche sur l'énoncé et la formation, visible aussi sur téléphone.
 `/recompenses` — récompenses et podium de régularité (écran 04b).
 `/session` — vue participant de la séance du jeudi (écran 10a).
 `/rejoindre` — l'adresse dictée à la salle, qui renvoie sur `/session`.
@@ -1139,12 +1160,12 @@ Elle était invisible tant que la base ne servait aucune question : les deux ren
 `/admin/questions` — banque filtrable par formation, type et statut, avec recherche sur l'énoncé, vingt questions par page. Les cases cochées ouvrent les actions groupées : publier, marquer à relire, repasser en brouillon, supprimer.
 `/admin/questions/[id]` — éditeur adapté aux trois types. Le champ contexte n'apparaît que pour les mises en situation. L'explication est obligatoire : la validation refuse un enregistrement sans elle.
 `/admin/import` — **la fonction la plus importante du back-office.** Les questions sont produites en lot avec une IA, elles ne seront jamais saisies une par une. Collage de tableur ou CSV, prévisualisation ligne par ligne avec erreurs localisées, correction dans la prévisualisation, import. **Tout arrive publié**, donc visible des commerciaux aussitôt, et l'écran le dit avant le clic (décision du 31 décembre 2026 ; auparavant, tout arrivait en brouillon). La relecture se fait dans la prévisualisation. Une question ajoutée à la main est publiée par défaut elle aussi ; une copie faite par « Dupliquer » reste en brouillon. Un import partiellement invalide importe les lignes correctes et détaille les autres, il n'échoue pas en bloc.
-`/admin/formations` — le catalogue synchronisé, la maîtrise d'équipe par formation, le bouton « Synchroniser » et l'annuaire des commerciaux.
-`/admin/statistiques` — questions classées par taux d'échec, calculé sur les états des commerciaux suivis et rendu en totaux sans nom, et le bloc « Maîtrise par commercial ».
-`/admin/statistiques/commerciaux/[uid]` — le suivi d'un commercial, formation par formation et question par question.
+`/admin/formations` — le catalogue synchronisé, la maîtrise d'équipe par formation, le bouton « Synchroniser » et l'annuaire des commerciaux. Vingt formations par page, recherche par nom, numéro d'action ou public.
+`/admin/statistiques` — questions classées par taux d'échec, calculé sur les états des commerciaux suivis et rendu en totaux sans nom, et le bloc « Maîtrise par commercial ». Vingt questions par page, recherche dans l'onglet ouvert sur l'énoncé, l'angle et la formation.
+`/admin/statistiques/commerciaux/[uid]` — le suivi d'un commercial, formation par formation et question par question, vingt par page, avec une recherche sur l'énoncé et la formation.
 `/admin/statistiques/[questionId]` — une question et ses résultats : répartition anonyme des réponses, liste « Par commercial ».
 Ces trois derniers écrans sont les seuls nominatifs, réservés à `ADMIN_EMAILS` (décision du 30 septembre 2026).
-`/admin/session` — séances prêtes et passées ; `/admin/session/composer` — composer une séance ; `/admin/session/[id]` — le détail d'une séance passée.
+`/admin/session` — séances prêtes et passées ; `/admin/session/composer` — composer une séance, vingt questions par page (« Tout prendre » retient la formation entière sous les filtres en cours, toutes pages confondues) ; `/admin/session/[id]` — le détail d'une séance passée.
 `/animer` — l'écran projeté de l'animatrice, hors de la coquille du back-office.
 
 Les routes `/admin` et `/animer` sont protégées côté serveur par le custom claim `admin`, pas par une redirection côté client.
@@ -2074,7 +2095,8 @@ formations** met **1 824 ms**. Après les formations, **24 978 ms**. Treize fois
 plus.
 
 La cause est dans le lot 17 : l'écran des formations lance **une agrégation par
-formation visible**, soixante sur la première page, par vagues de vingt-quatre.
+formation visible**, soixante sur la première page (vingt depuis le
+31 décembre 2026), par vagues de vingt-quatre.
 **Quitter l'écran n'annulait rien** — les requêtes déjà émises continuaient, et
 l'écran suivant attendait derrière elles. L'effet gardait bien un drapeau
 `vivant` pour ne pas écrire dans un composant démonté, mais un drapeau n'annule
