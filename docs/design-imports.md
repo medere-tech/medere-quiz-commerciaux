@@ -1868,6 +1868,17 @@ Tranchés par Déthié le 1er octobre 2026.
 
 ---
 
+## L'avancement par formation — la carte recomposée, 31 décembre 2026
+
+Écarts à la maquette de l'accueil, au bureau comme sur téléphone.
+
+| Écart | Pourquoi |
+|---|---|
+| **La jauge, le pourcentage et le nombre de questions passent sous le titre** ; la maquette les plaçait sur la ligne du titre | Demandé par Déthié. Les noms du catalogue sont longs : au bureau, les trois colonnes ne laissaient au titre qu'un tiers de la carte ; sous 760 px, il passait sous l'icône. L'icône a maintenant sa colonne réservée, et le titre occupe les 4/5 de la carte à toutes les largeurs. |
+| **Une recherche, deux filtres et des pages de dix** que la maquette ne dessine pas | Demandé par Déthié. Composés avec le système existant : `ChampDeRecherche`, `Selecteur`, `Onglets`, `Pagination`. Sous 760 px, l'avancement se choisit dans une liste déroulante : quatre onglets passaient à la ligne. |
+
+---
+
 ## Ce que Claude Code doit faire des écrans en attente
 
 Ne pas les implémenter. Ne pas les contourner. Ne pas produire de version approximative « en attendant ».

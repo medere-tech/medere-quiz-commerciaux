@@ -3347,32 +3347,108 @@ button.option-questionnaire[data-etat='repos']:not(:disabled):hover {
   }
 }
 
-/*
- * L'avancement par formation sur téléphone.
+/* ------------------------------------------------ l'avancement par formation
  *
- * **La barre de maîtrise disparaissait.** La règle générale des lignes de
- * tableau donne `width: auto` aux colonnes fixes ; une jauge n'a aucune largeur
- * propre, elle tombait donc à zéro. La maquette mobile la pose **pleine largeur
- * sous le nom** — c'est le seul endroit de l'écran qui dit où l'on en est sur
- * une formation.
+ * **L'icône a sa colonne, et le titre n'y entre jamais.** Une grille, pas une
+ * ligne qui se replie : sous 760 px, le repli général des lignes de tableau
+ * renvoyait tout titre long sous l'icône, collé à elle.
  *
- * L'ordre suit la maquette : la forme et le nom, le pourcentage au bout, puis
- * la barre en dessous. Le nombre de questions quitte l'écran — la maquette
- * mobile ne le dessine pas, et il volait la largeur au nom.
+ * Le titre prend les 4/5 de la **carte**. Une piste en pourcentage se compte sur
+ * l'intérieur, marges déduites : d'où les 1,6 marge ajoutés (0,8 × 2). Ce qui
+ * reste à droite, sous 760 px, tient à deux pixels près : élargir l'icône, son
+ * écart ou les marges reprendrait sa place au titre.
  */
+.avancement-filtres {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.avancement-stade-liste {
+  display: none;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.avancement-liste {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ligne-formation {
+  --avancement-marge: 20px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, calc(80% + 1.6 * var(--avancement-marge)));
+  column-gap: 20px;
+  align-items: start;
+}
+
+.avancement-corps {
+  min-width: 0;
+}
+
+.avancement-titre {
+  display: block;
+  font-size: var(--body-md-size);
+  font-weight: var(--weight-semibold);
+  color: var(--text-heading);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.avancement-suite {
+  margin-top: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.avancement-jauge {
+  flex: 1;
+  min-width: 0;
+}
+
+.avancement-part {
+  flex: none;
+  min-width: 46px;
+  text-align: right;
+  font-size: var(--body-md-size);
+  font-weight: var(--weight-semibold);
+  color: var(--text-heading);
+}
+
+.avancement-compte {
+  flex: none;
+  min-width: 84px;
+  text-align: right;
+}
+
 @media (max-width: 760px) {
-  .ligne-formation .colonne-souple {
-    flex: 1 1 auto !important;
-    order: 0;
+  .avancement-stade-onglets {
+    display: none;
   }
 
-  .ligne-formation .colonne-jauge {
-    flex: 1 1 100% !important;
-    width: auto !important;
-    order: 1;
+  .avancement-stade-liste {
+    display: block;
   }
 
-  .ligne-formation .colonne-compte {
+  .ligne-formation {
+    --avancement-marge: 14px;
+    grid-template-columns: 26px minmax(0, calc(80% + 1.6 * var(--avancement-marge)));
+    column-gap: 10px;
+  }
+
+  .avancement-icone img {
+    width: 26px;
+    height: 26px;
+  }
+
+  /* La maquette mobile ne dessine pas le nombre de questions. */
+  .avancement-compte {
     display: none;
   }
 }

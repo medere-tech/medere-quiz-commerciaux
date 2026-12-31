@@ -49,16 +49,23 @@ export function AucunResultat({
   recherche,
   champ,
   onEffacer,
+  titre = `Aucun résultat pour « ${recherche.trim()} »`,
+  texte = 'Essayez un autre mot, ou élargissez le filtre.',
+  bouton = 'Effacer la recherche',
 }: {
   recherche: string;
   champ: RefObject<HTMLInputElement | null>;
   onEffacer: () => void;
+  titre?: string;
+  texte?: string;
+  /** Ce que le bouton efface : la recherche seule, ou les filtres avec elle. */
+  bouton?: string;
 }) {
   return (
     <EtatVide
       icone="search"
-      titre={`Aucun résultat pour « ${recherche.trim()} »`}
-      texte="Essayez un autre mot, ou élargissez le filtre."
+      titre={titre}
+      texte={texte}
       actions={
         <Bouton
           variante="secondaire"
@@ -67,7 +74,7 @@ export function AucunResultat({
             champ.current?.focus();
           }}
         >
-          Effacer la recherche
+          {bouton}
         </Bouton>
       }
     />

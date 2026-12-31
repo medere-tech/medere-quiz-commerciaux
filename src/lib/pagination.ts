@@ -3,7 +3,7 @@
  * `Pagination` affiche et ce que les listes lisent viennent d'ici.
  */
 
-/** Toutes les listes de l'application tournent leurs pages par vingt. */
+/** Les listes tournent leurs pages par vingt, sauf celle de l'accueil, par dix. */
 export const PAR_PAGE = 20;
 
 /** Une liste vide a une page, la première : l'écran a toujours où se poser. */

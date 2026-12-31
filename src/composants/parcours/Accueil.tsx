@@ -1,30 +1,27 @@
 'use client';
 
 import { useMemo } from 'react';
-import Link from 'next/link';
 import type { Route } from 'next';
 
-import { Bouton, Carte, Meta, TitreSection } from '@/composants/ds/primitives';
+import { Bouton, Meta } from '@/composants/ds/primitives';
 import { EtatErreur, EtatVide, Squelettes } from '@/composants/ds/etats';
 import { Icone } from '@/composants/ds/Icone';
-import { FormeFormation, Jauge } from '@/composants/ds/parcours';
+import { Jauge } from '@/composants/ds/parcours';
 import {
   useDonneesParcours,
   type ParcoursSeme,
   type Referentiel,
 } from '@/composants/parcours/donnees';
+import { AvancementFormations } from '@/composants/parcours/AvancementFormations';
 import { BandeauSeance } from '@/composants/session/BandeauSeance';
 import { ObjectifDuJour } from '@/composants/parcours/ObjectifDuJour';
 import { MesRecompenses } from '@/composants/parcours/MesRecompenses';
 import { mesurerAssiduite, mesurerCatalogue } from '@/lib/serie/recompenses';
 import { clefDuJour } from '@/lib/serie/assiduite';
 import { MesPrix } from '@/composants/session/MesPrix';
-import { identiteVisuelle } from '@/lib/formations/depot';
 import { avancementParFormation, maitrise } from '@/lib/serie/maitrise';
 import { libelleSeuilsEtoiles } from '@/lib/serie/verdict';
 import { LIBELLE_PONDERATION, TAILLE_SERIE } from '@/lib/serie/tirage';
-import { ID_FORMATION_TRANSVERSE, PUBLIC_FORMATION_TRANSVERSE } from '@/lib/formations/transverse';
-import { useIntentionDeNavigation } from '@/lib/navigation/intention';
 
 /**
  * 01 · Accueil.
@@ -51,7 +48,6 @@ export function Accueil({
   parcours?: ParcoursSeme;
 }) {
   const chargement = useDonneesParcours(referentiel, parcours);
-  const intention = useIntentionDeNavigation();
 
   const calculs = useMemo(() => {
     if (chargement.etat !== 'pret') return null;
@@ -330,108 +326,7 @@ export function Accueil({
         />
       ) : (
         <div className="accueil-colonnes">
-          <div>
-          <TitreSection
-            indice={`${avancements.length} formation${avancements.length > 1 ? 's' : ''} ${avancements.length > 1 ? 'ont' : 'a'} au moins une question`}
-          >
-            Avancement par formation
-          </TitreSection>
-
-          <div
-            style={{
-              marginTop: 'var(--space-4)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            {avancements.map(({ formation, maitrise: part }) => {
-              const identite = identiteVisuelle(formation);
-              const ligne = (
-                <Carte
-                  key={formation.id}
-                  rayon="var(--radius-lg)"
-                  rembourrage="16px 20px"
-                  elevation="petite"
-                  className="ligne-tableau ligne-formation"
-                  style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)' }}
-                >
-                  <span className="colonne-fixe" style={{ flex: 'none' }}>
-                    <FormeFormation fichier={identite.fichier} taille={30} />
-                  </span>
-                  <span className="colonne-souple" style={{ flex: 1, minWidth: 0 }}>
-                    <span
-                      style={{
-                        display: 'block',
-                        fontSize: 'var(--body-md-size)',
-                        fontWeight: 'var(--weight-semibold)',
-                        color: 'var(--text-heading)',
-                        textWrap: 'pretty',
-                      }}
-                    >
-                      {formation.nom}
-                    </span>
-                    <Meta style={{ fontSize: 12 }}>
-                      {formation.id === ID_FORMATION_TRANSVERSE
-                        ? PUBLIC_FORMATION_TRANSVERSE
-                        : formation.cibles.join(', ') || 'Public non précisé'}
-                    </Meta>
-                  </span>
-                  <span className="colonne-fixe colonne-jauge" style={{ flex: 'none', width: 132 }}>
-                    <Jauge valeur={part.pourcentage} ton={identite.couleur} hauteur={5} />
-                  </span>
-                  <span
-                    className="colonne-fixe"
-                    style={{
-                      flex: 'none',
-                      width: 46,
-                      textAlign: 'right',
-                      fontSize: 'var(--body-md-size)',
-                      fontWeight: 'var(--weight-semibold)',
-                      color: 'var(--text-heading)',
-                    }}
-                  >
-                    {part.pourcentage} %
-                  </span>
-                  <span
-                    className="colonne-fixe colonne-compte"
-                    style={{ flex: 'none', width: 104, textAlign: 'right' }}
-                  >
-                    <Meta style={{ fontSize: 12 }}>
-                      {part.total} question{part.total > 1 ? 's' : ''}
-                    </Meta>
-                  </span>
-                </Carte>
-              );
-
-              /*
-               * **Une ligne mène à la page de son sujet.** L'avancement reste
-               * par formation — c'est ce que les états mesurent —, seule la
-               * page de destination regroupe. Une fiche sans sujet, la
-               * transverse comprise, n'a pas de page : sa ligne reste inerte.
-               *
-               * Un vrai lien, mais **sans préchargement à l'affichage** : une
-               * vingtaine de lignes dans le champ feraient une vingtaine de
-               * requêtes à chaque ouverture de l'écran le plus visité. On
-               * précharge au premier signe d'intention, comme les listes du
-               * back-office ; le clic n'attend pas pour autant.
-               */
-              if (!formation.sujetId) return ligne;
-              const route = `/sujet/${formation.sujetId}` as Route;
-              return (
-                <Link
-                  key={formation.id}
-                  href={route}
-                  prefetch={false}
-                  className="ligne-lien"
-                  {...intention(route)}
-                >
-                  {ligne}
-                </Link>
-              );
-            })}
-          </div>
-          </div>
+          <AvancementFormations avancements={avancements} />
 
           {/*
             * Les récompenses, dans la colonne de droite — la place que la

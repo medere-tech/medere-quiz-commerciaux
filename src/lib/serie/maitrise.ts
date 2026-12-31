@@ -36,7 +36,21 @@ export function maitrise(etats: EtatQuestion[]): Maitrise {
 export type AvancementFormation = {
   formation: Formation;
   maitrise: Maitrise;
+  /** Questions vues au moins une fois, justes ou non. */
+  vues: number;
 };
+
+export type Stade = 'pasCommencee' | 'enCours' | 'maitrisee';
+
+/**
+ * Où l'on en est sur une formation. **Compté sur les questions, jamais sur le
+ * pourcentage** : 199 questions sur 200 s'arrondissent à 100 %, une question vue
+ * sur 300 à 0 %, et aucune des deux n'est ce que son pourcentage laisse croire.
+ */
+export function stadeDe({ maitrise: part, vues }: AvancementFormation): Stade {
+  if (vues === 0) return 'pasCommencee';
+  return part.maitrisees === part.total ? 'maitrisee' : 'enCours';
+}
 
 /**
  * Avancement par formation, dans l'ordre du catalogue.
@@ -60,7 +74,11 @@ export function avancementParFormation(
         .map((question) => parQuestion.get(question.id))
         .filter((etat): etat is EtatQuestion => etat !== undefined);
 
-      return { formation, maitrise: maitrise(concernees) };
+      return {
+        formation,
+        maitrise: maitrise(concernees),
+        vues: concernees.filter((etat) => etat.dejaVue).length,
+      };
     })
     .filter((avancement) => avancement.maitrise.total > 0)
     .sort((a, b) => a.maitrise.pourcentage - b.maitrise.pourcentage);

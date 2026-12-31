@@ -45,14 +45,15 @@ export function usePagesEnMemoire<T>(
   lignes: readonly T[],
   demandee: number,
   allerA: (page: number) => void,
+  parPage = PAR_PAGE,
 ) {
-  const page = pageExistante(demandee, lignes.length, PAR_PAGE);
+  const page = pageExistante(demandee, lignes.length, parPage);
   const { region, remonter } = useDebutDeListe(page);
 
   return {
     page,
     region,
-    visibles: lignes.slice((page - 1) * PAR_PAGE, page * PAR_PAGE),
+    visibles: lignes.slice((page - 1) * parPage, page * parPage),
     tourner: (suivante: number) => {
       remonter();
       allerA(suivante);

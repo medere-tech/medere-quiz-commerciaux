@@ -595,13 +595,14 @@ Les index à champ unique restent automatiques : `questions.statut`, `questions.
 
 ### Les pages numérotées
 
-Toutes les listes tournent leurs pages par vingt (`PAR_PAGE`, `src/lib/pagination.ts`),
+Les listes tournent leurs pages par vingt (`PAR_PAGE`, `src/lib/pagination.ts`),
+sauf « Avancement par formation », sur l'accueil, qui les tourne par dix,
 avec le même composant (`Pagination`). Deux façons de les remplir :
 
 - **lues page par page sur Firestore** : la banque et les formations, hors
   recherche (`src/lib/firebase/page-numerotee.ts`) ;
 - **découpées en mémoire** : statistiques, questions d'un commercial, « À
-  revoir » et composition de séance. L'écran a déjà toute sa liste, tourner la
+  revoir », composition de séance et avancement par formation. L'écran a déjà toute sa liste, tourner la
   page ne lit rien (`src/lib/navigation/pages-en-memoire.ts`).
 
 Le détail d'une question ouvert depuis les statistiques reçoit dans son adresse
@@ -1104,7 +1105,7 @@ Trois étapes, pas une : déposer le `.ttf` dans `polices-source/`, l'ajouter à
 
 ### Côté commercial
 
-`/` accueil — maîtrise globale, étoiles, avancement par formation, deux actions. Une ligne d'avancement rattachée à un sujet mène à la page de ce sujet.
+`/` accueil — maîtrise globale, étoiles, avancement par formation, deux actions. Une carte d'avancement rattachée à un sujet mène à la page de ce sujet. La section a sa recherche (nom et public), ses filtres (avancement et public) et ses pages de dix, tous dans l'URL ; le lien vers un sujet les emporte dans `?retour=`, et « Accueil » les rend. « Pas commencée », « en cours » et « maîtrisée » se comptent sur les questions (`stadeDe`, `src/lib/serie/maitrise.ts`), jamais sur le pourcentage arrondi.
 `/sujet/[id]` — la page d'un sujet (maquette 8) : maîtrise sur les questions de ses fiches, série restreinte au sujet (`/serie?sujet=`), présentation d'équipe, fiches du catalogue. Voir « La page d'un sujet » ci-dessous.
 `/serie` — série en cours, une question à la fois, correction ; `?mode=rattrapage` pour les ratées, `?sujet=` pour la série d'un sujet, `?question=` pour retravailler une question.
 `/a-revoir` — questions à retravailler, vingt par page, avec une recherche sur l'énoncé et la formation, visible aussi sur téléphone.
